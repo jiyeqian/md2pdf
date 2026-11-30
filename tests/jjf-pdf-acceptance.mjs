@@ -134,6 +134,13 @@ try {
   const staticPdf = await chrome.printHtml(staticPrint.html, {
     ...core.printOptions, requireFonts: strictFonts, requireGbFonts: false, webSafe: true, waitPaged: true
   });
+  const logo = await evaluate(`(() => {
+    const img = document.querySelector('.pagedjs_pages .jjf-logo');
+    if (!img?.complete || !img.naturalWidth) return null;
+    const r = img.getBoundingClientRect();
+    return { width: r.width * 72 / 96, height: r.height * 72 / 96 };
+  })()`);
+  assert.ok(logo && Math.abs(logo.width - 148.1) < .1 && Math.abs(logo.height - 58.35) < .1, JSON.stringify(logo));
   const frame = await evaluate(`(() => {
     const svg = document.querySelector('.pagedjs_pages .jjf-title-frame');
     const r = svg.getBoundingClientRect();
@@ -163,7 +170,7 @@ try {
   }
   const report = {
     cli: reports[0], server: reports[1], static: reports[2],
-    browserTemplateEntry: ['server', 'static'], strictFonts, frame,
+    browserTemplateEntry: ['server', 'static'], strictFonts, logo, frame,
     rasterDpi: 72, pixelIdentical: true, rasterSha256: cliInk
   };
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');

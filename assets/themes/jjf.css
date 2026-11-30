@@ -19,7 +19,16 @@ body { font-size: 11.96pt; line-height: 18.45pt; }
 @page gb-body:right { margin-left: 66.9pt; margin-right: 71.2pt; }
 .jjf-cover, .jjf-title-sheet, .jjf-authors-sheet { position: relative; break-after: page; }
 .jjf-cover { page: jjf-cover; width: 210mm; height: 297mm; text-align: center; }
-.jjf-logo { position: absolute; top: 21.93pt; left: 354.09pt; width: 147.8pt; height: 58.35pt; }
+/* Calibrate the published cover's stencil footprint after Chrome image-box rounding. */
+.jjf-logo {
+  position: absolute;
+  top: 22.61pt;
+  left: 354.46pt;
+  width: 148.25pt;
+  height: 58.35pt;
+  transform: translate(-.46pt, -.12pt) scaleX(.999);
+  transform-origin: top left;
+}
 .jjf-cover-banner { position: absolute; top: 116.5pt; left: 71.77pt; width: 466.36pt; font: 26.95pt/1 var(--font-title); white-space: nowrap; transform: scaleX(1.135); }
 .jjf-cover-code { position: absolute; top: 167.7pt; left: 385.5pt; font: 13.95pt/1 var(--jjf-western-bold); letter-spacing: .13pt; }
 .jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 71.27pt; width: 466.36pt; border-top: .763pt solid #000; }

@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 2026-12-01 JJF 封面标志
+
+封面 SVG 由 `python3 scripts/assets/jjf-logo.py` 生成。两个 J 共用轮廓和刻面结构，三个字母共用横纵网格间距和网点半径，各自保留网格起点。网点沿刻面裁切，Chrome 导出的封面标志保留矢量。
+
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，打开放在验收目录中的三个 PDF 对照封面。WebApp 从模板库打开「国家计量校准规范」，需要重启服务或重建静态版以载入新资源。
+
 ## 2026-12-01 JJF 近年版式校准
 
 封面和扉页按 2024、2025 年规范测量，编号框用边花和角花生成 SVG，编号和代替关系保留为文字。中文使用本机方正字体，西文使用 Times New Roman 近似原件的 E 系列。原文复排和逐页叠图保存在 JJF 研究目录。复杂记录表按列宽排版，CLI 与 WebApp 都会报告分页审计失败。
