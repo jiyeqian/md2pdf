@@ -92,7 +92,7 @@ try {
   await wait('document.querySelector("#status").textContent === "预览已更新"');
   await browser.send('Page.navigate',{url:url+'/examples'});
   await wait('document.querySelector(".example-card[aria-current=true]")');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.example-card')).map(card=>card.dataset.id).join(',')`),'general,paper,gb,skill');
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.example-card')).map(card=>card.dataset.id).join(',')`),'general,paper,gb,jjf,skill');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#examples-link-top [data-nav-icon=templates]')).display`),'block');
   assert.equal(await evaluate(`document.querySelector('#examples-link-top').getAttribute('aria-current')`),'page');
   assert.equal(await evaluate(`document.querySelector('.example-card[aria-current=true]').dataset.currentTemplate`),'true');
@@ -100,7 +100,7 @@ try {
   await wait('document.querySelector(".example-card[data-id=general] iframe")');
   await wait('document.querySelector(".example-card[data-id=general] .template-card-snapshot").hidden');
   assert.equal(await evaluate(`document.querySelectorAll('.example-card iframe').length`),1);
-  assert.equal(await evaluate(`document.querySelectorAll('.template-card-snapshot').length`),4);
+  assert.equal(await evaluate(`document.querySelectorAll('.template-card-snapshot').length`),5);
   assert.equal(await evaluate(`document.querySelectorAll('.template-preview-toggle input:checked').length`),1);
   await evaluate(`document.querySelector('.example-card[data-id=general] .template-preview-toggle input').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.example-card iframe').length`),0,'turning preview off destroys the iframe');

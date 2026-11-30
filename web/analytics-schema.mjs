@@ -1,5 +1,5 @@
 // 浏览器与接收服务使用同一字段白名单，防止文档内容进入统计。
-const templates = ['general', 'paper', 'gb', 'skill'];
+const templates = ['general', 'paper', 'gb', 'jjf', 'skill'];
 const method = ['server-pdf', 'browser-print'];
 const schemas = {
   page_view: {

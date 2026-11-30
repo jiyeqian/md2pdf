@@ -53,6 +53,12 @@ export const PROFILES = {
       fontSize: 10.5, marginTop: 33.70417, marginBottom: 27, marginLeft: 25, marginRight: 20,
     },
   },
+  jjf: {
+    name: 'jjf',
+    detect: ({ fm }) => /^JJF\s*(?:\d+(?:\.\d+)?|×+)(?:\s*[—–-]\s*(?:\d{4}|×+))?$/i.test(String(fm['标准号'] || fm.standard || '').trim()),
+    kicker: null, skillMeta: false, gbDoc: true, jjfDoc: true,
+    defaults: { theme: 'jjf', numberScheme: 'gb', numbering: 'force', lead: false, toc: 2, fontSize: 12, marginTop: 33.70417, marginBottom: 27, marginLeft: 25, marginRight: 20 },
+  },
 };
 
 export const PROFILE_NAMES = Object.keys(PROFILES);
@@ -74,7 +80,7 @@ export function detectProfile({ basename, fm, explicit, body = '' }) {
     }
     return p;
   }
-  for (const p of ['gb','skill','paper'].map(name=>PROFILES[name])) {
+  for (const p of ['jjf','gb','skill','paper'].map(name=>PROFILES[name])) {
     if (p.detect && p.detect({ basename, fm, body })) return p;
   }
   return PROFILES.general;

@@ -54,7 +54,7 @@ export async function webDocument(html, preview = false, type = 'general', signa
   };
   const scripts = await Promise.all(assetFiles.map(file => dataUrl(file, 'text/javascript')));
   signal?.throwIfAborted();
-  const logo = await dataUrl('assets/gb-logo.svg', 'image/svg+xml');
+  const logo = await dataUrl(type === 'jjf' ? 'assets/jjf-logo.svg' : 'assets/gb-logo.svg', 'image/svg+xml');
   signal?.throwIfAborted();
   return prepareWebDocument(html, { scripts, logoUrl:logo[0], logoData:logo[1], preview, type });
 }
@@ -121,7 +121,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
   staticRoutes.set('/manifest.webmanifest', ['web/manifest.webmanifest', 'application/manifest+json']);
   staticRoutes.set('/icons/app-icon.svg', ['web/icons/app-icon.svg', 'image/svg+xml']);
   for (const size of [180, 192, 512]) staticRoutes.set('/icons/app-' + size + '.png', ['web/icons/app-' + size + '.png', 'image/png']);
-  for (const id of ['general', 'paper', 'gb', 'skill']) staticRoutes.set('/template-previews/' + id + '.png', ['web/template-previews/' + id + '.png', 'image/png']);
+  for (const id of ['general', 'paper', 'gb', 'jjf', 'skill']) staticRoutes.set('/template-previews/' + id + '.png', ['web/template-previews/' + id + '.png', 'image/png']);
   staticRoutes.set('/src/frontmatter-fields.mjs', ['src/frontmatter-fields.mjs', 'text/javascript']);
   staticRoutes.set('/src/profiles.mjs', ['src/profiles.mjs', 'text/javascript']);
   staticRoutes.set('/src/gb-blocks.mjs', ['src/gb-blocks.mjs', 'text/javascript']);
@@ -249,7 +249,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
         return;
       }
       const rendered = await render(md, opts, { webSafe: true, parsedFrontmatter, imageAssets });
-      const pdf = await pdfTask(await webDocument(allowFontFallback ? withGbFontFallback(rendered.html) : rendered.html), rendered.printOptions);
+      const pdf = await pdfTask(await webDocument(allowFontFallback ? withGbFontFallback(rendered.html) : rendered.html, false, rendered.type), rendered.printOptions);
       // 与 Markdown 下载共用同一命名：客户端提交的 filename 优先（共享浏览器时间戳），
       // 否则服务端按同一 helper 从正文推导，保证直接调用 API 的命名同样合理。
       const name = filename || documentDownloadName(md, new Date(), 'pdf', rendered.type);

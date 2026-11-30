@@ -418,7 +418,7 @@ function applyPolicy(policy) {
   currentPolicy = policy;
   window.mdEffectiveTemplateType = policy.type;
   form.dataset.documentType = policy.type || '';
-  if (policy.type === 'gb') {
+  if (policy.type === 'gb' || policy.type === 'jjf') {
     for (const popup of form.querySelectorAll('.toolbar-field:not([data-control="type"]) details[open]')) popup.open = false;
   }
   document.dispatchEvent(new CustomEvent('md-document-type', { detail: { type: policy.type } }));

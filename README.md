@@ -42,7 +42,7 @@ WebApp 只记录软件使用情况，不上传用户文档；可选统计可在�
 - **论文排版**：整理作者与单位、摘要和关键词，支持 LaTeX 公式、图表编号、交叉引用及参考文献。
 - **国家标准排版**：生成标准封面、页眉、章条编号、目次和附录版式。
 - **LaTeX 风格参考文献**：支持 BibTeX 与 DOI 元数据插入，按正文引用顺序编排，生成 GB/T 7714—2025 格式并提供正文与文末双向跳转。
-- **多种文档模板**：通用文档、技能文档、学术论文和国家标准，可从模板或完整示例开始。
+- **多种文档模板**：通用文档、技能文档、学术论文、国家标准和国家计量校准规范，可从模板或完整示例开始。
 - **边写边看**：编辑 Markdown 时查看分页预览，公式、Mermaid 图表、表格和代码块均可参与排版。
 - **多设备工作台**：支持桌面与窄屏布局；草稿保存在当前浏览器，可下载 Markdown 备份。
 
@@ -138,6 +138,7 @@ docker run -d --name md2pdf -p 127.0.0.1:3000:3000 ghcr.io/jiyeqian/md2pdf:lates
 - [WebApp 使用说明](docs/webapp.md)
 - [静态版部署说明](docs/static-webapp.md)
 - [国家标准模板说明](docs/gb-template.md)
+- [国家计量校准规范模板说明](docs/jjf-template.md)
 - [模板与示例库](examples/README.md)
 - [开发与发布说明](docs/development.md)
 - [排版设计原则](docs/design-principles.md)

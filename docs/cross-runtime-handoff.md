@@ -1,5 +1,13 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 2026-11-30 国家计量校准规范模板
+
+`jjf` 由 CLI、服务器版和静态版共用，使用 JJF 1071—2010 的封面、扉页、分区页码、书眉和附录版式。保留 GB 正文标记，封面和分页样式独立。完整示例有 64 行跨页记录表，附录公式与跨页复引脚注。
+
+在 `codex/jjf-template` 工作树重新启动 `./bin/md2pdf webapp --port 3196` 或 `./bin/md2pdf webapp --static --port 3197`，从模板库创建「国家计量校准规范」。确认预览后在服务器版下载 PDF，静态版通过浏览器打印。CLI 运行 `./bin/md2pdf web/examples/jjf.md --type jjf -o /tmp/jjf-example.pdf`。有 Chrome 和 Poppler 时，可用 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check` 自动核对三种 PDF。
+
+验收样张在同一台 Mac 的 Chrome 上生成。跨设备字体和实体打印需按实际运行环境核对，模板说明见 [JJF 模板](jjf-template.md)。
+
 ## 2026-11-17 OneDrive 请求复用与有限并发
 
 根目录 ID 在同一登录客户端复用，失败和失效目录响应可清除；图片仅在一次批次内共享目录与祖先读取，写操作校验不复用旧数据。相同图片的进行中下载跨预览复用，全局最多 3 个加载任务；过时排队消费者不发网络请求，失败可重试，内存限额保持不变。两版共用逻辑。

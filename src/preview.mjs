@@ -53,7 +53,7 @@ export const PREVIEW_COUNTER_CSS = [
 ].join('\n');
 
 export function previewCss(type) {
-  return type === 'gb' ? PREVIEW_SCREEN_CSS : PREVIEW_SCREEN_CSS + '\n' + PREVIEW_COUNTER_CSS;
+  return (type === 'gb' || type === 'jjf') ? PREVIEW_SCREEN_CSS : PREVIEW_SCREEN_CSS + '\n' + PREVIEW_COUNTER_CSS;
 }
 
 // 目录序号在服务端写死到 DOM 属性上（确定性、且必然早于分页克隆）。
@@ -87,7 +87,7 @@ function isolateFlowSvg(root) {
 
 // 运行时脚本：分页前同步写序号属性；分页后注入屏幕样式、页码、自适应缩放并回传状态。
 function runtimeScript(type) {
-  const isGb = type === 'gb';
+  const isGb = (type === 'gb' || type === 'jjf');
   const css = JSON.stringify(previewCss(type));
   const lines = [
     '<script data-' + PREVIEW_MARKER + '="1">',

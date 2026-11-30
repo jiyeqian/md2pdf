@@ -69,7 +69,7 @@ try {
   }
   // Online sources must be self-contained and render through the same public API.
   const catalog = await (await fetch(url + '/api/examples')).json();
-  assert.equal(catalog.examples.length, 4);
+  assert.equal(catalog.examples.length, 5);
   for (const item of catalog.examples) {
     const sample = await (await fetch(url + '/api/example?id=' + item.id)).json();
     const rendered = await post('/api/render', { md: sample.md, opts: { type: sample.type } });

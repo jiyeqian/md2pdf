@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { detectProfile, PROFILE_NAMES } from '../src/profiles.mjs';
 test('README files use general and explicit removed type fails', () => {
-  assert.deepEqual(PROFILE_NAMES, ['general', 'skill', 'paper', 'gb']);
+  assert.deepEqual(PROFILE_NAMES, ['general', 'skill', 'paper', 'gb', 'jjf']);
   assert.equal(detectProfile({ basename: 'README.md', fm: {} }).name, 'general');
   assert.throws(() => detectProfile({ basename: '', fm: {}, explicit: 'readme' }), /未知文档类型/);
 });

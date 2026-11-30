@@ -26,8 +26,8 @@ export const WEB_BASELINE = {
   fontSize: 10.5, lineHeight: 1.9, marginTop: 20, marginBottom: 18, marginLeft: 18, marginRight: 18,
 };
 
-export const TYPE_LABELS = { general: '通用文档', skill: '技能文档', paper: '学术论文', gb: '国家标准' };
-export const THEME_LABELS = { elegant: '雅致 · 墨蓝', minimal: '简洁 · 黑白', gb: '国家标准' };
+export const TYPE_LABELS = { general: '通用文档', skill: '技能文档', paper: '学术论文', gb: '国家标准', jjf: '国家计量校准规范' };
+export const THEME_LABELS = { elegant: '雅致 · 墨蓝', minimal: '简洁 · 黑白', gb: '国家标准', jjf: '国家计量校准规范' };
 export const SCHEME_LABELS = { arabic: '1 / 1.1', gb: 'GB 章条', cjk: '一、/（一）', chapter: '第 1 章' };
 export const NUMBERING_LABELS = { auto: '自动识别', force: '强制编号', none: '不编号' };
 export const MARGIN_OPTIONS = [{ value: '15', label: '15 · 紧凑' }, { value: '20', label: '20 · 标准' }, { value: '25', label: '25 · 宽松' }];
@@ -59,6 +59,7 @@ const TYPE_CAPABILITIES = {
   paper: { theme: ['elegant', 'minimal'], numberScheme: ['arabic', 'chapter'], numbering: ['auto', 'force', 'none'], toc: true, landscape: true, margin: true, fontSize: true, lineHeight: true },
   // GB：仅目录可调；主题 / 编号方案 / 编号行为 / 字号 / 版式全部锁定（应用内置国家标准模板）
   gb: { toc: true },
+  jjf: { toc: true },
 };
 const AUTO_CAPABILITIES = GENERAL_CAPS;
 
@@ -66,6 +67,7 @@ const TYPE_NOTES = {
   general: ['不含其他类型特征时按通用文档排版；一级、二级标题之间的首段作为导言，标题层级自动编号。'],
   skill: ['frontmatter 含 name / description 时自动识别，报头带「技能文档」标识与元信息条。'],
   paper: ['作者信息与非空的 role=abstract 摘要组合用于自动识别；摘要和关键词在 Markdown 中定义。'],
+  jjf: ['国家计量校准规范采用固定版式；标准信息来自文档元数据。'],
   gb: [
     '国家标准版式应用内置国家标准模板：封面与页眉、GB 章条编号、订口式页边距均按模板输出，不能在线修改。',
     '标准元数据来自 frontmatter；缺失值按统一默认规则补全，disable: [gb-defaults] 可保持空白。',
@@ -117,7 +119,7 @@ export function policyForType(type = '', effective = null) {
     landscape: control('landscape', caps.landscape, { kind: 'boolean', allowEmpty: true, fixedValue: Boolean(pick('landscape', false)) }),
     toc: control('toc', caps.toc, { kind: 'tri', allowEmpty: true, fixedValue: type ? Boolean(pick('toc', WEB_BASELINE.toc)) : false, triValues: ['false', '1', '2', '3'] }),
     fontSize: control('fontSize', caps.fontSize, { kind: 'number', allowEmpty: true, unsettable: true, min: FONT_SIZE_RANGE.min, max: FONT_SIZE_RANGE.max, step: FONT_SIZE_RANGE.step, defaultValue: WEB_BASELINE.fontSize, fixedValue: pick('fontSize', WEB_BASELINE.fontSize) }),
-    lineHeight: control('lineHeight', caps.lineHeight, { kind: 'number', allowEmpty: true, unsettable: true, min: LINE_HEIGHT_RANGE.min, max: LINE_HEIGHT_RANGE.max, step: LINE_HEIGHT_RANGE.step, defaultValue: WEB_BASELINE.lineHeight, fixedValue: type === 'gb' ? GB_LINE_HEIGHT : pick('lineHeight', WEB_BASELINE.lineHeight) }),
+    lineHeight: control('lineHeight', caps.lineHeight, { kind: 'number', allowEmpty: true, unsettable: true, min: LINE_HEIGHT_RANGE.min, max: LINE_HEIGHT_RANGE.max, step: LINE_HEIGHT_RANGE.step, defaultValue: WEB_BASELINE.lineHeight, fixedValue: type === 'jjf' ? 1.6 : type === 'gb' ? GB_LINE_HEIGHT : pick('lineHeight', WEB_BASELINE.lineHeight) }),
     margin: control('margin', caps.margin, { kind: 'enum', allowEmpty: true, values: caps.margin ? MARGIN_OPTIONS.map(o => o.value) : [], fixedValue: `${fixed.marginTop} / ${fixed.marginBottom}`, fixedNote: `左右 ${fixed.marginLeft} / ${fixed.marginRight} mm` }),
     numbering: control('numbering', caps.numbering, { kind: 'enum', fixedValue: fixed.numbering, fixedLabel: NUMBERING_LABELS[fixed.numbering] || fixed.numbering }),
     numberScheme: control('numberScheme', caps.numberScheme, { kind: 'enum', fixedValue: fixed.numberScheme, fixedLabel: SCHEME_LABELS[fixed.numberScheme] || fixed.numberScheme }),
@@ -127,7 +129,7 @@ export function policyForType(type = '', effective = null) {
     version: POLICY_VERSION,
     type: type || 'auto',
     label: TYPE_LABELS[type] || '自动识别',
-    locked: type === 'gb',
+    locked: (type === 'gb' || type === 'jjf'),
     controls,
     lockedKeys,
     availableKeys: Object.values(controls).filter(c => c.available).map(c => c.name),
@@ -228,7 +230,8 @@ export function assertOptionsAllowed(opts, type, frontmatter = {}) {
   if (opts.tocDepth !== undefined && !TOC_DEPTH_VALUES.includes(opts.tocDepth)) throw error400('目录层级只能为一级、二级或三级');
   const present = key => Object.hasOwn(opts, key);
   const caps = TYPE_CAPABILITIES[type] ?? AUTO_CAPABILITIES;
-  if (type !== 'gb') {
+  const standardName = type === 'jjf' ? '国家计量校准规范' : '国家标准';
+  if ((type !== 'gb' && type !== 'jjf')) {
     if (opts.theme === 'gb') throw error400('「国家标准」主题仅用于国家标准（gb）类型的文档');
     if (opts.numberScheme === 'gb') throw error400('GB 章条编号方案仅用于国家标准（gb）类型的文档');
   }
@@ -236,16 +239,16 @@ export function assertOptionsAllowed(opts, type, frontmatter = {}) {
     if (!present(key)) continue;
     const allowed = key === 'chapterStart' ? CHAPTER_START_VALUES : caps[key];
     if (!allowed || !allowed.includes(opts[key])) {
-      throw error400(type === 'gb'
-        ? `国家标准文档的${OPTION_LABELS[key]}应用内置国家标准模板，不能在线修改`
+      throw error400((type === 'gb' || type === 'jjf')
+        ? `${standardName}文档的${OPTION_LABELS[key]}应用内置模板，不能在线修改`
         : `${OPTION_LABELS[key]}「${opts[key]}」不适用于${TYPE_LABELS[type] || type}文档`);
     }
   }
-  if (present('fontSize') && !caps.fontSize) throw error400('国家标准文档的字号应用内置国家标准模板，不能在线修改');
-  if (present('lineHeight') && !caps.lineHeight) throw error400('国家标准文档的行距应用内置国家标准模板，不能在线修改');
+  if (present('fontSize') && !caps.fontSize) throw error400(`${standardName}文档的字号应用内置模板，不能在线修改`);
+  if (present('lineHeight') && !caps.lineHeight) throw error400(`${standardName}文档的行距应用内置模板，不能在线修改`);
   if (!caps.margin) {
-    if (MARGIN_KEYS.some(present)) throw error400('国家标准文档的页边距应用内置国家标准模板，不能在线修改');
-    if (present('landscape') && opts.landscape !== false) throw error400('国家标准文档固定为 A4 纵向，不支持切换页面方向');
+    if (MARGIN_KEYS.some(present)) throw error400(`${standardName}文档的页边距应用内置模板，不能在线修改`);
+    if (present('landscape') && opts.landscape !== false) throw error400(`${standardName}文档固定为 A4 纵向，不支持切换页面方向`);
   }
 }
 
@@ -295,6 +298,6 @@ export function effectiveOptions(opts = {}, type = 'general', fm = {}, positions
   const keys = ['chapterStart', 'theme', 'numberScheme', 'numbering', 'toc', 'tocDepth', 'fontSize', 'lineHeight', 'landscape', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight'];
   const result = Object.fromEntries(keys.map(key => [key, effective[key]]));
   if (effective.fonts !== undefined) result.fonts = effective.fonts;
-  if (type === 'gb') result.lineHeight = GB_LINE_HEIGHT;
+  if (type === 'gb' || type === 'jjf') result.lineHeight = type === 'jjf' ? 1.6 : GB_LINE_HEIGHT;
   return result;
 }

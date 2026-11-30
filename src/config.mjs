@@ -474,12 +474,14 @@ export function resolveDocumentOptions(explicit = {}, fm = {}, profile = null, c
       throw cfgError(message, key, rawKey ? context.positions?.[rawKey] : null);
     };
     if (prof.gbDoc) {
+      const label = prof.jjfDoc ? '国家计量校准规范' : '国家标准';
       for (const key of ['theme', 'numberScheme', 'numbering', 'fontSize', 'lineHeight', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginSide', 'headerLeft', 'headerCenter', 'headerRight']) {
-        if (hasOwn(layer, key)) reject(key, `国家标准的 ${key} 使用固定版式，不能覆盖`);
+        if (hasOwn(layer, key)) reject(key, `${label}的 ${key} 使用固定版式，不能覆盖`);
       }
-      if (layer.landscape === true) reject('landscape', '国家标准固定为 A4 纵向，不能开启横向');
+      if (layer.landscape === true) reject('landscape', `${label}固定为 A4 纵向，不能开启横向`);
     } else {
       if (layer.theme === 'gb') reject('theme', '国家标准主题仅适用于 gb 文档类型');
+      if (layer.theme === 'jjf') reject('theme', '国家计量校准规范主题仅适用于 jjf 文档类型');
       if (layer.numberScheme === 'gb') reject('numberScheme', 'GB 编号方案仅适用于 gb 文档类型');
       if (prof.name === 'paper' && layer.numberScheme === 'cjk') reject('numberScheme', '学术论文不支持中文编号方案');
     }

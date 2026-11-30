@@ -29,7 +29,7 @@ const ANALYZE_DEBOUNCE = 200;   // 输入后分析节流（ms）
 
 const TYPE_LABELS = {
   auto: '自动识别', general: '通用文档', skill: '技能文档',
-  paper: '学术论文', gb: '国家标准', '': '自动识别',
+  paper: '学术论文', gb: '国家标准', jjf: '国家计量校准规范', '': '自动识别',
 };
 
 // 片段：插入时的可选默认占位值与插入后要选中的占位正文。
@@ -111,6 +111,7 @@ function inferType(value, explicit) {
   if (explicit) return explicit;
   const text = value || '';
   const fm = frontmatterOf(text);
+  if (fm && /^\s*(?:标准号|standard)\s*:\s*['\"]?JJF\s*(?:\d+(?:\.\d+)?|×+)(?:\s*[—–-]\s*(?:\d{4}|×+))?['\"]?\s*$/im.test(fm)) return 'jjf';
   if (fm && /^\s*name\s*:/m.test(fm)) return 'skill';
   if (/GB\/T\s|标准号|^#\s*前言/m.test(text)) return 'gb';
   if (/(?:^|\n)#\s/m.test(text) && /摘要|关键词|Abstract|参考文献/.test(text)) return 'paper';
@@ -619,7 +620,7 @@ function init() {
   let frontmatterValues = {};
   appFetch('/api/frontmatter-values').then(response => response.ok ? response.json() : {}).then(values => { frontmatterValues = values; }).catch(() => {});
 
-  editor.setCompletionLimit?.((formTypeValue() || window.mdEffectiveTemplateType) === 'gb' ? 10 : 5);
+  editor.setCompletionLimit?.(/^(?:gb|jjf)$/.test(formTypeValue() || window.mdEffectiveTemplateType || '') ? 10 : 5);
 
   // 补全使用「当前文本」实时分析，避免节流导致候选过期。
   if (typeof editor.setCompletions === 'function') {
@@ -638,7 +639,7 @@ function init() {
   });
   document.addEventListener('md-document-type', function (event) {
     const type = event && event.detail ? event.detail.type : '';
-    if (typeof type === 'string') { currentType = type; editor.setCompletionLimit?.(type === 'gb' ? 10 : 5); render(); }
+    if (typeof type === 'string') { currentType = type; editor.setCompletionLimit?.(/^(?:gb|jjf)$/.test(type) ? 10 : 5); render(); }
   });
   document.addEventListener('md-document-diagnostics', function (event) {
     if (event.detail?.source !== editor.getValue()) return;

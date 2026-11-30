@@ -529,7 +529,7 @@ test('编辑事件、防抖分析与补全复用同一份分析结果', () => {
     return { classList:{add(){}}, append(...nodes){children.push(...nodes);}, appendChild(node){children.push(node);}, replaceChildren(...nodes){children.splice(0,children.length,...nodes);},
       addEventListener(){}, setAttribute(){}, querySelector(){return fakeNode();}, querySelectorAll(){return [];}, closest(){return null;}, style:{}, dataset:{}, hidden:false, textContent:'', type:'' };
   }
-  const doc = { addEventListener(type, fn) { listeners.set(type, fn); }, querySelector(selector) { return selector === '.editor-panel' ? panel : null; }, createElement:fakeNode };
+  const doc = { dispatchEvent() {}, addEventListener(type, fn) { listeners.set(type, fn); }, querySelector(selector) { return selector === '.editor-panel' ? panel : null; }, createElement:fakeNode };
   const sidebarContent = fakeNode();
   const sidebars = { icons:{outline:"",assistant:""}, create:()=>({content:sidebarContent,addView({content}){sidebarContent.append(content);}}) };
   const editor = { __mounted:true, getValue:()=>currentValue, getSelection:()=>({from:0,to:0,text:''}), setCompletions(fn){completion=fn;},
@@ -838,4 +838,18 @@ test('heading level shifts affect selected real headings, preserve selection and
   const selectedSetext=harness('一级\n===\n\n二级\n---',4,6);selectedSetext.shift(1);
   assert.equal(selectedSetext.value,'一级\n---\n\n二级\n---');
   const plain=harness('ordinary text');plain.shift(1);assert.equal(plain.edits,0);
+});
+
+test('JJF keeps GB block and section assist while accepting its directory and appendix titles', () => {
+  const text = [
+    '## 目录 {role=toc}', '## 引言 {role=introduction}',
+    '## 范围 {#sec:scope}', ':::gb-term id=voltage', '电压', 'voltage', ':::', '## 校准记录 {role=appendix}'
+  ].join('\n');
+  const analysis = analyzeMarkdown(text, { templateType: 'jjf' });
+  assert.ok(analysis.targets.some(target => target.id === 'sec:scope' && target.kind === 'section'));
+  assert.ok(analysis.targets.some(target => target.id === 'voltage' && target.kind === 'term'));
+  assert.ok(!analysis.diagnostics.some(item => ['gb-section-title', 'gb-appendix-subtitle'].includes(item.code)));
+  const prefix = ':::gb-';
+  const completion = provideCompletions({ text: prefix, pos: prefix.length, templateType: 'jjf' }, analysis);
+  assert.ok(completion.options.some(option => option.label === 'gb-equation'));
 });

@@ -571,6 +571,116 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
   ].filter(Boolean).join('\n');
 }
 
+function buildJjfCover(fm, title) {
+  const value = key => esc(fmStr(fm[key]));
+  const logo = pathToFileURL(path.join(ASSETS, 'jjf-logo.svg')).href;
+  const lines = field => (Array.isArray(field) ? field : [field]).map(fmStr).filter(Boolean).map(text => `<div>${esc(text)}</div>`).join('');
+  const organizations = (label, field) => {
+    const items = lines(field);
+    return items && `<dt>${label}：</dt><dd>${items}</dd>`;
+  };
+  const people = (label, field) => {
+    const items = lines(field);
+    return items && `<div>${label}：</div><div class="jjf-author-names">${items}</div>`;
+  };
+  const code = value('标准号') || value('standard');
+  const replacement = value('全部代替标准') || value('代替标准');
+  return `<section class="jjf-cover">
+  <img class="jjf-logo" src="${logo}" alt="JJF">
+  <div class="jjf-cover-banner">中华人民共和国国家计量技术规范</div>
+  <div class="jjf-cover-code">${code}</div>
+  <div class="jjf-cover-names">
+    <div class="jjf-cover-title">${esc(title)}</div>
+    <div class="jjf-cover-en">${value('英文名称')}</div>
+  </div>
+  <div class="jjf-cover-dates"><span>${value('发布日期')} 发布</span><span>${value('实施日期')} 实施</span></div>
+  <div class="jjf-cover-publisher">${value('发布单位')}</div>
+</section>
+<section class="jjf-title-sheet">
+  <div class="jjf-title-top">
+    <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
+    <div class="jjf-title-code">${code}${replacement ? `<p>代替：${replacement}</p>` : ''}</div>
+  </div>
+  <dl class="jjf-title-meta">
+    ${organizations('归口单位', fm['归口单位'])}
+    ${organizations('主要起草单位', fm['主要起草单位'] || fm['起草单位'])}
+    ${organizations('参加起草单位', fm['参加起草单位'])}
+  </dl>
+  ${fmStr(fm['解释单位']) ? `<div class="jjf-title-explanation">本规范委托${value('解释单位')}负责解释</div>` : ''}
+</section>
+<section class="jjf-authors-sheet">
+  ${people('本规范主要起草人', fm['主要起草人'] || fm['起草人'])}
+  ${people('参加起草人', fm['参加起草人'])}
+</section>`;
+}
+
+function prepareJjfLayout() {
+  for (const figure of document.querySelectorAll('figure.fig')) {
+    let after = figure.querySelector(':scope > figcaption');
+    if (!after) continue;
+    for (const note of figure.querySelectorAll(':scope > .gb-figure-note')) {
+      note.dataset.gbNoteAlign = 'center';
+      after.after(note);
+      after = note;
+    }
+  }
+}
+
+function finalizeJjfLayout(standard) {
+  const pages = [...document.querySelectorAll('.pagedjs_page')];
+  const roman = number => {
+    const digits = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    let label = '';
+    for (const [value, glyph] of digits) {
+      label += glyph.repeat(Math.floor(number / value));
+      number %= value;
+    }
+    return label;
+  };
+  const circled = number => {
+    if (number <= 20) return String.fromCodePoint(0x2460 + number - 1);
+    if (number <= 35) return String.fromCodePoint(0x3251 + number - 21);
+    if (number <= 50) return String.fromCodePoint(0x32b1 + number - 36);
+    return `(${number})`;
+  };
+  let front = 0;
+  let body = 0;
+  for (const page of pages) {
+    if (page.matches('.pagedjs_blank_page, .pagedjs_jjf-cover_page')) continue;
+    const titlePage = page.classList.contains('pagedjs_jjf-title_page');
+    const isFront = page.classList.contains('pagedjs_gb-front_page');
+    const ordinal = titlePage ? 0 : isFront ? ++front : ++body;
+    const label = titlePage ? '' : isFront ? roman(ordinal) : String(ordinal);
+    page.dataset.gbPage = label;
+    for (const margin of page.querySelectorAll('.pagedjs_margin-content')) margin.style.visibility = 'hidden';
+    const calls = [...page.querySelectorAll('[data-footnote-call].gb-footnote')];
+    const notes = new Map([...page.querySelectorAll('.pagedjs_footnote_area .gb-footnote')].map(note => [note.getAttribute('data-footnote-marker'), note]));
+    calls.forEach((call, index) => {
+      call.dataset.jjfNote = circled(index + 1);
+      const marker = notes.get(call.getAttribute('data-footnote-call'))?.querySelector('.gb-footnote-label');
+      if (marker) marker.textContent = call.dataset.jjfNote;
+    });
+    const box = page.querySelector('.pagedjs_pagebox');
+    const header = document.createElement('div');
+    header.className = 'jjf-fixed-header';
+    header.textContent = standard;
+    box.appendChild(header);
+    if (label) {
+      const footer = document.createElement('div');
+      footer.className = 'gb-fixed-page-number jjf-folio';
+      footer.dataset.side = ordinal % 2 ? 'right' : 'left';
+      footer.textContent = label;
+      box.appendChild(footer);
+    }
+  }
+  for (const anchor of document.querySelectorAll('.pagedjs_pages .toc a[href^="#"]')) {
+    const id = CSS.escape(anchor.getAttribute('href').slice(1));
+    const target = document.querySelector(`.pagedjs_page [id="${id}"]`);
+    const folio = target?.closest('.pagedjs_page').dataset.gbPage;
+    if (folio) anchor.dataset.gbPage = `（${folio}）`;
+  }
+}
+
 export async function render(src, options = {}, context = {}) {
   const throwIfAborted = () => context.signal?.throwIfAborted();
   throwIfAborted();
@@ -653,7 +763,7 @@ export async function render(src, options = {}, context = {}) {
   const hasMermaid = /^[ \t]*\`\`\`mermaid\b/m.test(rawBody);
 
   // 脚注：提取 [^id]: 定义，正文 [^id] 引用替换为编号上标
-  const gbNotes = profile.gbDoc ? prepareGbFootnotes(rawBody) : null;
+  const gbNotes = profile.gbDoc ? prepareGbFootnotes(rawBody, { jjf: profile.jjfDoc }) : null;
   const { body, footnotes } = parseFootnotes(gbNotes ? gbNotes.body : rawBody, profile.gbDoc);
   // Each preprocessing stage supplies line origins; inserted lines stay unmapped.
   let sourcePositions = null;
@@ -859,10 +969,10 @@ export async function render(src, options = {}, context = {}) {
     // Code examples are literal, including references to identifiers not in the document.
     html = html.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1>/g, code => code.replace(/\u0002REF(\d+)\u0002/g, (_,i)=>esc('\\ref{' + refStore[+i] + '}')));
     const headings=[...html.matchAll(/<h([2-6])[^>]*>([\s\S]*?)<\/h\1>/g)].map(m=>({level:+m[1],text:decodeHeadingText(stripTags(m[2]))}));
-    const sections=gbSectionCatalog(headings);
+    const sections=gbSectionCatalog(headings, { jjf: profile.jjfDoc });
     const issues=gbSectionDiagnostics(headings,{tocEnabled:useToc,referenceLine:orderedFootnotes.length ? 1 : undefined},sections);
     if (issues.some(d=>d.code==='gb-section-duplicate')) throw Object.assign(new Error(issues.find(d=>d.code==='gb-section-duplicate').message),{status:400});
-    warnings.push(...issues.map(d=>d.message));
+    warnings.push(...issues.filter(d => !profile.jjfDoc || !['gb-section-title', 'gb-appendix-subtitle'].includes(d.code)).map(d=>d.message));
     html = prepareGbHeadingTargets(html,sections);
   }
 
@@ -895,6 +1005,21 @@ export async function render(src, options = {}, context = {}) {
 
   // 章节编号：H2 起编号，H1 作为文档标题不动
   html = numberHeadings(html, effNumbering, effScheme, profile.gbDoc, profile.paperHeader);
+
+  if (profile.jjfDoc) {
+    let appendix = '', number = 0;
+    html = html.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1>|<!--[\s\S]*?-->|<h2\b[^>]*>[\s\S]*?<\/h2>|\$\$[\s\S]*?\$\$/g, part => {
+      if (part.startsWith('<h2')) {
+        const letter = /data-gb-appendix="([A-Z])"/.exec(part)?.[1] || '';
+        if (letter !== appendix) { appendix = letter; number = 0; }
+        return part;
+      }
+      if (!appendix || !part.startsWith('$$')) return part;
+      number++;
+      return /\\tag\*?\s*\{/.test(part) ? part : part.slice(0, -2) + '\\tag{' + appendix + '.' + number + '}$$';
+    });
+  }
+
 
   if (profile.gbDoc) { collectGbHeadingReferences(html, floats.refs); html = restoreReferences(html); }
 
@@ -939,7 +1064,7 @@ export async function render(src, options = {}, context = {}) {
     const front = /\bclass="[^"]*\bfront\b/.test(attrs);
     const existing = /\sid="([^"]+)"/.exec(attrs);
     const id = existing ? existing[1] : `sec-${secIds.length + 1}`;
-    secIds.push({ id, text: stripTags(inner), front, level: +level, role:/data-gb-role="([^"]+)"/.exec(attrs)?.[1] });
+    secIds.push({ id, text: stripTags(inner), front, level: +level, appendix:/data-gb-appendix="([A-Z])"/.exec(attrs)?.[1], role:/data-gb-role="([^"]+)"/.exec(attrs)?.[1] });
     return existing ? m : `<h${level}${attrs} id="${id}">${inner}</h${level}>`;
   });
   let toc = '';
@@ -947,11 +1072,11 @@ export async function render(src, options = {}, context = {}) {
   if (useToc && secIds.length && (!profile.gbDoc || tocHeading)) {
     const levels = [...new Set(secIds.map(s => s.level))].sort((a, b) => a - b);
     const included = levels.slice(0, eff.tocDepth || 1);
-    const items = secIds.filter(s => included.includes(s.level) && s.role!=='toc');
+    const items = secIds.filter(s => included.includes(s.level) && s.role!=='toc' && (!profile.jjfDoc || s.role !== 'additional') && (!profile.jjfDoc || !s.appendix || s.role === 'appendix'));
     const tocItem = s => profile.gbDoc
       ? `<li class="toc-level-${included.indexOf(s.level)}${s.float ? ' toc-float' : ''}"><a href="#${s.id}"${s.front ? ' class="toc-front"' : ''}><span class="toc-text">${esc(s.text)}</span><span class="toc-dots"></span></a></li>`
       : `<li class="toc-level-${included.indexOf(s.level)}${s.float ? ' toc-float' : ''}"><a href="#${s.id}"><span class="toc-text">${esc(s.text)}</span><span class="toc-dots"></span></a></li>`;
-    const floatLists = profile.gbDoc ? ['fig', 'tab'].map(kind => {
+    const floatLists = profile.gbDoc && !profile.jjfDoc ? ['fig', 'tab'].map(kind => {
       const entries = [...html.matchAll(kind === 'fig' ? /<figure class="fig" id="([^"]+)"[^>]*>[\s\S]*?<figcaption>([\s\S]*?)<\/figcaption>/g : /<table class="tbl" id="([^"]+)"[^>]*>\s*<caption>([\s\S]*?)<\/caption>/g)];
       return entries.length ? '<ol class="gb-float-toc">' + entries.map(m => tocItem({id:m[1],text:decodeHeadingText(stripTags(m[2])),level:2,float:true})).join('') + '</ol>' : '';
     }).join('') : '';
@@ -973,7 +1098,9 @@ export async function render(src, options = {}, context = {}) {
     }
   }
   if (profile.gbDoc && !(fm.gb_source_cover === true || fm.gb_source_cover === 'true') && /class="[^"]*body-start/.test(html)) {
-    html = html.replace(/<\/section>\s*$/, '<div class="gb-end-line" aria-label="文件终结线"></div></section>');
+    const line = '<div class="gb-end-line" aria-label="文件终结线"></div>';
+    if (profile.jjfDoc && /<section>\s*<h2[^>]*data-gb-role="additional"/.test(html)) html = html.replace(/(<section>\s*)(<h2[^>]*data-gb-role="additional")/, '$1' + line + '$2');
+    else html = html.replace(/<\/section>\s*$/, line + '</section>');
   }
 
   // CSS
@@ -981,15 +1108,15 @@ export async function render(src, options = {}, context = {}) {
   if (!existsSync(themeFile)) throw new Error(`未知主题：${effTheme}（可用：${listThemes().join(', ')}）`);
   const base = await readFile(path.join(ASSETS, 'base.css'), 'utf8');
   throwIfAborted();
-  const theme = await readFile(themeFile, 'utf8');
+  const theme = (profile.jjfDoc ? await readFile(path.join(THEMES, 'gb.css'), 'utf8') + '\n' : '') + await readFile(themeFile, 'utf8');
   const equationGlyphs = profile.gbDoc && hasMath ? JSON.parse(await readFile(path.join(ASSETS, 'gb-equation-glyphs.json'), 'utf8')).glyphs : null;
   throwIfAborted();
   // 正文行距：webapp 选项 opts.lineHeight（有限数字 1.0–2.5，server 已校验范围）。
   // 省略 / 非有限数字回落到 1.9 —— 与旧硬编码一致。GB 固定值由 themes/gb.css 的
   // body{line-height:1.62} 直接覆盖，且 server 拒绝为 gb 传入 lineHeight。
   const effLineHeight = Number.isFinite(eff.lineHeight) ? eff.lineHeight : 1.9;
-  const fontPlan = documentFonts(eff.fonts, profile.gbDoc);
-  const fontChecks = [...(profile.gbDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
+  const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc);
+  const fontChecks = [...(profile.gbDoc && !profile.jjfDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
   const fontScript = fontChecks.length ? '<script>\nwindow.__md2pdfFontsReady=false;\n' + requireGbFonts.toString() + '\nwindow.__md2pdfFontCheck=requireGbFonts(' + JSON.stringify(fontChecks) + ');\nwindow.__md2pdfFontCheck.then(function(){window.__md2pdfFontsReady=true;},function(){window.__md2pdfFontsReady=true;});\n</script>\n' : '';
   const css = (base + '\n' + theme + (profile.gbDoc ? '\n' + GB_EQUATION_CSS : ''))
     .replace(/\{\{PAGE_SIZE\}\}/g, eff.landscape ? 'A4 landscape' : 'A4')
@@ -1003,7 +1130,7 @@ export async function render(src, options = {}, context = {}) {
   // GB 页眉标准号：奇数页靠右、偶数页靠左。Chrome 原生 headerTemplate 只有单一模板，
   // 做不到奇偶差异，改由 Paged.js 的命名页 margin box 绘制（故标准号在这里动态成 CSS）。
   const stdno = fm['标准号'] || fm.standard || '';
-  const pageCss = profile.gbDoc ? gbHeaderCss(stdno) : '';
+  const pageCss = profile.gbDoc && !profile.jjfDoc ? gbHeaderCss(stdno) : '';
   let finalCss = (pageCss ? css + '\n' + pageCss : css) + (gbNotes ? '\n' + gbNotes.css : '') + (fontPlan.css ? '\n' + fontPlan.css : '');
 
   const chapterStart = eff.chapterStart;
@@ -1018,7 +1145,7 @@ export async function render(src, options = {}, context = {}) {
   // Author affiliations remain structured metadata; summaries live in Markdown.
   const authorsHtml = profile.paperHeader ? paperAuthorsHtml(fm, esc) : '';
   const sourceCover = fm.gb_source_cover === true || fm.gb_source_cover === 'true';
-  const coverHtml = profile.gbDoc && eff.gbCover !== false && !sourceCover ? buildCover(fm, title, eff.gbDefaults !== false, await readFile(path.join(ASSETS, 'gb-cover-banner.svg'), 'utf8'), JSON.parse(await readFile(path.join(ASSETS, 'gb-issuer-outlines.json'), 'utf8'))) : '';
+  const coverHtml = profile.jjfDoc && eff.gbCover !== false ? buildJjfCover(fm, title) : profile.gbDoc && eff.gbCover !== false && !sourceCover ? buildCover(fm, title, eff.gbDefaults !== false, await readFile(path.join(ASSETS, 'gb-cover-banner.svg'), 'utf8'), JSON.parse(await readFile(path.join(ASSETS, 'gb-issuer-outlines.json'), 'utf8'))) : '';
   if (profile.gbDoc && sourceCover) {
     // Unsectioned source evidence uses the body page without a generated cover.
     const header = stdno ? '@top-right { content: ' + cssString(stdno) + '; font: 10.5pt/1 var(--font-head); }' : '';
@@ -1112,7 +1239,7 @@ export async function render(src, options = {}, context = {}) {
     'window.__md2pdfPagedReady = false;',
     installPagedLayout.toString(),
     profile.gbDoc ? '' : stampPagedLists.toString(),
-    profile.gbDoc ? [prepareGbLayout, finalizeGbLayout, prepareGbBodyLayout, finalizeGbBodyLayout, finalizeGbTableRules, finalizeGbIndexLayout, finalizeGbEquations, prepareGbBodyAudit, finalizeGbBodyAudit].map(fn=>fn.toString()).join('\n') : finalizePagedCounters.toString(),
+    profile.gbDoc ? [prepareGbLayout, finalizeGbLayout, ...(profile.jjfDoc ? [prepareJjfLayout, finalizeJjfLayout] : []), prepareGbBodyLayout, finalizeGbBodyLayout, finalizeGbTableRules, finalizeGbIndexLayout, finalizeGbEquations, prepareGbBodyAudit, finalizeGbBodyAudit].map(fn=>profile.jjfDoc ? fn.toString().replaceAll('国家标准', '国家计量校准规范') : fn.toString()).join('\n') : finalizePagedCounters.toString(),
     '(function () {',
     '  function depsReady() {',
     '    return window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false;',
@@ -1120,10 +1247,10 @@ export async function render(src, options = {}, context = {}) {
     '  function run() {',
     '    if (!depsReady()) { setTimeout(run, 50); return; }',
     '    try {',
-    (profile.gbDoc ? '      prepareGbLayout(); prepareGbBodyLayout(' + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); prepareGbBodyAudit();\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
+    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); prepareGbBodyAudit();\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
     profile.gbDoc ? '' : '      stampPagedLists();',
     '      window.PagedPolyfill.preview()',
-    '        .then(function () { ' + (profile.gbDoc ? 'finalizeGbLayout(' + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); finalizeGbBodyLayout(); finalizeGbTableRules(); finalizeGbIndexLayout(); finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); finalizeGbBodyAudit(); ' : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
+    '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + 'finalizeGbTableRules(); finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
     '        .catch(function (error) { window.__md2pdfPagedError = String(error.stack || error); window.__md2pdfPagedReady = true; });',
     '    } catch (e) { window.__md2pdfPagedError = String(e.stack || e); window.__md2pdfPagedReady = true; }',
     '  }',
@@ -1148,19 +1275,19 @@ export async function render(src, options = {}, context = {}) {
         .join('\n')
     : '';
   // 预览的页码修正也必须尊重自定义/隐藏的中间页脚。
-  const headMeta = gbMeta + (profile.gbDoc ? '\n<meta name="md2pdf-gb-cover-glyphs" content="local-test-candidate-unverified">\n<meta name="md2pdf-gb-cover-latin" content="FZXBSK-GBK-outline-compared-approximation">' : '') + '\n<meta name="md2pdf-page-count" content="' +
+  const headMeta = gbMeta + (profile.gbDoc && !profile.jjfDoc ? '\n<meta name="md2pdf-gb-cover-glyphs" content="local-test-candidate-unverified">\n<meta name="md2pdf-gb-cover-latin" content="FZXBSK-GBK-outline-compared-approximation">' : '') + '\n<meta name="md2pdf-page-count" content="' +
     (!profile.gbDoc && eff.footer !== false && eff.footerCenter === undefined ? 'auto' : 'off') + '">';
 
   let shell = await readFile(path.join(ASSETS, 'shell.html'), 'utf8');
   throwIfAborted();
-  if (profile.gbDoc && !coverHtml) {
+  if (profile.gbDoc && (!coverHtml || profile.jjfDoc)) {
     // Paged.js still assigns a page to the hidden masthead before named main.
     shell = shell.replace(/<header class="masthead[^"]*">[\s\S]*?<\/header>/, '');
   }
   if ((chapterStart !== 'continuous' || html.includes('class="md2pdf-pagebreak"')) && !title && !kicker && !lead && !authorsHtml) {
     shell = shell.replace(/<header class="masthead[^"]*">[\s\S]*?<\/header>/, '');
   }
-  if (profile.gbDoc && coverHtml && stdno) shell = shell.replace('</main>', '</main><section class="gb-back-cover"><div class="gb-back-standard">' + esc(stdno) + '</div></section>');
+  if (profile.gbDoc && !profile.jjfDoc && coverHtml && stdno) shell = shell.replace('</main>', '</main><section class="gb-back-cover"><div class="gb-back-standard">' + esc(stdno) + '</div></section>');
   const out = fill(shell, {
     '{{TITLE}}': esc(title),
     '{{MASTHEAD_CLASS}}': h1 && !title ? ' title-omitted' : '',
@@ -1236,6 +1363,6 @@ export async function render(src, options = {}, context = {}) {
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),
-    printOptions: { ...(profile.gbDoc ? {requireGbFonts:true} : {}), ...(fontChecks.length ? {requireFonts:true,waitFonts:true} : {}), footer: usePaged ? false : eff.footer !== false, footerTemplate, header: usePaged ? false : !!showHeader, headerTemplate,
+    printOptions: { ...(profile.gbDoc && !profile.jjfDoc ? {requireGbFonts:true} : {}), ...(fontChecks.length ? {requireFonts:true,waitFonts:true} : {}), footer: usePaged ? false : eff.footer !== false, footerTemplate, header: usePaged ? false : !!showHeader, headerTemplate,
       landscape: eff.landscape, outline: eff.outline !== false, waitMath: hasMath, waitMermaid: hasMermaid, waitPaged: usePaged } };
 }

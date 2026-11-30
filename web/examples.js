@@ -12,8 +12,8 @@
   const listEl = root.querySelector('#example-list');
   const listStatus = root.querySelector('#list-status');
   const viewLinks = document.querySelectorAll('.topbar-actions [data-view-link]');
-  const shortTemplateNames = { general: '通用文档', paper: '学术论文', gb: '国家标准', skill: '技能文档' };
-  const templateOrder = ['general', 'paper', 'gb', 'skill'];
+  const shortTemplateNames = { general: '通用文档', paper: '学术论文', gb: '国家标准', jjf: '国家计量校准规范', skill: '技能文档' };
+  const templateOrder = ['general', 'paper', 'gb', 'jjf', 'skill'];
   let catalog = [];
   let revision = 0;
   let currentTemplateRefresh = 0;

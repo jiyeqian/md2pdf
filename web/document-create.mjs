@@ -3,7 +3,7 @@ let menu, trigger, catalogPromise, leaveTimer;
 function cancelLeave() { clearTimeout(leaveTimer); }
 function scheduleLeave(event) { if (event?.pointerType && event.pointerType !== 'mouse') return; cancelLeave(); leaveTimer = setTimeout(() => close(), 300); }
 document.addEventListener('md-panel-host-change', () => close());
-const names = { general: '通用文档', paper: '学术论文', gb: '国家标准' };
+const names = { general: '通用文档', paper: '学术论文', gb: '国家标准', jjf: '国家计量校准规范' };
 function close(focus = false) {
   cancelLeave();
   trigger?.removeEventListener('pointerleave', scheduleLeave);
@@ -109,7 +109,7 @@ export async function openCreateMenu(anchor) {
         return (await response.json()).examples;
       }).catch(error => { catalogPromise = null; throw error; });
       const catalog = await catalogPromise;
-      for (const id of ['general', 'paper', 'gb']) {
+      for (const id of ['general', 'paper', 'gb', 'jjf']) {
         const meta = catalog.find(entry => entry.id === id);
         if (!meta || menu.querySelector('[data-template-id="' + id + '"]')) continue;
         const item = document.createElement('button');
