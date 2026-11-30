@@ -592,6 +592,8 @@ function buildJjfCover(fm, title) {
   };
   const code = value('标准号') || value('standard');
   const replacement = value('全部代替标准') || value('代替标准');
+  const replacementText = replacement.replace(/^(JJF[ \t]*[\d×]+(?:\.[\d×]+)?[ \t]*[—–-][ \t]*[\d×]{4})(?=\s|[（(]|$)/iu,
+    '<span class="jjf-replaced-number">$1</span>');
   const compact = Array.from(title).length > 16 && !replacement;
   const publishing = (label, key) => value(key) ? `<span><time>${value(key)}</time> ${label}</span>` : '';
   const separateOrganizations = values(fm['参加起草单位']).length > 0;
@@ -610,7 +612,7 @@ function buildJjfCover(fm, title) {
 <section class="jjf-title-sheet">
   <div class="jjf-title-top${compact ? ' jjf-title-top-compact' : ''}">
     <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
-    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text">${code}${replacement ? `<p><span>代替</span> ${replacement}</p>` : ''}</div></div>
+    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span> ${replacementText}</p>` : ''}</div></div>
   </div>
   <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}">
     ${organizations('归口单位', fm['归口单位'])}
@@ -698,7 +700,7 @@ function finalizeJjfLayout(standard) {
     const id = CSS.escape(anchor.getAttribute('href').slice(1));
     const target = document.querySelector(`.pagedjs_page [id="${id}"]`);
     const folio = target?.closest('.pagedjs_page').dataset.gbPage;
-    if (folio) anchor.dataset.gbPage = `（${folio}）`;
+    if (folio) anchor.dataset.gbPage = `(\u2002${folio}\u2002)`;
   }
 }
 
@@ -1085,7 +1087,8 @@ export async function render(src, options = {}, context = {}) {
     const front = /\bclass="[^"]*\bfront\b/.test(attrs);
     const existing = /\sid="([^"]+)"/.exec(attrs);
     const id = existing ? existing[1] : `sec-${secIds.length + 1}`;
-    secIds.push({ id, text: stripTags(inner), front, level: +level, appendix:/data-gb-appendix="([A-Z])"/.exec(attrs)?.[1], role:/data-gb-role="([^"]+)"/.exec(attrs)?.[1] });
+    secIds.push({ id, text: stripTags(inner), front, level: +level, appendix:/data-gb-appendix="([A-Z])"/.exec(attrs)?.[1], role:/data-gb-role="([^"]+)"/.exec(attrs)?.[1],
+      number: profile.jjfDoc ? /data-gb-number="([^"]+)"/.exec(attrs)?.[1] : undefined });
     return existing ? m : `<h${level}${attrs} id="${id}">${inner}</h${level}>`;
   });
   let toc = '';
@@ -1094,9 +1097,21 @@ export async function render(src, options = {}, context = {}) {
     const levels = [...new Set(secIds.map(s => s.level))].sort((a, b) => a - b);
     const included = levels.slice(0, eff.tocDepth || 1);
     const items = secIds.filter(s => included.includes(s.level) && s.role!=='toc' && (!profile.jjfDoc || s.role !== 'additional') && (!profile.jjfDoc || !s.appendix || s.role === 'appendix'));
-    const tocItem = s => profile.gbDoc
-      ? `<li class="toc-level-${included.indexOf(s.level)}${s.float ? ' toc-float' : ''}"><a href="#${s.id}"${s.front ? ' class="toc-front"' : ''}><span class="toc-text">${esc(s.text)}</span><span class="toc-dots"></span></a></li>`
-      : `<li class="toc-level-${included.indexOf(s.level)}${s.float ? ' toc-float' : ''}"><a href="#${s.id}"><span class="toc-text">${esc(s.text)}</span><span class="toc-dots"></span></a></li>`;
+    const tocItem = s => {
+      const level = included.indexOf(s.level);
+      const front = profile.gbDoc && s.front ? ' class="toc-front"' : '';
+      let text = esc(s.text);
+      if (profile.jjfDoc) {
+        const appendixPrefix = s.role === 'appendix' && s.appendix ? '附录 ' + s.appendix : '';
+        const numberPrefix = s.number ? s.number + '　' : '';
+        if (appendixPrefix && s.text.startsWith(appendixPrefix)) {
+          text = `<span class="jjf-toc-appendix">${appendixPrefix}</span>${esc(s.text.slice(appendixPrefix.length).trimStart())}`;
+        } else if (numberPrefix && s.text.startsWith(numberPrefix)) {
+          text = `<span class="jjf-toc-number">${s.number}</span>${esc(s.text.slice(numberPrefix.length))}`;
+        }
+      }
+      return `<li class="toc-level-${level}${s.float ? ' toc-float' : ''}"><a href="#${s.id}"${front}><span class="toc-text">${text}</span><span class="toc-dots"></span></a></li>`;
+    };
     const floatLists = profile.gbDoc && !profile.jjfDoc ? ['fig', 'tab'].map(kind => {
       const entries = [...html.matchAll(kind === 'fig' ? /<figure class="fig" id="([^"]+)"[^>]*>[\s\S]*?<figcaption>([\s\S]*?)<\/figcaption>/g : /<table class="tbl" id="([^"]+)"[^>]*>\s*<caption>([\s\S]*?)<\/caption>/g)];
       return entries.length ? '<ol class="gb-float-toc">' + entries.map(m => tocItem({id:m[1],text:decodeHeadingText(stripTags(m[2])),level:2,float:true})).join('') + '</ol>' : '';

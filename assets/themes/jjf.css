@@ -1,6 +1,6 @@
 /* Common geometry of the 2024–2025 calibration specifications. Measurements
    are from the A4 sheet in PDF points, before browser display zoom. */
-@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; }
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
 @font-face { font-family: "JJF Latin Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
 @font-face { font-family: "JJF Fang"; src: local("FZFSK--GBK1-0"), local("方正仿宋_GBK"), local("方正仿宋_GBK Regular"); font-style: normal; font-weight: 400; }
 :root {
@@ -48,11 +48,12 @@ body { font-size: 11.96pt; line-height: 18.45pt; }
 .jjf-title-labels { position: absolute; top: 1pt; left: 0; width: 312.5pt; height: 147pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .jjf-title-name { font: 20.8pt/31.4pt var(--font-head); text-wrap: balance; transform: translateY(10.4pt); }
 .jjf-title-en { max-width: 270pt; margin: 11pt auto 0; font: 13.95pt/28.11pt var(--jjf-western-bold); white-space: pre-line; text-wrap: balance; }
-.jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; height: 62.56pt; display: grid; place-items: center; text-align: center; }
+.jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; min-height: 62.56pt; display: grid; place-items: center; text-align: center; padding: 4pt 5pt; }
 .jjf-title-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-.jjf-title-code-text { position: relative; font: 13.95pt/19.96pt var(--jjf-western-bold); letter-spacing: .36pt; }
-.jjf-title-code-text p { margin: 0; font: inherit; }
-.jjf-title-code-text p span { font: 11.96pt var(--font-body); letter-spacing: 0; }
+.jjf-title-code-text { position: relative; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font: 13.95pt/19.96pt var(--jjf-western-bold); letter-spacing: .36pt; }
+.jjf-title-code-text p { margin: 0; font: inherit; letter-spacing: .08pt; text-align: center; }
+.jjf-title-code-text .jjf-replaced-label { font: 13.95pt var(--font-body); letter-spacing: 0; white-space: nowrap; }
+.jjf-replaced-number { white-space: nowrap; }
 .jjf-title-top-compact .jjf-title-code { width: 124.78pt; }
 .jjf-title-top-compact .jjf-title-labels { width: 324pt; }
 .jjf-title-meta { position: absolute; top: 381.4pt; left: 56.2pt; right: 21pt; display: grid; grid-template-columns: 69.76pt minmax(0, 1fr); margin: 0; }
@@ -78,10 +79,20 @@ body { font-size: 11.96pt; line-height: 18.45pt; }
 .pagedjs_pages a[data-jjf-note]::after { content: attr(data-jjf-note) !important; }
 .toc, main > section.gb-toc-section { break-before: page; }
 main > section:has(> .gb-body-heading) { break-before: page; }
-h2, h3, h4, h5, h6, .toc li, .toc li a::after { font-size: 11.96pt; }
+h2 { font-size: 11.96pt; }
+.toc { --jjf-toc-line: 18.05pt; }
+.toc li, .toc li.toc-level-0:not(.toc-float) { font-size: 11.96pt; line-height: var(--jjf-toc-line); padding: 0; }
+.toc li a { line-height: inherit; }
+.toc li a .toc-dots { line-height: 1; }
+.toc li.toc-level-1 > a, .toc li.toc-level-2 > a { margin-left: 0; }
+.toc .jjf-toc-number { display: inline-block; min-width: 18.5pt; font: 1em/1 var(--jjf-western); }
+.toc li:not(.toc-level-0) .jjf-toc-number { min-width: 30.5pt; }
+.toc .jjf-toc-appendix { display: inline-block; min-width: 48pt; }
+.toc li a::after { width: 23pt; margin-left: 0; text-align: center; font: 11.96pt/1 var(--jjf-western); }
 main h2:not(.front, .appendix, .back, .body-start) { margin: .65em 0 .3em; }
-main :is(h3, h4, h5, h6) { margin: .15em 0; line-height: 18.45pt; }
+main :is(h3, h4, h5, h6) { margin: 0; font: 11.96pt/18.05pt "JJF Latin", var(--font-body); color: #000; }
 .toc-title, h2.front { font-size: 20.8pt; letter-spacing: 2em; text-indent: 2em; }
+.toc-title { transform: translateY(2.1pt); }
 table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
 main table { margin-block: 3pt 5pt; }
 /* The official recording forms fit up to twelve columns on A4 by wrapping
@@ -89,6 +100,8 @@ main table { margin-block: 3pt 5pt; }
 table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 13pt; }
 
 .gb-table-notes td { border: 1pt solid #000; }
+figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
+.gb-figure-note .gb-label { font-family: var(--font-body); }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
 .gb-equation-leader { display: none; }

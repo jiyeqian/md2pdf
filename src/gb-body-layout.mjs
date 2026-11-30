@@ -102,7 +102,8 @@ export function prepareGbBodyLayout(standard, jjf = false) {
   };
   const toc = document.querySelector('.toc');
   const jjfFrontOffset = 16.5 * 96 / 72;
-  if (toc) calibrate(toc,toc.querySelector('.toc-title'),toc.querySelector('.toc-title'),toc.querySelector('ol li'),jjf ? 8.5 : 12,jjf ? jjfFrontOffset : targetOffset);
+  // The recent JJF samples place the first contents entry closer to the title than the introduction text.
+  if (toc) calibrate(toc,toc.querySelector('.toc-title'),toc.querySelector('.toc-title'),toc.querySelector('ol li'),jjf ? 7.6 : 12,jjf ? jjfFrontOffset : targetOffset);
   for (const section of document.querySelectorAll('main > section')) {
     const heading = section.querySelector(':scope > h2.front, :scope > h2.back, :scope > h2.appendix, :scope > .gb-body-heading > h2.body-start');
     if (!heading) continue;

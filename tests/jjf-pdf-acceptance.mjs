@@ -72,10 +72,11 @@ async function rasterDigests(file, id) {
 function checkLayout(pages) {
   assert.ok(pages.length >= 8);
   assert.match(pages[0], /中华人民共和国国家计量技术规范/);
+  assert.match(pages[0], /国\s*家\s*质\s*量\s*监\s*督\s*检\s*验\s*检\s*疫\s*总\s*局\s*发\s*布/);
   assert.match(pages[1], /归\s*口\s*单\s*位/);
-  assert.match(pages[1], /代替\s*JJF/, 'replacement is printed inside the title frame');
+  assert.match(pages[1], /代替[ \t]*JJF 9527—2021/, 'replacement is printed on one line in the title frame');
   assert.match(pages[2], /主要起草人/);
-  assert.match(pages[2], /示例作者甲[^\n]*\n\s*示例作者乙/, 'each drafter has a separate line');
+  assert.match(pages[2], /岑予衡[^\n]*\n\s*濮\s*宁/, 'each drafter has a separate line');
   const tocPage = pages.findIndex(page => /目\s*录/.test(page) && /复校时间间隔/.test(page));
   assert.ok(tocPage >= 3, 'table of contents follows the unnumbered title sheets');
   const bodyPage = pages.findIndex((page, i) => i > tocPage && /1\s+范围/.test(page) && /本示例适用于/.test(page));
@@ -85,7 +86,7 @@ function checkLayout(pages) {
   const tocText = pages.slice(tocPage, bodyPage).join('\n');
   assert.match(tocText, /环境条件/);
   assert.doesNotMatch(tocText, /预热与接线/, 'deeper subclauses are omitted from the contents');
-  for (const [i, page] of pages.slice(1).entries()) assert.match(page.split('\n')[0], /JJF\s*×+/, `running header on sheet ${i + 2}`);
+  for (const [i, page] of pages.slice(1).entries()) assert.match(page.split('\n')[0], /JJF\s*9527—2026/, `running header on sheet ${i + 2}`);
   const appendices = pages.slice(bodyPage).join('\n');
   assert.match(appendices, /附\s*录\s*A/);
   assert.match(appendices, /附\s*录\s*B/);
@@ -141,17 +142,73 @@ try {
     return { width: r.width * 72 / 96, height: r.height * 72 / 96 };
   })()`);
   assert.ok(logo && Math.abs(logo.width - 148.1) < .1 && Math.abs(logo.height - 58.35) < .1, JSON.stringify(logo));
-  const frame = await evaluate(`(() => {
+  const measureFrame = () => evaluate(`(() => {
     const svg = document.querySelector('.pagedjs_pages .jjf-title-frame');
     const r = svg.getBoundingClientRect();
-    return { motifs: svg.children.length, width: r.width * 72 / 96, height: r.height * 72 / 96 };
+    const replacement = svg.parentElement.querySelector('.jjf-title-code-text p');
+    const range = document.createRange();
+    range.selectNodeContents(replacement);
+    const ink = range.getBoundingClientRect();
+    return {
+      motifs: svg.children.length, width: r.width * 72 / 96, height: r.height * 72 / 96,
+      horizontalInset: Math.min(ink.left - r.left, r.right - ink.right) * 72 / 96,
+      bottomInset: (r.bottom - ink.bottom) * 72 / 96,
+      replacementNumber: replacement.querySelector('.jjf-replaced-number')?.textContent,
+      replacementLines: replacement.getBoundingClientRect().height / parseFloat(getComputedStyle(replacement).lineHeight)
+    };
   })()`);
+  const frame = await measureFrame();
   assert.equal(frame.motifs, 40, '13 ornaments per long side, five per short side and four corners');
   assert.ok(Math.abs(frame.width - 138.93) < .1 && Math.abs(frame.height - 62.56) < .1, JSON.stringify(frame));
+  assert.ok(frame.horizontalInset >= 5 && Math.abs(frame.replacementLines - 1) < .02, JSON.stringify(frame));
+  assert.equal(frame.replacementNumber, 'JJF 9527—2021');
+  const typography = await evaluate(`(() => {
+    const root = document.querySelector('.pagedjs_pages');
+    const boxes = [...root.querySelectorAll('.toc li')].map(row => row.getBoundingClientRect());
+    const numbers = root.querySelectorAll('.toc .jjf-toc-number');
+    const offsets = [...numbers].map(number => number.getBoundingClientRect().left);
+    const figure = root.querySelector('figure.fig > figcaption');
+    const chapter = root.querySelector('.gb-first-heading');
+    const clause = root.querySelector('main h3[data-gb-number]');
+    const subclause = root.querySelector('main h4[data-gb-number]');
+    const titleSheet = root.querySelector('.jjf-title-sheet');
+    const lengths = selector => [...root.querySelectorAll(selector)].map(el => el.textContent.trim().length);
+    const font = element => getComputedStyle(element).fontFamily;
+    return {
+      rowSteps: boxes.slice(1).map((r, i) => (r.top - boxes[i].top) * 72 / 96),
+      numberAlignment: Math.max(...offsets) - Math.min(...offsets),
+      chapter: font(chapter), clause: font(clause), subclause: font(subclause), caption: font(figure),
+      drafterLengths: lengths('.jjf-author-name'),
+      organizationLengths: lengths('.jjf-title-meta dd > div'),
+      explanationMatches: titleSheet.querySelector('.jjf-title-explanation').textContent.includes(
+        titleSheet.querySelector('.jjf-title-meta dd > div').textContent
+      ),
+      clauseWeight: getComputedStyle(clause).fontWeight,
+      belowFigure: figure.previousElementSibling.getBoundingClientRect().bottom <= figure.getBoundingClientRect().top
+    };
+  })()`);
+  assert.ok(typography.rowSteps.length > 0 && typography.rowSteps.every(value => Math.abs(value - 18.05) < .05), JSON.stringify(typography));
+  assert.ok(typography.numberAlignment < 1, 'TOC chapter and clause numbers start at the same position');
+  assert.match(typography.chapter, /GB Hei/);
+  assert.match(typography.clause, /GB Song/);
+  assert.match(typography.subclause, /GB Song/);
+  assert.deepEqual(typography.drafterLengths, [3, 2, 3, 3, 3, 2, 3]);
+  assert.deepEqual(typography.organizationLengths, [13, 9, 12, 17, 9, 13]);
+  assert.ok(typography.explanationMatches);
+  assert.equal(typography.clauseWeight, '400');
+  assert.match(typography.caption, /GB Song/);
+  assert.ok(typography.belowFigure, 'caption follows the figure');
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
   assert.deepEqual(labels, ['1', 'B.1'], 'chapter-independent body and appendix equation numbering');
   await writeFile(staticFile, staticPdf);
+  const legacy = '---\n标准号: JJF ××××—××××\n中文名称: 编号框测量示例\n全部代替标准: JJF ××××—××××（演示旧版）\n---\n\n## 范围\n\n说明。';
+  const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
+  const legacyCore = await render(legacy, request.opts, { webSafe: true });
+  await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
+  const legacyFrame = await measureFrame();
+  assert.equal(legacyFrame.replacementNumber, 'JJF ××××—××××');
+  assert.ok(legacyFrame.height > frame.height && legacyFrame.bottomInset >= 4, JSON.stringify(legacyFrame));
   await chrome.send('Network.setBlockedURLs', { urls: [] });
   staticServer = await startStaticServer({ directory: build.directory, port: 0 });
   await checkTemplateEntry(serverUrl);
@@ -170,7 +227,7 @@ try {
   }
   const report = {
     cli: reports[0], server: reports[1], static: reports[2],
-    browserTemplateEntry: ['server', 'static'], strictFonts, logo, frame,
+    browserTemplateEntry: ['server', 'static'], strictFonts, logo, frame, legacyFrame, typography,
     rasterDpi: 72, pixelIdentical: true, rasterSha256: cliInk
   };
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
