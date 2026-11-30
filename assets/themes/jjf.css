@@ -1,59 +1,96 @@
-/* JJF 1071: independent front matter and header; shared GB content blocks. */
-:root { --font-body: "SimSun", "Songti SC", serif; --font-head: "SimHei", "Heiti SC", sans-serif; --font-title: var(--font-head); }
-body { font-size: 12pt; line-height: 1.6; }
+/* Common geometry of the 2024–2025 calibration specifications. Measurements
+   are from the A4 sheet in PDF points, before browser display zoom. */
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; }
+@font-face { font-family: "JJF Latin Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
+@font-face { font-family: "JJF Fang"; src: local("FZFSK--GBK1-0"), local("方正仿宋_GBK"), local("方正仿宋_GBK Regular"); font-style: normal; font-weight: 400; }
+:root {
+  --font-body: "GB Song", "SimSun", "Songti SC", serif;
+  --font-head: "JJF Latin Bold", "GB Hei", "SimHei", "Heiti SC", sans-serif;
+  --font-title: "GB Cover", "SimSun", "Songti SC", serif;
+  --jjf-western: "JJF Latin", "Times New Roman", serif;
+  --jjf-western-bold: "JJF Latin Bold", "Times New Roman", serif;
+}
+body { font-size: 11.96pt; line-height: 18.45pt; }
 @page jjf-cover { margin: 0; }
-@page jjf-title { margin: 33.70417mm 20mm 27mm 25mm; }
-.jjf-cover { page: jjf-cover; break-after: page; position: relative; width: 210mm; height: 297mm; text-align: center; }
-.jjf-logo { position: absolute; top: 15.5mm; left: 120mm; width: 52.2mm; height: 20.62mm; object-fit: contain; }
-.jjf-cover-banner { position: absolute; top: 46mm; left: 24mm; width: 162mm; font: 700 22pt/1.3 var(--font-body); white-space: nowrap; }
-.jjf-cover-code { position: absolute; top: 63mm; right: 40mm; font: 16pt/1.3 var(--font-head); }
-.jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 24mm; width: 162mm; border-top: 1.5pt solid #000; }
-.jjf-cover::before { top: 79mm; }
-.jjf-cover::after { top: 260mm; }
-.jjf-cover-names { position: absolute; top: 116mm; left: 25mm; width: 160mm; }
-.jjf-cover-title { font: 26pt/1.4 var(--font-head); }
-.jjf-cover-en { margin-top: 15mm; font: 14pt/1.4 var(--font-head); }
-.jjf-cover-dates { position: absolute; bottom: 38mm; left: 25mm; width: 160mm; display:flex; justify-content:space-between; font: 14pt/1.4 var(--font-head); }
-.jjf-cover-publisher { position: absolute; bottom: 20mm; left: 25mm; width: 160mm; font: 18pt/1.4 var(--font-head); }
-.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; break-after: page; font: 14pt/1.65 var(--font-head); }
-.jjf-authors-sheet { padding: 18mm 10mm 0; }
-.jjf-author-names { margin-left: 4em; font-family: var(--font-body); }
-.jjf-fixed-header { position: absolute; top: 20mm; left: 25mm; width: 165mm; padding-bottom: 2mm; border-bottom: 1.5pt solid #000; text-align: center; font: 10.5pt/1 var(--font-head); }
-.jjf-folio { position: absolute; bottom: 20mm; font: 10.5pt/1 var(--font-body); }
+@page jjf-title { margin: 95.54pt 67.2pt 54pt 70.89pt; }
+@page gb-front:left { margin-left: 70.9pt; margin-right: 67.2pt; }
+@page gb-body:left { margin-left: 70.9pt; margin-right: 67.2pt; }
+@page gb-front:right { margin-left: 66.9pt; margin-right: 71.2pt; }
+@page gb-body:right { margin-left: 66.9pt; margin-right: 71.2pt; }
+.jjf-cover, .jjf-title-sheet, .jjf-authors-sheet { position: relative; break-after: page; }
+.jjf-cover { page: jjf-cover; width: 210mm; height: 297mm; text-align: center; }
+.jjf-logo { position: absolute; top: 21.93pt; left: 354.09pt; width: 147.8pt; height: 58.35pt; }
+.jjf-cover-banner { position: absolute; top: 116.5pt; left: 71.77pt; width: 466.36pt; font: 26.95pt/1 var(--font-title); white-space: nowrap; transform: scaleX(1.135); }
+.jjf-cover-code { position: absolute; top: 167.7pt; left: 385.5pt; font: 13.95pt/1 var(--jjf-western-bold); letter-spacing: .13pt; }
+.jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 71.27pt; width: 466.36pt; border-top: .763pt solid #000; }
+.jjf-cover::before { top: 207.05pt; }
+.jjf-cover::after { top: 720.73pt; }
+.jjf-cover-names { position: absolute; top: 312.5pt; left: 71.27pt; width: 466.36pt; }
+.jjf-cover-title { font: 27.32pt/32.67pt var(--font-head); text-wrap: balance; }
+.jjf-cover-en { max-width: 410pt; margin: 21pt auto 0; font: 13.95pt/19.1pt var(--jjf-western-bold); text-wrap: balance; }
+.jjf-cover-dates { position: absolute; top: 699.7pt; left: 99.1pt; width: 411.1pt; display: flex; justify-content: space-between; font: 13.95pt/1 var(--font-head); }
+.jjf-cover-dates time { font-family: var(--jjf-western); }
+.jjf-cover-publisher { position: absolute; top: 744.7pt; left: 74.9pt; width: 466.36pt; font: 17.95pt/24pt var(--font-title); letter-spacing: 8pt; }
+.jjf-cover-publisher small { margin-left: 11pt; font: 13.95pt/1 var(--font-head); letter-spacing: 6pt; }
+
+.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 13.95pt/28.1pt var(--font-body); }
+.jjf-title-sheet { height: 688pt; }
+.jjf-title-top { position: relative; height: 168.1pt; border-bottom: .763pt solid #000; }
+.jjf-title-labels { position: absolute; top: 1pt; left: 0; width: 312.5pt; height: 147pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.jjf-title-name { font: 20.8pt/31.4pt var(--font-head); text-wrap: balance; transform: translateY(10.4pt); }
+.jjf-title-en { max-width: 270pt; margin: 11pt auto 0; font: 13.95pt/28.11pt var(--jjf-western-bold); white-space: pre-line; text-wrap: balance; }
+.jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; height: 62.56pt; display: grid; place-items: center; text-align: center; }
+.jjf-title-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.jjf-title-code-text { position: relative; font: 13.95pt/19.96pt var(--jjf-western-bold); letter-spacing: .36pt; }
+.jjf-title-code-text p { margin: 0; font: inherit; }
+.jjf-title-code-text p span { font: 11.96pt var(--font-body); letter-spacing: 0; }
+.jjf-title-top-compact .jjf-title-code { width: 124.78pt; }
+.jjf-title-top-compact .jjf-title-labels { width: 324pt; }
+.jjf-title-meta { position: absolute; top: 381.4pt; left: 56.2pt; right: 21pt; display: grid; grid-template-columns: 69.76pt minmax(0, 1fr); margin: 0; }
+.jjf-title-meta-participating { top: 339.2pt; grid-template-columns: 97.67pt minmax(0, 1fr); }
+.jjf-title-meta dt { display: flex; justify-content: space-between; font-family: var(--font-head); }
+.jjf-title-meta-participating dt:first-child span { flex: 1; text-align: justify; text-align-last: justify; }
+.jjf-title-meta dd { margin: 0; }
+.jjf-title-explanation { position: absolute; top: 669pt; left: 28.3pt; line-height: 16pt; }
+.jjf-authors-sheet { padding-top: 70.4pt; line-height: 26.95pt; }
+.jjf-author-label { width: 150pt; text-align: right; font-family: var(--font-head); }
+.jjf-author-names { margin-left: 94.1pt; }
+.jjf-authors-sheet-tight .jjf-author-names > div + div { margin-top: -6.99pt; }
+.jjf-author-name { display: inline-block; min-width: 42pt; }
+.jjf-author-name-short { text-align: justify; text-align-last: justify; }
+
+.jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; border-bottom: .763pt solid #000; text-align: center; font: 10.46pt/1 var(--jjf-western); }
+.jjf-fixed-header strong { font-family: var(--jjf-western-bold); font-weight: 400; }
+.jjf-fixed-header[data-side="left"] { left: 66.9pt; }
+.jjf-folio { position: absolute; bottom: 45pt; font: 10.5pt/1 var(--jjf-western); }
 .jjf-folio[data-side="left"] { left: 24mm; }
 .jjf-folio[data-side="right"] { right: 24mm; }
 .pagedjs_pages .toc a[data-gb-page]::after { content: attr(data-gb-page) !important; }
 .pagedjs_pages a[data-jjf-note]::after { content: attr(data-jjf-note) !important; }
 .toc, main > section.gb-toc-section { break-before: page; }
 main > section:has(> .gb-body-heading) { break-before: page; }
-h2, h3, h4, h5, h6, .toc li, .toc li a::after { font-size: 12pt; }
-.toc-title, h2.front { font-size: 22pt; }
-table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.5pt; }
+h2, h3, h4, h5, h6, .toc li, .toc li a::after { font-size: 11.96pt; }
+main h2:not(.front, .appendix, .back, .body-start) { margin: .65em 0 .3em; }
+main :is(h3, h4, h5, h6) { margin: .15em 0; line-height: 18.45pt; }
+.toc-title, h2.front { font-size: 20.8pt; letter-spacing: 2em; text-indent: 2em; }
+table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
+main table { margin-block: 3pt 5pt; }
+/* The official recording forms fit up to twelve columns on A4 by wrapping
+   labels inside cells. Leave ordinary Markdown table headers unchanged. */
+table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 13pt; }
 
-/* Notes within tables remain enclosed; figure notes are centered. */
 .gb-table-notes td { border: 1pt solid #000; }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
 .gb-equation-leader { display: none; }
-
-.toc:has(+ main > section:first-child > .gb-body-heading) { break-after: page; }
-h2.appendix { text-align: left; font-size: 14pt; }
-.gb-appendix-title { text-align: center; }
-
-.jjf-title-sheet { position: relative; height: 236mm; text-align: center; }
-.jjf-title-top { display: flex; align-items: center; justify-content: space-between; min-height: 58mm; border-bottom: .5pt solid #000; }
-.jjf-title-labels { width: 66%; }
-.jjf-title-name { font: 22pt/1.4 var(--font-head); }
-.jjf-title-en { margin-top: 4mm; font: 14pt/1.4 var(--font-head); }
-.jjf-title-code { box-sizing: border-box; width: 30%; padding: 8mm 2mm; border: .5pt dashed #000; font: 14pt/1.4 var(--font-head); }
-.jjf-title-code p { margin: 2mm 0 0; font-size: 9pt; }
-.jjf-title-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 52mm 10mm 0; text-align: left; }
-.jjf-title-meta dd { margin: 0; font-family: var(--font-body); }
-.jjf-title-explanation { position: absolute; bottom: 0; left: 0; width: 100%; text-align: left; font: 10.5pt/1.5 var(--font-body); }
-main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
-main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
-
+main mjx-container[display="true"] { margin-block: .4em !important; }
+.gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); }
 .pagedjs_footnote_content { border-top: 0 !important; }
 
+.toc:has(+ main > section:first-child > .gb-body-heading) { break-after: page; }
+h2.appendix { text-align: left; font-size: 13.95pt; }
+.gb-appendix-title { text-align: center; }
+main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
+main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
 main > section:has(> h2[data-gb-role="additional"]) { break-before: auto; }
 h2[data-gb-role="additional"] { text-align: left; letter-spacing: 0; font: 12pt/1.6 var(--font-head); margin: 1.6em 0 0; }

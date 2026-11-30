@@ -6,7 +6,8 @@ import { gbSectionCatalog, gbSectionDiagnostics,HEADING_ATTRIBUTES,decodeHeading
 import { calibrateGbProse } from './gb-prose.mjs';
 import { prepareGbContent, transformGbContent, separateGbBodyHeading } from './gb-content.mjs';
 import { documentFonts } from './fonts.mjs';
-import { GB_FONT_CHECKS, requireGbFonts } from './gb-fonts.mjs';
+import { GB_FONT_CHECKS, JJF_FONT_CHECKS, requireGbFonts } from './gb-fonts.mjs';
+import { jjfTitleFrame } from './jjf-title-frame.mjs';
 import { finalizeGbLayout, prepareGbLayout } from './gb-layout.mjs';
 import { finalizeGbIndexLayout } from './gb-index-layout.mjs';
 import { finalizeGbTableRules } from './gb-table-rules.mjs';
@@ -574,17 +575,27 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
 function buildJjfCover(fm, title) {
   const value = key => esc(fmStr(fm[key]));
   const logo = pathToFileURL(path.join(ASSETS, 'jjf-logo.svg')).href;
-  const lines = field => (Array.isArray(field) ? field : [field]).map(fmStr).filter(Boolean).map(text => `<div>${esc(text)}</div>`).join('');
+  const values = field => (Array.isArray(field) ? field : [field]).map(fmStr).filter(Boolean);
+  const lines = field => values(field).map(text => `<div>${esc(text)}</div>`).join('');
   const organizations = (label, field) => {
     const items = lines(field);
-    return items && `<dt>${label}：</dt><dd>${items}</dd>`;
+    return items && `<dt><span>${label}</span>：</dt><dd>${items}</dd>`;
   };
   const people = (label, field) => {
-    const items = lines(field);
-    return items && `<div>${label}：</div><div class="jjf-author-names">${items}</div>`;
+    const items = values(field).map(text => {
+      const person = /^\s*([^（(]+?)\s*[（(]([^）)]+)[）)]\s*$/.exec(text);
+      if (!person) return `<div>${esc(text)}</div>`;
+      const shortName = /^\p{Script=Han}{2}$/u.test(person[1]);
+      return `<div><span class="jjf-author-name${shortName ? ' jjf-author-name-short' : ''}">${esc(person[1])}</span>（${esc(person[2])}）</div>`;
+    }).join('');
+    return items && `<div class="jjf-author-label">${label}：</div><div class="jjf-author-names">${items}</div>`;
   };
   const code = value('标准号') || value('standard');
   const replacement = value('全部代替标准') || value('代替标准');
+  const compact = Array.from(title).length > 16 && !replacement;
+  const publishing = (label, key) => value(key) ? `<span><time>${value(key)}</time> ${label}</span>` : '';
+  const separateOrganizations = values(fm['参加起草单位']).length > 0;
+  const markedPublisher = value('发布单位') || value('发布机构');
   return `<section class="jjf-cover">
   <img class="jjf-logo" src="${logo}" alt="JJF">
   <div class="jjf-cover-banner">中华人民共和国国家计量技术规范</div>
@@ -593,22 +604,22 @@ function buildJjfCover(fm, title) {
     <div class="jjf-cover-title">${esc(title)}</div>
     <div class="jjf-cover-en">${value('英文名称')}</div>
   </div>
-  <div class="jjf-cover-dates"><span>${value('发布日期')} 发布</span><span>${value('实施日期')} 实施</span></div>
-  <div class="jjf-cover-publisher">${value('发布单位')}</div>
+  <div class="jjf-cover-dates">${publishing('发布', '发布日期')}${publishing('实施', '实施日期')}</div>
+  ${markedPublisher ? `<div class="jjf-cover-publisher"><span>${markedPublisher}</span><small>发布</small></div>` : ''}
 </section>
 <section class="jjf-title-sheet">
-  <div class="jjf-title-top">
+  <div class="jjf-title-top${compact ? ' jjf-title-top-compact' : ''}">
     <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
-    <div class="jjf-title-code">${code}${replacement ? `<p>代替：${replacement}</p>` : ''}</div>
+    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text">${code}${replacement ? `<p><span>代替</span> ${replacement}</p>` : ''}</div></div>
   </div>
-  <dl class="jjf-title-meta">
+  <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}">
     ${organizations('归口单位', fm['归口单位'])}
-    ${organizations('主要起草单位', fm['主要起草单位'] || fm['起草单位'])}
+    ${organizations(separateOrganizations ? '主要起草单位' : '起草单位', fm['主要起草单位'] || fm['起草单位'])}
     ${organizations('参加起草单位', fm['参加起草单位'])}
   </dl>
   ${fmStr(fm['解释单位']) ? `<div class="jjf-title-explanation">本规范委托${value('解释单位')}负责解释</div>` : ''}
 </section>
-<section class="jjf-authors-sheet">
+<section class="jjf-authors-sheet${fm['起草人行距'] === '紧凑' ? ' jjf-authors-sheet-tight' : ''}">
   ${people('本规范主要起草人', fm['主要起草人'] || fm['起草人'])}
   ${people('参加起草人', fm['参加起草人'])}
 </section>`;
@@ -663,7 +674,17 @@ function finalizeJjfLayout(standard) {
     const box = page.querySelector('.pagedjs_pagebox');
     const header = document.createElement('div');
     header.className = 'jjf-fixed-header';
-    header.textContent = standard;
+    const leftSide = titlePage ? Boolean(page.querySelector('.jjf-authors-sheet')) : ordinal % 2 === 0;
+    header.dataset.side = leftSide ? 'left' : 'right';
+    const standardText = String(standard);
+    const prefix = /^JJF\s*/i.exec(standardText);
+    if (prefix) {
+      const mark = document.createElement('strong');
+      mark.textContent = prefix[0];
+      header.append(mark, standardText.slice(prefix[0].length));
+    } else {
+      header.textContent = standardText;
+    }
     box.appendChild(header);
     if (label) {
       const footer = document.createElement('div');
@@ -1116,7 +1137,7 @@ export async function render(src, options = {}, context = {}) {
   // body{line-height:1.62} 直接覆盖，且 server 拒绝为 gb 传入 lineHeight。
   const effLineHeight = Number.isFinite(eff.lineHeight) ? eff.lineHeight : 1.9;
   const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc);
-  const fontChecks = [...(profile.gbDoc && !profile.jjfDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
+  const fontChecks = [...(profile.jjfDoc ? JJF_FONT_CHECKS : profile.gbDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
   const fontScript = fontChecks.length ? '<script>\nwindow.__md2pdfFontsReady=false;\n' + requireGbFonts.toString() + '\nwindow.__md2pdfFontCheck=requireGbFonts(' + JSON.stringify(fontChecks) + ');\nwindow.__md2pdfFontCheck.then(function(){window.__md2pdfFontsReady=true;},function(){window.__md2pdfFontsReady=true;});\n</script>\n' : '';
   const css = (base + '\n' + theme + (profile.gbDoc ? '\n' + GB_EQUATION_CSS : ''))
     .replace(/\{\{PAGE_SIZE\}\}/g, eff.landscape ? 'A4 landscape' : 'A4')
@@ -1242,12 +1263,12 @@ export async function render(src, options = {}, context = {}) {
     profile.gbDoc ? [prepareGbLayout, finalizeGbLayout, ...(profile.jjfDoc ? [prepareJjfLayout, finalizeJjfLayout] : []), prepareGbBodyLayout, finalizeGbBodyLayout, finalizeGbTableRules, finalizeGbIndexLayout, finalizeGbEquations, prepareGbBodyAudit, finalizeGbBodyAudit].map(fn=>profile.jjfDoc ? fn.toString().replaceAll('国家标准', '国家计量校准规范') : fn.toString()).join('\n') : finalizePagedCounters.toString(),
     '(function () {',
     '  function depsReady() {',
-    '    return window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false;',
+    '    return window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false' + (profile.jjfDoc ? ' && window.__md2pdfFontsReady !== false' : '') + ';',
     '  }',
     '  function run() {',
     '    if (!depsReady()) { setTimeout(run, 50); return; }',
     '    try {',
-    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); prepareGbBodyAudit();\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
+    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit();\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
     profile.gbDoc ? '' : '      stampPagedLists();',
     '      window.PagedPolyfill.preview()',
     '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + 'finalizeGbTableRules(); finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
@@ -1364,5 +1385,6 @@ export async function render(src, options = {}, context = {}) {
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),
     printOptions: { ...(profile.gbDoc && !profile.jjfDoc ? {requireGbFonts:true} : {}), ...(fontChecks.length ? {requireFonts:true,waitFonts:true} : {}), footer: usePaged ? false : eff.footer !== false, footerTemplate, header: usePaged ? false : !!showHeader, headerTemplate,
-      landscape: eff.landscape, outline: eff.outline !== false, waitMath: hasMath, waitMermaid: hasMermaid, waitPaged: usePaged } };
+      landscape: eff.landscape, outline: eff.outline !== false, waitMath: hasMath, waitMermaid: hasMermaid, waitPaged: usePaged,
+      ...(profile.jjfDoc ? { verifyPaged: true } : {}) } };
 }

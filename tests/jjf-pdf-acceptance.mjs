@@ -14,14 +14,16 @@ import { startStaticServer } from '../src/static-server.mjs';
 
 const run = promisify(execFile);
 const input = 'web/examples/jjf.md';
-const output = path.resolve(process.argv[2] || 'output/pdf/jjf');
+const args = process.argv.slice(2);
+const strictFonts = args.includes('--strict-fonts');
+const output = path.resolve(args.find(arg => !arg.startsWith('--')) || 'output/pdf/jjf');
 await mkdir(output, { recursive: true });
 const temp = await mkdtemp(path.join(os.tmpdir(), 'md2pdf-jjf-pdf-'));
 const app = createApp({ publicHost: '', lanHost: '' });
 const chrome = new Chrome(findChrome(), temp);
 const md = await readFile(input, 'utf8');
 const nativeFetch = globalThis.fetch;
-const request = { md, opts: { type: 'jjf' }, allowFontFallback: true };
+const request = { md, opts: { type: 'jjf' }, allowFontFallback: !strictFonts };
 let staticServer;
 
 async function evaluate(expression) {
@@ -71,6 +73,7 @@ function checkLayout(pages) {
   assert.ok(pages.length >= 8);
   assert.match(pages[0], /中华人民共和国国家计量技术规范/);
   assert.match(pages[1], /归\s*口\s*单\s*位/);
+  assert.match(pages[1], /代替\s*JJF/, 'replacement is printed inside the title frame');
   assert.match(pages[2], /主要起草人/);
   assert.match(pages[2], /示例作者甲[^\n]*\n\s*示例作者乙/, 'each drafter has a separate line');
   const tocPage = pages.findIndex(page => /目\s*录/.test(page) && /复校时间间隔/.test(page));
@@ -112,7 +115,8 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
   const cliFile = path.join(output, 'cli.pdf');
-  await run(process.execPath, ['src/md2pdf.mjs', input, '--type', 'jjf', '--allow-font-fallback', '-o', cliFile]);
+  const fallback = strictFonts ? [] : ['--allow-font-fallback'];
+  await run(process.execPath, ['src/md2pdf.mjs', input, '--type', 'jjf', ...fallback, '-o', cliFile]);
   const serverFile = path.join(output, 'server.pdf');
   const serverPdf = await post('/api/pdf', request);
   assert.equal(serverPdf.status, 200, serverPdf.status === 200 ? '' : await serverPdf.text());
@@ -128,8 +132,15 @@ try {
   const core = await render(md, { type: 'jjf', pagedHtml: true }, { webSafe: true });
   const staticFile = path.join(output, 'static.pdf');
   const staticPdf = await chrome.printHtml(staticPrint.html, {
-    ...core.printOptions, requireFonts: false, requireGbFonts: false, webSafe: true, waitPaged: true
+    ...core.printOptions, requireFonts: strictFonts, requireGbFonts: false, webSafe: true, waitPaged: true
   });
+  const frame = await evaluate(`(() => {
+    const svg = document.querySelector('.pagedjs_pages .jjf-title-frame');
+    const r = svg.getBoundingClientRect();
+    return { motifs: svg.children.length, width: r.width * 72 / 96, height: r.height * 72 / 96 };
+  })()`);
+  assert.equal(frame.motifs, 40, '13 ornaments per long side, five per short side and four corners');
+  assert.ok(Math.abs(frame.width - 138.93) < .1 && Math.abs(frame.height - 62.56) < .1, JSON.stringify(frame));
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
   assert.deepEqual(labels, ['1', 'B.1'], 'chapter-independent body and appendix equation numbering');
@@ -152,7 +163,7 @@ try {
   }
   const report = {
     cli: reports[0], server: reports[1], static: reports[2],
-    browserTemplateEntry: ['server', 'static'],
+    browserTemplateEntry: ['server', 'static'], strictFonts, frame,
     rasterDpi: 72, pixelIdentical: true, rasterSha256: cliInk
   };
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');

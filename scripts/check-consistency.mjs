@@ -88,6 +88,10 @@ try {
   assert.match(jjfHtml, /\$\$x\+1\\tag\{P\.1\}\$\$/);
   assert.match(jjfHtml, /<div class="gb-end-line"[^>]*><\/div><h2[^>]*data-gb-role="additional"[^>]*>附加说明<\/h2>/);
   assert.doesNotMatch(jjfHtml, /class="toc-text">附加说明/);
+  const tight = jjfEdge.replace('中文名称: JJF 测试', '中文名称: JJF 测试\n起草人行距: 紧凑');
+  const tightJjf = (await render(tight, { type: 'jjf' }, { webSafe: true })).html;
+  assert.match(tightJjf, /<section class="jjf-authors-sheet jjf-authors-sheet-tight">/);
+  sameHtml((await browserRender(tight, { type: 'jjf' }, { webSafe: true })).html, tightJjf, 'JJF tight drafter lines');
   console.log('✓ JJF: 附录跳过 I/O、公式编号、代码原文、附加说明与终结线');
   for (const mode of ['continuous', 'page', 'odd-page']) {
     const md = `---\nchapter-start: ${mode}\n---\n# Pagination\n\n## First\n\n| A<br>B<br/>C<br />D | \`<br>\` |\n| --- | --- |\n| 1 | 2 |\n\n<!-- pagebreak -->\n\nAfter manual break\n\n## Second\n\nEnd`;

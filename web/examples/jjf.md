@@ -1,7 +1,8 @@
 ---
 标准号: JJF ××××—××××
 中文名称: 教学用数字电压指示器校准规范
-英文名称: Calibration Specification for Demonstration Digital Voltage Indicators
+英文名称: Calibration Specification for Demonstration Digital Voltage Indicators Used in Laboratory Teaching and Measurement Practice
+全部代替标准: JJF ××××—××××（演示旧版）
 发布日期: ××××-××-××
 实施日期: ××××-××-××
 发布单位: 排版演示（非发布文件）
@@ -24,7 +25,7 @@ toc: 2
 
 ## 引言 {role=introduction}
 
-本示例依据 JJF 1071—2010《国家计量校准规范编写规则》组织，用于展示 Markdown 排版。所列量值及条件均为教学演示，不作为实际校准依据。
+本示例依据 JJF 1071—2010《国家计量校准规范编写规则》组织，用于展示 Markdown 排版。本虚构修订版代替演示旧版，增加了校准记录和不确定度评定示例；首次发布的规范应按实际沿革填写。所列量值及条件均为教学演示，不作为实际校准依据。
 
 ## 范围
 
@@ -75,6 +76,20 @@ flowchart LR
 
 :::gb-note scope=table position=bottom-boxed label="注："
 可根据示例对象的演示用途选择适用校准点。
+:::
+
+校准时的演示环境与设备要求见表 \ref{tab:conditions}。
+
+表：演示校准条件 {#tab:conditions}
+
+:::gb-table
+widths: 25 35 35
+head:
+| {rowspan=2} 项目 | {colspan=2} 演示要求 |
+| 环境条件 | 参考设备 |
+body:
+| 直流电压示值 | 温度稳定并记录 | 参考电压源 |
+| 重复性 | 保持测量条件 | 同一参考电压源 |
 :::
 
 ## 校准条件
@@ -232,3 +247,7 @@ $u_{\mathrm{res}}$ | 分辨力引入的标准不确定度。
 [^@environment]: 环境记录应包含条件测得的时刻。
 
 [^@rounding]: 计算中保留足够有效位数，结果表达时再修约。
+
+## 附加说明
+
+本附加说明仅用于演示可选的末尾说明。
