@@ -10,7 +10,7 @@
   --jjf-western: "JJF Latin", "Times New Roman", serif;
   --jjf-western-bold: "JJF Latin Bold", "Times New Roman", serif;
 }
-body { font-size: 11.96pt; line-height: 18.45pt; }
+body { font-size: 11.96pt; line-height: 18.05pt; }
 @page jjf-cover { margin: 0; }
 @page jjf-title { margin: 95.54pt 67.2pt 54pt 70.89pt; }
 @page gb-front:left { margin-left: 70.9pt; margin-right: 67.2pt; }
@@ -37,12 +37,12 @@ body { font-size: 11.96pt; line-height: 18.45pt; }
 .jjf-cover-names { position: absolute; top: 312.5pt; left: 71.27pt; width: 466.36pt; }
 .jjf-cover-title { font: 27.32pt/32.67pt var(--font-head); text-wrap: balance; }
 .jjf-cover-en { max-width: 410pt; margin: 21pt auto 0; font: 13.95pt/19.1pt var(--jjf-western-bold); text-wrap: balance; }
-.jjf-cover-dates { position: absolute; top: 699.7pt; left: 99.1pt; width: 411.1pt; display: flex; justify-content: space-between; font: 13.95pt/1 var(--font-head); }
-.jjf-cover-dates time { font-family: var(--jjf-western); }
+.jjf-cover-dates { position: absolute; top: 699.7pt; left: 96pt; width: 414.2pt; display: flex; justify-content: space-between; font: 13.95pt/1 var(--font-head); }
+.jjf-cover-dates time { font-family: var(--jjf-western); letter-spacing: .31pt; }
 .jjf-cover-publisher { position: absolute; top: 744.7pt; left: 74.9pt; width: 466.36pt; font: 17.95pt/24pt var(--font-title); letter-spacing: 8pt; }
 .jjf-cover-publisher small { margin-left: 11pt; font: 13.95pt/1 var(--font-head); letter-spacing: 6pt; }
 
-.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 13.95pt/28.1pt var(--font-body); }
+.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 13.95pt/28.14pt var(--font-body); }
 .jjf-title-sheet { height: 688pt; }
 .jjf-title-top { position: relative; height: 168.1pt; border-bottom: .763pt solid #000; }
 .jjf-title-labels { position: absolute; top: 1pt; left: 0; width: 312.5pt; height: 147pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
@@ -56,16 +56,28 @@ body { font-size: 11.96pt; line-height: 18.45pt; }
 .jjf-replaced-number { white-space: nowrap; }
 .jjf-title-top-compact .jjf-title-code { width: 124.78pt; }
 .jjf-title-top-compact .jjf-title-labels { width: 324pt; }
-.jjf-title-meta { position: absolute; top: 381.4pt; left: 56.2pt; right: 21pt; display: grid; grid-template-columns: 69.76pt minmax(0, 1fr); margin: 0; }
-.jjf-title-meta-participating { top: 339.2pt; grid-template-columns: 97.67pt minmax(0, 1fr); }
+/* Center the nominal unit rows. A continuation line adds 20 pt within its own row. */
+.jjf-title-meta { position: absolute; top: calc(423.6pt - var(--jjf-unit-count, 0) * 14.07pt); left: 56.2pt; right: 21pt; display: grid; grid-template-columns: 69.76pt minmax(0, 1fr); margin: 0; }
+.jjf-title-meta-participating { grid-template-columns: 97.67pt minmax(0, 1fr); }
 .jjf-title-meta dt { display: flex; justify-content: space-between; font-family: var(--font-head); }
 .jjf-title-meta-participating dt:first-child span { flex: 1; text-align: justify; text-align-last: justify; }
 .jjf-title-meta dd { margin: 0; }
-.jjf-title-explanation { position: absolute; top: 669pt; left: 28.3pt; line-height: 16pt; }
-.jjf-authors-sheet { padding-top: 70.4pt; line-height: 26.95pt; }
+.jjf-title-meta dd > div { line-height: 19.96pt; padding-block: 4.09pt; }
+/* Anchor the explanation as a whole so a continued line stays on the title sheet. */
+.jjf-title-explanation {
+  position: absolute;
+  top: calc(667pt - var(--jjf-explanation-extra-lines, 0) * 28.14pt);
+  left: 0;
+  width: 456.68pt;
+  text-indent: 28.3pt;
+  line-height: 19.96pt;
+}
+.jjf-authors-sheet { padding-top: 70.4pt; line-height: 26.974pt; }
 .jjf-author-label { width: 150pt; text-align: right; font-family: var(--font-head); }
+.jjf-author-names + .jjf-author-label { margin-top: -1.05pt; }
 .jjf-author-names { margin-left: 94.1pt; }
-.jjf-authors-sheet-tight .jjf-author-names > div + div { margin-top: -6.99pt; }
+/* Half the line-height difference retains the spacing to adjacent group labels. */
+.jjf-authors-sheet-tight .jjf-author-names { line-height: 19.96pt; padding-block: 3.507pt; }
 .jjf-author-name { display: inline-block; min-width: 42pt; }
 .jjf-author-name-short { text-align: justify; text-align-last: justify; }
 
@@ -86,13 +98,17 @@ h2 { font-size: 11.96pt; }
 .toc li a .toc-dots { line-height: 1; }
 .toc li.toc-level-1 > a, .toc li.toc-level-2 > a { margin-left: 0; }
 .toc .jjf-toc-number { display: inline-block; min-width: 18.5pt; font: 1em/1 var(--jjf-western); }
-.toc li:not(.toc-level-0) .jjf-toc-number { min-width: 30.5pt; }
+.toc li.toc-level-1 .jjf-toc-number { min-width: 30.5pt; }
+.toc li.toc-level-2 .jjf-toc-number { min-width: 42.5pt; }
 .toc .jjf-toc-appendix { display: inline-block; min-width: 48pt; }
 .toc li a::after { width: 23pt; margin-left: 0; text-align: center; font: 11.96pt/1 var(--jjf-western); }
-main h2:not(.front, .appendix, .back, .body-start) { margin: .65em 0 .3em; }
+main > section { margin-bottom: 0; }
+main h2:not(.front, .appendix, .back, .body-start) { margin: 9pt 0; line-height: 18.05pt; }
+.gb-body-heading { margin-bottom: 9.25pt; }
+main h2.body-start { line-height: 18.05pt; }
 main :is(h3, h4, h5, h6) { margin: 0; font: 11.96pt/18.05pt "JJF Latin", var(--font-body); color: #000; }
 .toc-title, h2.front { font-size: 20.8pt; letter-spacing: 2em; text-indent: 2em; }
-.toc-title { transform: translateY(2.1pt); }
+.toc-title, h2.front { transform: translateY(2.1pt); }
 table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
 main table { margin-block: 3pt 5pt; }
 /* The official recording forms fit up to twelve columns on A4 by wrapping
@@ -102,9 +118,12 @@ table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; 
 .gb-table-notes td { border: 1pt solid #000; }
 figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
 .gb-figure-note .gb-label { font-family: var(--font-body); }
+.gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }
+.gb-note .gb-label { font-family: inherit; }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
 .gb-equation-leader { display: none; }
+main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 11.96pt/18.05pt var(--font-body); }
 main mjx-container[display="true"] { margin-block: .4em !important; }
 .gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); }
 .pagedjs_footnote_content { border-top: 0 !important; }

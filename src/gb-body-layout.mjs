@@ -110,10 +110,10 @@ export function prepareGbBodyLayout(standard, jjf = false) {
     if (heading.classList.contains('body-start')) {
       const group = heading.closest('.gb-body-heading');
       const title = group.querySelector('.gb-body-title');
-      if (title) calibrate(section,group,title,group.querySelector('.gb-important, .gb-first-heading'),jjf ? 10 : 12,jjf ? mm(10) : targetOffset);
+      if (title) calibrate(section,group,title,group.querySelector('.gb-important, .gb-first-heading'),jjf ? 11.4 : 12,jjf ? mm(7.16) : targetOffset);
     } else {
       const front = heading.classList.contains('front');
-      calibrate(section,heading,heading,heading.nextElementSibling,front ? (jjf ? 8.5 : 12) : 5,jjf ? jjfFrontOffset : targetOffset);
+      calibrate(section,heading,heading,heading.nextElementSibling,front ? (jjf ? 7.6 : 12) : 5,jjf ? jjfFrontOffset : targetOffset);
     }
   }
 }

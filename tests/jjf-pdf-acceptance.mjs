@@ -72,6 +72,8 @@ async function rasterDigests(file, id) {
 function checkLayout(pages) {
   assert.ok(pages.length >= 8);
   assert.match(pages[0], /中华人民共和国国家计量技术规范/);
+  assert.match(pages[0], /2026-06-11\s*发布/);
+  assert.match(pages[0], /2026-12-11\s*实施/);
   assert.match(pages[0], /国\s*家\s*质\s*量\s*监\s*督\s*检\s*验\s*检\s*疫\s*总\s*局\s*发\s*布/);
   assert.match(pages[1], /归\s*口\s*单\s*位/);
   assert.match(pages[1], /代替[ \t]*JJF 9527—2021/, 'replacement is printed on one line in the title frame');
@@ -85,7 +87,16 @@ function checkLayout(pages) {
   assert.match(pages[bodyPage], /\n\s*1\s*$/, 'body folios restart at 1');
   const tocText = pages.slice(tocPage, bodyPage).join('\n');
   assert.match(tocText, /环境条件/);
-  assert.doesNotMatch(tocText, /预热与接线/, 'deeper subclauses are omitted from the contents');
+  assert.match(tocText, /7\.2\.1\s+预热与接线/, 'the third TOC level includes Markdown H4');
+  assert.match(tocText, /7\.2\.3\s+重复测量/);
+  const procedures = pages.slice(bodyPage).join('\n');
+  assert.match(procedures, /注1：.*环境记录/);
+  assert.match(procedures, /注2：.*数据来源/);
+  assert.match(procedures, /单位为伏特/);
+  const repeatPage = pages.find(page => /重复测量记录示例/.test(page));
+  assert.match(repeatPage, /现场记录[\s\S]*现场记录[\s\S]*现场记录[\s\S]*数据仅用于演示记录/);
+  assert.doesNotMatch(procedures, /重复测量记录示例\s*（续）/);
+  assert.match(procedures, /最大\s+最小/, 'Chinese subscripts are printed in the aligned equation');
   for (const [i, page] of pages.slice(1).entries()) assert.match(page.split('\n')[0], /JJF\s*9527—2026/, `running header on sheet ${i + 2}`);
   const appendices = pages.slice(bodyPage).join('\n');
   assert.match(appendices, /附\s*录\s*A/);
@@ -174,6 +185,10 @@ try {
     const titleSheet = root.querySelector('.jjf-title-sheet');
     const lengths = selector => [...root.querySelectorAll(selector)].map(el => el.textContent.trim().length);
     const font = element => getComputedStyle(element).fontFamily;
+    const pt = px => px * .75;
+    const firstAuthorRows = [...root.querySelector('.jjf-author-names').children].map(el => el.getBoundingClientRect().top);
+    const thirdLevel = root.querySelector('.toc li.toc-level-2 .jjf-toc-number');
+    const repeat = root.querySelector('table[data-gb-stable-key="tab:repeat"]:has(> thead tr):has(> tbody td)');
     return {
       rowSteps: boxes.slice(1).map((r, i) => (r.top - boxes[i].top) * 72 / 96),
       numberAlignment: Math.max(...offsets) - Math.min(...offsets),
@@ -184,6 +199,12 @@ try {
         titleSheet.querySelector('.jjf-title-meta dd > div').textContent
       ),
       clauseWeight: getComputedStyle(clause).fontWeight,
+      thirdLevelWidth: pt(thirdLevel.getBoundingClientRect().width),
+      compactAuthorStep: pt(firstAuthorRows[1] - firstAuthorRows[0]),
+      bodyLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('main p')).lineHeight)),
+      legendLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('.gb-equation-legend td')).lineHeight)),
+      repeatHeaderDepth: repeat.tHead.rows.length,
+      repeatResultRows: repeat.tBodies[0].rows[0].lastElementChild.rowSpan,
       belowFigure: figure.previousElementSibling.getBoundingClientRect().bottom <= figure.getBoundingClientRect().top
     };
   })()`);
@@ -198,17 +219,61 @@ try {
   assert.equal(typography.clauseWeight, '400');
   assert.match(typography.caption, /GB Song/);
   assert.ok(typography.belowFigure, 'caption follows the figure');
+  assert.ok(Math.abs(typography.thirdLevelWidth - 42.5) < .05);
+  assert.ok(Math.abs(typography.compactAuthorStep - 19.96) < .05);
+  assert.ok(Math.abs(typography.bodyLineHeight - 18.05) < .05);
+  assert.ok(Math.abs(typography.legendLineHeight - 18.05) < .05);
+  assert.equal(typography.repeatHeaderDepth, 3);
+  assert.equal(typography.repeatResultRows, 3);
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
-  assert.deepEqual(labels, ['1', 'B.1'], 'chapter-independent body and appendix equation numbering');
+  assert.deepEqual(labels, ['1', '2', 'B.1'], 'chapter-independent body and appendix equation numbering');
   await writeFile(staticFile, staticPdf);
-  const legacy = '---\n标准号: JJF ××××—××××\n中文名称: 编号框测量示例\n全部代替标准: JJF ××××—××××（演示旧版）\n---\n\n## 范围\n\n说明。';
+  const longUnit = '虚构计量技术联合实验室'.repeat(3);
+  const legacy = `---
+标准号: JJF ××××—××××
+中文名称: 编号框测量示例
+全部代替标准: JJF ××××—××××（演示旧版）
+归口单位: ${longUnit}
+解释单位: ${longUnit}
+主要起草人: [示例甲, 示例乙]
+目录行距: 21.06
+toc: 2
+---
+
+## 目录 {role=toc}
+
+## 范围
+
+说明。
+
+### 次级条文
+
+说明二。
+`;
   const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
   const legacyCore = await render(legacy, request.opts, { webSafe: true });
   await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
   const legacyFrame = await measureFrame();
   assert.equal(legacyFrame.replacementNumber, 'JJF ××××—××××');
   assert.ok(legacyFrame.height > frame.height && legacyFrame.bottomInset >= 4, JSON.stringify(legacyFrame));
+  const legacyLayout = await evaluate(`(() => {
+    const pages = document.querySelectorAll('.pagedjs_page');
+    const explanation = pages[1].querySelector('.jjf-title-explanation');
+    const authorRows = pages[2].querySelector('.jjf-author-names').children;
+    const tocRows = document.querySelectorAll('.pagedjs_pages .toc li');
+    const difference = (a, b) => (b.getBoundingClientRect().top - a.getBoundingClientRect().top) * .75;
+    return {
+      explanationLines: explanation.getBoundingClientRect().height / parseFloat(getComputedStyle(explanation).lineHeight),
+      explanationText: explanation.textContent,
+      authorStep: difference(authorRows[0], authorRows[1]),
+      tocStep: difference(tocRows[0], tocRows[1])
+    };
+  })()`);
+  assert.ok(Math.abs(legacyLayout.explanationLines - 2) < .02, JSON.stringify(legacyLayout));
+  assert.match(legacyLayout.explanationText, /负责解释$/);
+  assert.ok(Math.abs(legacyLayout.authorStep - 26.974) < .05);
+  assert.ok(Math.abs(legacyLayout.tocStep - 21.06) < .05);
   await chrome.send('Network.setBlockedURLs', { urls: [] });
   staticServer = await startStaticServer({ directory: build.directory, port: 0 });
   await checkTemplateEntry(serverUrl);
@@ -227,7 +292,7 @@ try {
   }
   const report = {
     cli: reports[0], server: reports[1], static: reports[2],
-    browserTemplateEntry: ['server', 'static'], strictFonts, logo, frame, legacyFrame, typography,
+    browserTemplateEntry: ['server', 'static'], strictFonts, logo, frame, legacyFrame, legacyLayout, typography,
     rasterDpi: 72, pixelIdentical: true, rasterSha256: cliInk
   };
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');

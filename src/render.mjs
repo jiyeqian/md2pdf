@@ -596,7 +596,10 @@ function buildJjfCover(fm, title) {
     '<span class="jjf-replaced-number">$1</span>');
   const compact = Array.from(title).length > 16 && !replacement;
   const publishing = (label, key) => value(key) ? `<span><time>${value(key)}</time> ${label}</span>` : '';
-  const separateOrganizations = values(fm['参加起草单位']).length > 0;
+  const principalOrganizations = fm['主要起草单位'] || fm['起草单位'];
+  const participantCount = values(fm['参加起草单位']).length;
+  const separateOrganizations = participantCount > 0;
+  const organizationCount = values(fm['归口单位']).length + values(principalOrganizations).length + participantCount;
   const markedPublisher = value('发布单位') || value('发布机构');
   return `<section class="jjf-cover">
   <img class="jjf-logo" src="${logo}" alt="JJF">
@@ -614,9 +617,9 @@ function buildJjfCover(fm, title) {
     <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
     <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span> ${replacementText}</p>` : ''}</div></div>
   </div>
-  <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}">
+  <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}" style="--jjf-unit-count: ${organizationCount}">
     ${organizations('归口单位', fm['归口单位'])}
-    ${organizations(separateOrganizations ? '主要起草单位' : '起草单位', fm['主要起草单位'] || fm['起草单位'])}
+    ${organizations(separateOrganizations ? '主要起草单位' : '起草单位', principalOrganizations)}
     ${organizations('参加起草单位', fm['参加起草单位'])}
   </dl>
   ${fmStr(fm['解释单位']) ? `<div class="jjf-title-explanation">本规范委托${value('解释单位')}负责解释</div>` : ''}
@@ -628,6 +631,12 @@ function buildJjfCover(fm, title) {
 }
 
 function prepareJjfLayout() {
+  const explanation = document.querySelector('.jjf-title-explanation');
+  if (explanation) {
+    const lineHeight = parseFloat(getComputedStyle(explanation).lineHeight);
+    const extraLines = Math.round(explanation.getBoundingClientRect().height / lineHeight) - 1;
+    if (extraLines > 0) explanation.style.setProperty('--jjf-explanation-extra-lines', extraLines);
+  }
   for (const figure of document.querySelectorAll('figure.fig')) {
     let after = figure.querySelector(':scope > figcaption');
     if (!after) continue;
@@ -1116,7 +1125,16 @@ export async function render(src, options = {}, context = {}) {
       const entries = [...html.matchAll(kind === 'fig' ? /<figure class="fig" id="([^"]+)"[^>]*>[\s\S]*?<figcaption>([\s\S]*?)<\/figcaption>/g : /<table class="tbl" id="([^"]+)"[^>]*>\s*<caption>([\s\S]*?)<\/caption>/g)];
       return entries.length ? '<ol class="gb-float-toc">' + entries.map(m => tocItem({id:m[1],text:decodeHeadingText(stripTags(m[2])),level:2,float:true})).join('') + '</ol>' : '';
     }).join('') : '';
-    toc = `<div class="toc">${profile.gbDoc ? '<h2 class="toc-title" data-gb-role="toc" id="'+tocHeading.id+'">'+esc(tocHeading.text)+'</h2>' : '<div class="toc-title">'+(profile.tocTitle || '目  录')+'</div>'}<ol>` + items.map(tocItem).join('') + '</ol>' + floatLists + '</div>';
+    const jjfTocLine = profile.jjfDoc ? fm['目录行距'] : undefined;
+    let tocStyle = '';
+    if (jjfTocLine != null && jjfTocLine !== '') {
+      const line = typeof jjfTocLine === 'string' && jjfTocLine.trim() ? Number(jjfTocLine) : jjfTocLine;
+      if (typeof line !== 'number' || !Number.isFinite(line) || line < 12) {
+        throw Object.assign(new Error('JJF 目录行距须为不小于 12 的磅数。'), { status: 400 });
+      }
+      tocStyle = ` style="--jjf-toc-line: ${line}pt"`;
+    }
+    toc = `<div class="toc"${tocStyle}>${profile.gbDoc ? '<h2 class="toc-title" data-gb-role="toc" id="'+tocHeading.id+'">'+esc(tocHeading.text)+'</h2>' : '<div class="toc-title">'+(profile.tocTitle || '目  录')+'</div>'}<ol>` + items.map(tocItem).join('') + '</ol>' + floatLists + '</div>';
   }
 
   if (profile.gbDoc) html = applyGbEquations(transformGbContent(html, title));
