@@ -8,6 +8,7 @@ export const GB_BLOCKS = [
   { name: 'index-section', description: '中文索引分区（双栏）', argument: 'lang=zh', body: ':::gb-index\n关键词 | @sec:section\n:::' },
   { name: 'index', description: '索引自动分组（可指定字母）', body: '关键词 | @sec:section' },
   { name: 'equation', description: '公式', body: '$$a=b$$\n\n式中：\n$a$ | 参数 a；\n$b$ | 参数 b。' },
+  { name: 'form', jjfOnly: true, description: 'JJF 报告说明页', argument: 'layout=instructions', body: '说明\n\n填写要求' },
   { name: 'table', description: '复杂表格', body: 'head:\n| 项目 | 数值 |\nbody:\n| 示例 | 1 |' },
 ];
 

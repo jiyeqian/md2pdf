@@ -852,4 +852,7 @@ test('JJF keeps GB block and section assist while accepting its directory and ap
   const prefix = ':::gb-';
   const completion = provideCompletions({ text: prefix, pos: prefix.length, templateType: 'jjf' }, analysis);
   assert.ok(completion.options.some(option => option.label === 'gb-equation'));
+  assert.ok(completion.options.some(option => option.label === 'gb-form'));
+  const gb = provideCompletions({ text: prefix, pos: prefix.length, templateType: 'gb' }, analysis);
+  assert.ok(!gb.options.some(option => option.label === 'gb-form'));
 });

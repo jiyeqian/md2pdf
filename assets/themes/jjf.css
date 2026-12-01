@@ -81,7 +81,8 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
 .jjf-author-name { display: inline-block; min-width: 42pt; }
 .jjf-author-name-short { text-align: justify; text-align-last: justify; }
 
-.jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; border-bottom: .763pt solid #000; text-align: center; font: 10.46pt/1 var(--jjf-western); }
+.jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; padding-top: 1.5pt; border-bottom: .763pt solid #000; text-align: center; font: 10.46pt/1 var(--jjf-western); }
+.jjf-header-number { letter-spacing: .51pt; }
 .jjf-fixed-header strong { font-family: var(--jjf-western-bold); font-weight: 400; }
 .jjf-fixed-header[data-side="left"] { left: 66.9pt; }
 .jjf-folio { position: absolute; bottom: 45pt; font: 10.5pt/1 var(--jjf-western); }
@@ -121,7 +122,7 @@ table:not(.gb-equation-legend):not([role="presentation"]):has(colgroup > col:nth
   text-align: center;
 }
 /* Published forms may specify physical minimum row heights. Leave room for text to grow. */
-table:not(.gb-equation-legend):not([role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) { padding: .65pt .5em; }
+table:not(.gb-equation-legend):not([role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) { padding: .65pt .5em; vertical-align: middle; }
 
 .jjf-term-heading {
   display: flex;
@@ -154,6 +155,9 @@ main .gb-table-note[data-gb-note-align="left"] > p {
   padding-left: 0;
   text-indent: 2.3em;
 }
+main .gb-equation.jjf-split-equation { display: block; break-inside: auto; }
+.jjf-split-equation .gb-equation-formula { font-size: .9em; }
+.jjf-split-equation .gb-equation-formula, .jjf-split-equation .gb-equation-legend-title { break-after: avoid; }
 .gb-equation-leader { display: none; }
 main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 11.96pt/18.05pt var(--font-body); }
 main .gb-equation table.gb-equation-legend tbody td.gb-equation-dash { padding-right: 0; }
@@ -169,3 +173,24 @@ main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
 main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
 main > section:has(> h2[data-gb-role="additional"]) { break-before: auto; }
 h2[data-gb-role="additional"] { text-align: left; letter-spacing: 0; font: 12pt/1.6 var(--font-head); margin: 1.6em 0 0; }
+
+/* Appendix report cover, instructions sheet and certificate fields. */
+.jjf-form { break-inside: avoid; }
+main .jjf-form p { text-indent: 0; }
+.jjf-form-report { position: relative; height: 606.5pt; font: 9.6pt/16.6pt var(--font-body); }
+main .jjf-form-report > p { position: absolute; margin: 0; }
+main .jjf-form-report > p:first-child { top: 108.85pt; width: 100%; text-align: center; font: 13.95pt/19pt var(--font-head); }
+main .jjf-form-report > p:nth-child(2) { top: 128.25pt; width: 100%; text-align: right; white-space: pre-wrap; }
+main .jjf-form-report > p:nth-child(3) { top: 244.5pt; left: 100pt; }
+main .jjf-form-report > p:nth-child(4) { top: 545.57pt; left: 130pt; }
+main .jjf-form-report > p:nth-child(5) { top: 526.8pt; left: 50%; white-space: pre-wrap; }
+main .jjf-form-report > p:last-child { top: 598.25pt; line-height: 10pt; }
+.jjf-form-instructions { padding-top: 55.6pt; }
+main .jjf-form-instructions > p:first-child { font: 13.95pt/19pt var(--font-head); text-align: center; }
+main .jjf-form-instructions > p:not(:first-child) { margin-left: 23.9pt; line-height: 16.5pt; }
+main .jjf-form-instructions > p:nth-child(2) { margin-top: 3.3pt; }
+.jjf-form-certificate { position: relative; height: 56pt; }
+main .jjf-form-certificate > p:first-child { padding-top: 9.45pt; text-align: center; font: 11.96pt/18.05pt var(--font-head); }
+main .jjf-form-certificate > p:not(:first-child) { position: absolute; top: 36.6pt; text-indent: 2em; }
+main .jjf-form-certificate > p:nth-child(3) { left: 47%; }
+main .jjf-form-certificate + table + p { text-align: center; text-indent: 0; margin-top: 14.1pt; }

@@ -4,7 +4,7 @@ import { elements } from './gb-content.mjs';
 // MathJax retains sole ownership of equation tags, labels and references.
 export function applyGbEquations(html, { jjf = false } = {}) {
   if (jjf) html = moveJjfEquationLegends(html);
-  return html.replace(/<div class="gb-equation">([\s\S]*?)<\/div>/g, (original, content) => {
+  return html.replace(/(<div class="gb-equation(?: jjf-split-equation)?">)([\s\S]*?)<\/div>/g, (original, opening, content) => {
     const paragraphs = [...content.matchAll(/<p>([\s\S]*?)<\/p>/g)];
     if (paragraphs.length < 2 || content.replace(/<p>[\s\S]*?<\/p>/g, '').trim()) return original;
     const formula = paragraphs[0][1].trim();
@@ -20,7 +20,7 @@ export function applyGbEquations(html, { jjf = false } = {}) {
       return symbol && definition ? [symbol, definition] : null;
     });
     if (rows.some(row => !row)) return original;
-    return '<div class="gb-equation"><div class="gb-equation-formula">' + formula + '</div>'
+    return opening + '<div class="gb-equation-formula">' + formula + '</div>'
       + '<div class="gb-equation-legend-title">式中：</div><table class="gb-equation-legend" role="presentation"><tbody>'
       + rows.map(([symbol, definition]) => '<tr><td class="gb-equation-symbol">' + symbol
         + '</td><td class="gb-equation-dash">——</td><td class="gb-equation-definition">' + definition + '</td></tr>').join('')

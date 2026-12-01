@@ -711,7 +711,10 @@ function finalizeJjfLayout(standard) {
     if (prefix) {
       const mark = document.createElement('strong');
       mark.textContent = prefix[0];
-      header.append(mark, standardText.slice(prefix[0].length));
+      const number = document.createElement('span');
+      number.className = 'jjf-header-number';
+      number.textContent = standardText.slice(prefix[0].length);
+      header.append(mark, number);
     } else {
       header.textContent = standardText;
     }

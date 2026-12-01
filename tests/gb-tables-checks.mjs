@@ -141,3 +141,16 @@ test('JJF supports 13 physical columns and nested appendix table numbers', async
   await assert.rejects(render(source, { type: 'gb' }), /尺寸超出范围|列数/);
   await assert.rejects(render(source.replace('number=A.2.1', 'number=B.2.1'), { type: 'jjf' }), /子表编号须属于当前附录/);
 });
+
+test('JJF uses physical columns for alignment and supports explicit cell lines', () => {
+  const marked = new Marked({ gfm: true });
+  const source = ':::gb-table\naligns: left center right\nhead:\n| 甲 | 乙 | 丙 |\nbody:\n| {rowspan=2} A | B | A<br>B |\n| {align=right valign=middle lines=true} 甲\\n乙 | 1 |\n:::';
+  const block = prepareGbContent(source);
+  const html = block.restore(marked.parse(block.body), marked, true);
+  assert.match(html, /<thead><tr><th>甲<\/th>/);
+  assert.match(html, /rowspan="2" style="text-align:left">A<\/td><td style="text-align:center">B/);
+  assert.match(html, /style="text-align:right;vertical-align:middle">甲<br>乙<\/td>/);
+  assert.match(html, /style="text-align:right">A&lt;br&gt;B/);
+  const bad = prepareGbContent(source.replace('left center right', 'left center'));
+  assert.throws(() => bad.restore(marked.parse(bad.body), marked, true), /物理列数/);
+});

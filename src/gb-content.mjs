@@ -43,7 +43,7 @@ export function prepareGbContent(source, depth = 0) {
       else if (CLOSE.test(lines[end]) && --depth === 0) break;
     }
     if (depth) {
-      if (['table','index-section','note'].includes(open[1])) { const error = new Error('gb-' + open[1] + '：块未闭合'); error.status = 400; throw error; }
+      if (['table','index-section','note','form'].includes(open[1])) { const error = new Error('gb-' + open[1] + '：块未闭合'); error.status = 400; throw error; }
       keep(i); continue;
     }
     if (open[1] === 'term' && !/^(?:(\d+(?:\.\d+)+)(?:\s+|$))?(?:id=([A-Za-z][\w:-]*))?$/.test((open[2] || '').trim())) {
@@ -88,6 +88,20 @@ function renderIndex(entries, params) {
 function renderBlock({ role, label, text }, marked, depth, jjf) {
   if (role === 'note') return renderNote(label, text, marked, depth, jjf);
   if (role === 'table') return renderGbTable(text, label, marked, jjf);
+  if (role === 'equation' && jjf && label === 'split=legend') {
+    return '<div class="gb-equation jjf-split-equation">' + markdown(text, marked, depth, jjf) + '</div>';
+  }
+  if (role === 'form') {
+    const { layout } = parseGbParameters(label, ['layout']);
+    if (!jjf || !['report','instructions','certificate'].includes(layout)) {
+      throw Object.assign(new Error('gb-form：仅 JJF 支持 layout=report、instructions 或 certificate'), { status: 400 });
+    }
+    const paragraphs = text.trim().split(/\n[ \t]*\n/);
+    if ((layout === 'report' && paragraphs.length !== 6) || (layout === 'certificate' && paragraphs.length !== 3)) {
+      throw Object.assign(new Error('gb-form：报告封面需要六段，证书表前栏需要三段'), { status: 400 });
+    }
+    return '<div class="jjf-form jjf-form-' + layout + '">' + markdown(text, marked, depth, jjf) + '</div>';
+  }
   if (role === 'index-section') {
     const params = parseGbParameters(label, ['lang','columns','sort']);
     if (!['zh','en'].includes(params.lang) || (params.columns && !['1','2'].includes(params.columns)) || (params.lang === 'en' && params.columns === '2')) {

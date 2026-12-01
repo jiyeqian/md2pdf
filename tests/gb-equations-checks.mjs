@@ -50,3 +50,10 @@ test('JJF aligns a legacy legend immediately following a formula-only block', ()
   const broken = input.replace('$u(NCV)$——', '');
   assert.equal(applyGbEquations(broken, { jjf: true }), broken);
 });
+
+test('a JJF formula with a splittable legend preserves equation markup', () => {
+  const input = '<div class="gb-equation jjf-split-equation"><p>$$x=1$$</p><p>式中：\n$x$ | 参数</p></div>';
+  const rendered = applyGbEquations(input, { jjf: true });
+  assert.match(rendered, /gb-equation jjf-split-equation"><div class="gb-equation-formula">/);
+  assert.match(rendered, /gb-equation-legend/);
+});
