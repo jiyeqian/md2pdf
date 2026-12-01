@@ -12,7 +12,7 @@ const app = createApp({ publicHost:'', lanHost:'' });
 let staticServer;
 const condition = async (evaluate, expression) => {
   for (let attempt = 0; attempt < 240; attempt++) {
-    if (await evaluate(`Boolean(${expression})`)) return;
+    if (await evaluate(`(async () => Boolean(await (${expression})))()` )) return;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.fail(expression);
@@ -42,52 +42,41 @@ try {
       await evaluate(`mdEditor.setValue('# 消息中心测试');`);
       await wait(`window.__MD2PDF_PREVIEW_READY__ && document.querySelector('#preview').srcdoc.includes('消息中心测试')`);
 
-      // A later background layout update cannot override a different operation.
-      const longText = '保存失败 ' + 'SAMPLE_PRIVATE_'.repeat(50);
-      await evaluate(`mdStatus.set('editor','save',${JSON.stringify(longText)},{level:'error',history:'保存 Markdown 失败。'});
-        mdStatus.set('preview','export','下载失败。',{level:'error',history:'PDF 下载失败。'});
-        mdEditor.setValue('# 消息中心测试二');`);
-      await wait(`window.__MD2PDF_PREVIEW_READY__ && document.querySelector('#preview').srcdoc.includes('消息中心测试二')`);
-      assert.equal(await evaluate(`document.querySelector('#status').textContent`), '下载失败。');
-      assert.equal(await evaluate(`document.querySelector('#draft-save-status').textContent`), longText);
-
       const trigger = 'document.querySelector(".md-messages-trigger")';
       const panel = 'document.querySelector("#md-messages-panel")';
+      await evaluate(`mdMessages.publish({category:'editor',level:'error',text:'保存失败。',key:'save'});
+        mdMessages.publish({category:'preview',level:'warning',text:'预览警告。',key:'preview'});`);
       await evaluate(`${trigger}.click()`);
-      assert.equal(await evaluate(`${panel}.hidden`), false);
-      assert.ok(await evaluate(`${panel}.textContent.includes('保存 Markdown 失败。') && ${panel}.textContent.includes('PDF 下载失败。')`), 'history shows editor and preview failures');
-      assert.equal(await evaluate(`sessionStorage.getItem('md2pdf.message-center.v1').includes('SAMPLE_PRIVATE')`), false);
-      await evaluate(`const filter=${panel}.querySelector('select');filter.value='editor';filter.dispatchEvent(new Event('change'));`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('保存 Markdown 失败。') && !${panel}.textContent.includes('PDF 下载失败。')`), 'editor category filters out preview entries');
+      await wait(`${panel}.hidden === false`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
+      await evaluate(`const filter=${panel}.querySelector('[data-filter=source]');filter.value='editor';filter.dispatchEvent(new Event('change'));`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && !${panel}.textContent.includes('预览警告。')`));
+      await evaluate(`const levelFilter=${panel}.querySelector('[data-filter=level]');levelFilter.value='warning';levelFilter.dispatchEvent(new Event('change'));`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('暂无消息')`));
       await evaluate(`${panel}.querySelector('[data-action=read]').click()`);
       assert.equal(await evaluate(`${trigger}.querySelector('.md-messages-dot').hidden`), true);
-      await browser.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
-      assert.ok(await evaluate(`${panel}.hidden && document.activeElement === ${trigger}`), 'Escape returns focus to the message button');
-
+      await evaluate(`document.querySelector('#editor-link-top').click()`);
+      await wait(`${panel}.hidden`);
       await browser.send('Emulation.setDeviceMetricsOverride', { width:320, height:660, deviceScaleFactor:1, mobile:false });
-      const narrow = await evaluate(`(() => {
-        const node=document.querySelector('#draft-save-status'), bar=node.closest('.editor-footer');
-        return {width:node.getBoundingClientRect().width, barWidth:bar.getBoundingClientRect().width,
-          height:bar.getBoundingClientRect().height, ellipsis:getComputedStyle(node).textOverflow, whiteSpace:getComputedStyle(node).whiteSpace,
-          overflow:document.documentElement.scrollWidth-innerWidth, triggerRight:${trigger}.getBoundingClientRect().right, viewport:innerWidth};
-      })()`);
-      assert.ok(narrow.width<narrow.barWidth && narrow.height<=36 && narrow.ellipsis==='ellipsis' &&
-        narrow.whiteSpace==='nowrap' && narrow.overflow<=0 && narrow.triggerRight<=narrow.viewport, JSON.stringify(narrow));
-      await evaluate(`document.querySelector('#draft-save-status button').click()`);
-      assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').textContent.includes('SAMPLE_PRIVATE_')`), 'details show the full local error');
-      await evaluate(`document.querySelector('.md-status-details button').click();mdStatus.set('editor','save','保存完成',{level:'success'});`);
-      assert.equal(await evaluate(`document.querySelector('#draft-save-status').textContent`), '保存完成');
       await evaluate(`${trigger}.click()`);
-      assert.ok(await evaluate(`(() => {const r=${panel}.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`), 'message center fits on a narrow screen');
+      await wait(`${panel}.hidden === false`);
+      assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'message center fits on a narrow screen');
       await evaluate(`${panel}.querySelector('[data-action=clear]').click();${panel}.querySelector('[data-action=undo]').click()`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('保存 Markdown 失败。')`), 'clear can be undone');
-      await evaluate(`for(let index=0;index<55;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});`);
-      assert.equal(await evaluate(`JSON.parse(sessionStorage.getItem('md2pdf.message-center.v1')).length`), 50);
-      await evaluate(`mdMessages.publish({category:'system',level:'warning',text:'系统通知 54',key:'fixture-54'});`);
-      assert.equal(await evaluate(`JSON.parse(sessionStorage.getItem('md2pdf.message-center.v1'))[0].count`), 2);
+      await evaluate(`for (const filter of ${panel}.querySelectorAll('select')) { filter.value='all'; filter.dispatchEvent(new Event('change')); }`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。')`), 'clear can be undone');
+      await evaluate(`for(let index=0;index<55;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});
+        mdMessages.publish({category:'system',level:'warning',text:'系统通知 54',key:'fixture-54'});`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('发生 2 次')`));
+      assert.equal(await evaluate(`${panel}.querySelectorAll('.md-messages-item').length`), 30);
+      await evaluate(`${panel}.querySelector('[data-action=more]').click()`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 0')`), 'more than 50 entries retained');
+      await wait(`new Promise(resolve => { const r=indexedDB.open('md2pdf-messages'); r.onsuccess=()=>{const q=r.result.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result?.length >= 57 && q.result.some(item=>item.text==='系统通知 54' && item.count===2));}; })`);
+      await evaluate(`window.__messageTestBeforeReload = true`);
       await browser.send('Page.reload');
-      await wait(`window.mdMessages && window.mdCreateFromTemplate && ${trigger} && !${trigger}.querySelector('.md-messages-dot').hidden`);
-      assert.equal(await evaluate(`JSON.parse(sessionStorage.getItem('md2pdf.message-center.v1'))[0].count`), 2);
+      await wait(`!window.__messageTestBeforeReload && window.mdMessages && window.mdCreateFromTemplate`);
+      await evaluate(`mdMessages.ready`);
+      await wait(`${panel}.hidden === false`);
+      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 54') && ${panel}.textContent.includes('发生 2 次')`), await evaluate(`${panel}.textContent.slice(0,500)`));
       await evaluate(`document.querySelector('#examples-link-top').click();`);
       await wait(`document.querySelector('.template-library-page')?.hidden === false`);
       await evaluate(`${trigger}.click()`);

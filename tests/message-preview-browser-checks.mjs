@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Chrome, findChrome } from '../src/chrome.mjs';
+import { createApp } from '../src/server.mjs';
+import { startStaticServer } from '../src/static-server.mjs';
+
+const dir = await mkdtemp(path.join(os.tmpdir(), 'md2pdf-preview-messages-'));
+const app = createApp();
+let staticServer;
+try {
+  await new Promise((resolve, reject) => {
+    app.server.once('error', reject);
+    app.server.listen(0, '127.0.0.1', resolve);
+  });
+  staticServer = await startStaticServer({ directory:path.resolve('dist/static'), port:0 });
+  for (const [mode, server] of [['server', app.server], ['static', staticServer]]) {
+    const browser = new Chrome(findChrome(), dir);
+    try {
+      await browser.start();
+      const evaluate = async expression => {
+        const result = await browser.send('Runtime.evaluate', {expression, returnByValue:true, awaitPromise:true});
+        assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));
+        return result.result.value;
+      };
+      async function wait(expression) {
+        for (let i = 0; i < 260; ++i) {
+          if (await evaluate('Boolean(' + expression + ')')) return;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        assert.fail(expression + ' / ' + await evaluate('document.querySelector("#status")?.textContent'));
+      }
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:1440, height:960, deviceScaleFactor:1, mobile:false});
+      await browser.send('Page.navigate', {url:'http://localhost:' + server.address().port + '/'});
+      await wait('window.mdDrafts && window.mdEditor && window.__MD2PDF_PREVIEW_READY__');
+      const font = 'md2pdf Missing Font Fixture 8491';
+      const show = 'document.querySelector("#status button")';
+      const dialog = 'document.querySelector(".md-status-details[open]")';
+      const write = md => evaluate('mdEditor.setValue(' + JSON.stringify(md) + ')');
+      await write('---\nfonts:\n  body: ' + font + '\n---\n# Missing font');
+      await wait(show + '?.textContent.includes("替代字体")');
+      assert.ok(await evaluate('!document.getElementById("preview").srcdoc.includes("font-fallback-warning")'));
+      await evaluate(show + '.click()');
+      assert.ok(await evaluate(dialog + '.textContent.includes(' + JSON.stringify(font) + ')'));
+      assert.ok(await evaluate(dialog + '.querySelector("a").href.endsWith("/gb-fonts.html")'));
+      await evaluate(dialog + '.querySelector("button").click()');
+
+      const surfaceRect = 'JSON.stringify(document.querySelector(".preview-surface").getBoundingClientRect())';
+      const before = await evaluate(surfaceRect);
+      const oldPreview = await evaluate('document.querySelector("#preview").srcdoc');
+      await write('---\nfont-size: abc\n---\n# Configuration');
+      await wait(show + '?.textContent.includes("配置无效")');
+      assert.equal(await evaluate(surfaceRect), before, 'configuration error keeps preview geometry');
+      assert.equal(await evaluate('document.querySelector("#preview").srcdoc'), oldPreview);
+      assert.equal(await evaluate('document.querySelector("#download").disabled'), true);
+      assert.equal(await evaluate('document.querySelector("#config-errors")'), null);
+      await evaluate('window.currentMessage = ' + show + '.textContent; ' + show + '.click()');
+      await wait(dialog + '?.querySelector(".config-error-jump")');
+      const line = await evaluate('Number(' + dialog + '.querySelector(".config-error-jump").textContent.match(/\\d+/)[0])');
+      await evaluate(dialog + '.querySelector(".config-error-jump").click()');
+      await wait('!document.querySelector(".md-status-details[open]") && mdEditor.getCursorLine() === ' + line);
+      await evaluate('mdMessages.open()');
+      await wait('document.querySelector("#md-messages-panel:not([hidden])")?.textContent.includes(currentMessage)');
+      await evaluate('document.querySelector("#editor-link-top").click()');
+      await wait('!document.querySelector(\'[data-view="editor"]\').hidden');
+      await write('# Valid again');
+      await wait('window.__MD2PDF_PREVIEW_READY__ && !document.querySelector("#download").disabled && !document.querySelector("#status").textContent.includes("配置无效")');
+      if (mode === 'static') {
+        await evaluate('mdDownloadPdf()');
+        await wait(show + '?.textContent.includes("静态版不支持直接下载 PDF")');
+        await evaluate(show + '.click()');
+        assert.equal(await evaluate(dialog + '.querySelector("a").hostname'), 'md2pdf.app.workbuddy.host');
+        await evaluate(dialog + '.querySelector("button").click()');
+      }
+      console.log('PASS preview footer fonts, configuration, line jump, history and recovery:', mode);
+    } finally {
+      await browser.stop();
+    }
+  }
+} finally {
+  await app.close();
+  if (staticServer) await new Promise(resolve => staticServer.close(resolve));
+  await rm(dir, {recursive:true, force:true});
+}

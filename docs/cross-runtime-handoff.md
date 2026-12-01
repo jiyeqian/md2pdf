@@ -2,9 +2,9 @@
 
 ## WebApp 消息中心
 
-编辑与草稿结果在编辑区底栏，预览与导出在预览区底栏，离线与更新在全局底栏，OneDrive 在「云文件」。配置错误仍能跳转原文行号。主动云操作打开当前面板的云文件侧栏；后台云状态留在侧栏，历史可从顶栏查阅。
+固定栏位、级别图标、历史与现场文案见 [WebApp 消息设计规范](webapp-message-design.md)。
 
-在服务器版和静态版测试本地打开文档、导出，以及连接或保存到 OneDrive 后的消息归属。顶栏「消息中心」按分类和未读筛选，保存当前浏览器标签页最近 50 条；刷新保留历史，清空后可立即撤销。历史只保存固定结果摘要、分类和时间等必要状态。自动验收运行 `node tests/message-center-browser-checks.mjs`。
+在服务器版和静态版打开顶栏铃铛，核对独立消息页及来源、级别和未读筛选。手动触发配置错误和缺失字体，确认预览顶部不显示提示条、底栏单行有详情入口、诊断行号可跳到原文。检查 OneDrive 主动操作和后台错误时的侧栏行为。自动验收依次运行 `node tests/message-center-browser-checks.mjs` 和 `node tests/message-preview-browser-checks.mjs`。
 
 ## JJF 表格数字与打印
 

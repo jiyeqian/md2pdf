@@ -432,7 +432,6 @@ function runtimeScript(type) {
     '          flowStyle.textContent = "@scope (#md2pdf-preview-flow) {" + flowStyles + "}";',
     '          document.head.appendChild(flowStyle);',
     '        }',
-    '        if (window.__md2pdfFontError && !document.getElementById("font-fallback-warning")) { var warning = document.createElement("div"); warning.id = "font-fallback-warning"; warning.textContent = "字体未完整加载，当前为替代字体预览，分页和版式可能不同。"; warning.style.cssText = "padding:10px 16px;background:#fff7df;color:#665126;font:14px/1.5 system-ui;"; document.body.prepend(warning); }',
     '        applyPreviewMode(); fit();',
     '        addEventListener("resize", fit);',
     '        function announceReady() { initializing = false; sendOutline(); if (!suspended && !readySent) { readySent = true; parent.postMessage({type:\'md2pdf-ready\',fonts:window.__md2pdfFontError ? window.__md2pdfFontError.fonts : []}, \'*\'); } }',

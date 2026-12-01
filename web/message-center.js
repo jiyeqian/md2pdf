@@ -1,86 +1,131 @@
 (() => {
   'use strict';
-  const categories = { editor: '编辑与草稿', preview: '预览与导出', cloud: '云文件', templates: '模板库', system: '应用与更新' };
-  const levels = { success: '成功', info: '提示', warning: '警告', error: '错误' };
+  const sources = { editor: '编辑与草稿', preview: '预览与导出', cloud: '云文件', templates: '模板库', system: '应用与更新' };
+  const levels = { success: '成功', info: '信息', warning: '警告', error: '错误' };
   const storageKey = 'md2pdf.message-center.v1';
-  const clean = (value, max) => typeof value === 'string' ? value.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
-  const messageTime = value => Number.isFinite(new Date(Number(value)).getTime()) && Number(value) > 0 ? Number(value) : Date.now();
-  const valid = item => item && Object.hasOwn(categories, item.category) && Object.hasOwn(levels, item.level) && clean(item.text, 200);
-  let items = [];
-  try {
-    const stored = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
-    if (Array.isArray(stored)) items = stored.filter(valid).slice(0, 50).map(item => ({ category: item.category, level: item.level, text: clean(item.text, 200), key: clean(item.key, 100), time: messageTime(item.time), count: Math.max(1, Number(item.count) || 1), unread: item.unread === true }));
-  } catch (_) { /* Storage may be unavailable. */ }
-  let previous = null;
-  let category = 'all';
-  let unreadOnly = false;
-  const save = () => { try { sessionStorage.setItem(storageKey, JSON.stringify(items)); } catch (_) { /* Keep the in-memory history. */ } };
+  const valid = item => item && Object.hasOwn(sources, item.source || item.category) && Object.hasOwn(levels, item.level) && typeof item.text === 'string' && item.text.trim();
+  const recordId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
+  const normalize = item => ({ source: item.source || item.category, category: item.category || item.source, level: item.level, text: item.text, key: typeof item.key === 'string' ? item.key : '', time: Number(item.time) > 0 && Number.isFinite(new Date(Number(item.time)).getTime()) ? Number(item.time) : Date.now(), id: item.id || recordId(), count: Math.max(1, Number(item.count) || 1), unread: item.unread === true });
+  let items = [], previous = null, source = 'all', level = 'all', unreadOnly = false, limit = 30, db, initialized = false, lastTime = 0;
   const trigger = document.querySelector('.md-messages-trigger');
   if (!trigger) return;
   const panel = document.createElement('section');
   panel.id = 'md-messages-panel';
+  panel.dataset.view = 'messages';
   panel.className = 'md-messages-panel';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', '消息中心');
   panel.hidden = true;
-  panel.innerHTML = '<div class="md-messages-head"><strong>消息中心</strong><button type="button" data-action="close" aria-label="关闭消息中心">×</button></div><div class="md-messages-controls"><label><span class="sr-only">消息分类</span><select aria-label="消息分类"><option value="all">全部分类</option></select></label><button type="button" data-action="unread" aria-pressed="false">未读</button><button type="button" data-action="read">全部已读</button></div><ul class="md-messages-list"></ul><div class="md-messages-foot"><button type="button" data-action="clear">清空历史</button><button type="button" data-action="undo" hidden>撤销清空</button></div>';
+  panel.innerHTML = '<main class="md-messages-main"><h2 tabindex="-1">消息中心</h2><div class="md-messages-controls"><label>来源 <select data-filter="source"><option value="all">全部来源</option></select></label><label>级别 <select data-filter="level"><option value="all">全部级别</option></select></label><button type="button" data-action="unread" aria-pressed="false">未读</button><button type="button" data-action="read">全部已读</button><button type="button" data-action="clear">清空历史</button><button type="button" data-action="undo" hidden>撤销清空</button></div><div class="md-messages-columns" aria-hidden="true"><span>时间</span><span>来源</span><span>级别</span><span>消息</span></div><ul class="md-messages-list"></ul><button type="button" data-action="more" hidden>加载更多</button></main>';
   document.body.appendChild(panel);
-  const select = panel.querySelector('select');
-  Object.entries(categories).forEach(([value, label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; select.appendChild(option); });
-  const list = panel.querySelector('ul');
-  const dot = trigger.querySelector('.md-messages-dot');
+  for (const [filter, values] of [['source', sources], ['level', levels]]) {
+    const select = panel.querySelector(`[data-filter="${filter}"]`);
+    for (const [value, label] of Object.entries(values)) select.add(new Option(label, value));
+    select.addEventListener('change', () => { if (filter === 'source') source = select.value; else level = select.value; limit = 30; render(); });
+  }
+  const list = panel.querySelector('ul'), dot = trigger.querySelector('.md-messages-dot');
+  let pending = Promise.resolve();
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('md2pdf-message-history') : null;
+  const save = (puts = [], deletes = []) => {
+    if (!initialized) return Promise.resolve();
+    const snapshot = db ? null : items.map(item => ({...item}));
+    const writes = puts.map(item => ({...item}));
+    pending = pending.then(() => new Promise(resolve => {
+      if (!db) { try { localStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch (_) {} resolve(); return; }
+      const transaction = db.transaction('records', 'readwrite'), store = transaction.objectStore('records');
+      for (const id of deletes) store.delete(id);
+      for (const item of writes) store.put(item);
+      transaction.oncomplete = () => { channel?.postMessage('changed'); resolve(); };
+      transaction.onerror = transaction.onabort = () => resolve();
+    })).catch(() => {});
+    return pending;
+  };
+  function readRecords() {
+    return new Promise(resolve => {
+      if (!db) return resolve([]);
+      const request = db.transaction('records').objectStore('records').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve([]);
+    });
+  }
+  if (channel) channel.onmessage = async () => {
+    if (!initialized || !db) return;
+    const write = pending;
+    await write;
+    const records = await readRecords();
+    if (write !== pending) return;
+    items = records.filter(valid).map(normalize).sort((a, b) => b.time - a.time);
+    render();
+  };
   function render() {
     dot.hidden = !items.some(item => item.unread);
     trigger.setAttribute('aria-label', dot.hidden ? '消息中心' : '消息中心，有未读消息');
     if (panel.hidden) return;
     list.replaceChildren();
-    const shown = items.filter(item => (category === 'all' || item.category === category) && (!unreadOnly || item.unread));
+    const shown = items.filter(item => (source === 'all' || item.source === source) && (level === 'all' || item.level === level) && (!unreadOnly || item.unread));
     if (!shown.length) { const empty = document.createElement('li'); empty.className = 'md-messages-empty'; empty.textContent = '暂无消息'; list.appendChild(empty); }
-    shown.forEach(item => {
-      const row = document.createElement('li');
-      row.className = 'md-messages-item';
-      const meta = document.createElement('div'); meta.className = 'md-messages-meta';
-      const label = document.createElement('span'); label.textContent = `${categories[item.category]} · ${levels[item.level]}${item.unread ? ' · 未读' : ''}`;
-      const time = document.createElement('time'); time.dateTime = new Date(item.time).toISOString(); time.textContent = new Date(item.time).toLocaleString();
-      meta.append(label, time);
-      const text = document.createElement('div'); text.className = 'md-messages-text'; text.textContent = item.text;
-      row.append(meta, text);
-      if (item.count > 1) { const count = document.createElement('small'); count.textContent = `发生 ${item.count} 次`; row.appendChild(count); }
+    for (const item of shown.slice(0, limit)) {
+      const row = document.createElement('li'); row.className = 'md-messages-item';
+      const time = document.createElement('time');
+      const date = new Date(item.time);
+      time.dateTime = date.toISOString();
+      time.textContent = date.toLocaleString('zh-CN', { hour12:false });
+      const origin = document.createElement('span');
+      origin.textContent = sources[item.source];
+      const label = document.createElement('span');
+      const icon = window.mdStatus?.icon(document, item.level);
+      if (icon) label.append(icon);
+      label.append(levels[item.level] + (item.unread ? ' · 未读' : ''));
+      const text = document.createElement('div');
+      text.className = 'md-messages-text';
+      text.textContent = item.text;
+      if (item.count > 1) {
+        const count = document.createElement('small');
+        count.textContent = '发生 ' + item.count + ' 次';
+        text.append(count);
+      }
+      row.append(time, origin, label, text);
       list.appendChild(row);
-    });
+    }
+    panel.querySelector('[data-action="more"]').hidden = shown.length <= limit;
     panel.querySelector('[data-action="undo"]').hidden = !previous;
-    panel.querySelector('[data-action="clear"]').disabled = items.length === 0;
+    panel.querySelector('[data-action="clear"]').disabled = !items.length;
     panel.querySelector('[data-action="read"]').disabled = dot.hidden;
   }
-  function open() { panel.hidden = false; trigger.setAttribute('aria-expanded', 'true'); render(); panel.querySelector('select').focus(); }
-  function close() { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); trigger.focus(); }
   function publish(input) {
     if (!valid(input)) return;
-    const text = clean(input.text, 200), key = clean(input.key, 100);
-    const index = key ? items.findIndex(item => item.category === input.category && item.key === key) : -1;
-    const match = items[index];
-    const identical = match && match.level === input.level && match.text === text;
-    if (identical) items.splice(index, 1);
-    items.unshift({ category: input.category, level: input.level, text, key, time: Date.now(), count: identical ? match.count + 1 : 1, unread: identical ? match.unread : input.level === 'warning' || input.level === 'error' });
-    items = items.slice(0, 50); save(); render();
+    const item = normalize({...input, time: lastTime = Math.max(Date.now(), lastTime + 1), unread: input.level === 'warning' || input.level === 'error'});
+    const index = item.key ? items.findIndex(old => old.source === item.source && old.key === item.key && old.level === item.level && old.text === item.text) : -1;
+    if (index >= 0) { const [old] = items.splice(index, 1); item.id = old.id; item.count = old.count + 1; item.unread = old.unread || item.unread; }
+    items.unshift(item); save([item]); render();
   }
-  trigger.addEventListener('click', () => panel.hidden ? open() : close());
-  select.addEventListener('change', () => { category = select.value; render(); });
   panel.addEventListener('click', event => {
-    const action = event.target.closest('button')?.dataset.action;
-    if (action === 'close') close();
-    if (action === 'unread') { unreadOnly = !unreadOnly; event.target.setAttribute('aria-pressed', String(unreadOnly)); render(); }
-    if (action === 'read') { items.forEach(item => { item.unread = false; }); save(); render(); }
-    if (action === 'clear') { previous = items; items = []; save(); render(); }
-    if (action === 'undo' && previous) { items = [...items, ...previous].slice(0, 50); previous = null; save(); render(); }
+    const button = event.target.closest('button'), action = button?.dataset.action;
+    if (action === 'unread') { unreadOnly = !unreadOnly; button.setAttribute('aria-pressed', String(unreadOnly)); limit = 30; }
+    if (action === 'read') { items.forEach(item => { item.unread = false; }); save(items); }
+    if (action === 'clear') { previous = items; items = []; save([], previous.map(item => item.id)); }
+    if (action === 'undo' && previous) { items = [...items, ...previous]; save(previous); previous = null; }
+    if (action === 'more') limit += 30;
+    render();
   });
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || panel.hidden) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    close();
-  }, true);
-  document.addEventListener('pointerdown', event => { if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target)) { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); } });
-  window.mdMessages = { publish, open };
+  window.addEventListener('md2pdf-messages-view', () => { render(); panel.querySelector('h2').focus(); });
+  const ready = new Promise(resolve => {
+    try {
+      const request = indexedDB.open('md2pdf-messages', 2);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('history')) request.result.createObjectStore('history'); if (!request.result.objectStoreNames.contains('records')) request.result.createObjectStore('records', {keyPath:'id'}); };
+      request.onerror = request.onblocked = () => resolve(null);
+      request.onsuccess = async () => { db = request.result; const records = await readRecords(); if (records.length) return resolve(records); const read = db.transaction('history').objectStore('history').get('items'); read.onsuccess = () => resolve(read.result); read.onerror = () => resolve(null); };
+    } catch (_) { resolve(null); }
+  }).then(stored => {
+    if (!Array.isArray(stored)) {
+      try { stored = JSON.parse(localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey) || '[]'); } catch (_) { stored = []; }
+    }
+    if (Array.isArray(stored)) items = [...items, ...stored.filter(valid).map(normalize)].sort((a, b) => b.time - a.time);
+    lastTime = items.reduce((latest, item) => Math.max(latest, item.time), lastTime);
+    initialized = true;
+    save(items).then(() => {
+      if (db) { const transaction = db.transaction('history', 'readwrite'); transaction.objectStore('history').put([], 'items'); }
+    });
+    render();
+  });
+  window.mdMessages = { publish, levelMeta: value => ({ label: levels[value] || levels.info }), ready, open: () => trigger.click() };
   render();
 })();

@@ -7,6 +7,7 @@
     checking:'正在检查更新…', latest:'已是最新版本',
   };
   const priority = {saveError:8, checking:7, checkError:6, latest:6, retry:5, update:4, preparing:2, unsupported:1};
+  const levels = {preparing:'info', update:'info', retry:'warning', saveError:'error', checkError:'error', unsupported:'warning', checking:'info', latest:'success'};
   let busy = false;
   function render() {
     const node = document.querySelector('#app-resource-status');
@@ -18,8 +19,8 @@
     if (!current) return;
     const control = document.createElement(current.action ? 'button' : 'span');
     if (current.action) {control.type='button';control.disabled=busy;}
-    const icon = document.createElement('span');icon.className='resource-icon';icon.setAttribute('aria-hidden','true');
-    icon.textContent = ['retry','saveError','unsupported'].includes(current.state) ? '!' : '↻';
+    const icon = window.mdStatus.icon(document, levels[current.state]);
+    control.dataset.level = levels[current.state];
     const text = document.createElement('span');text.textContent=labels[current.state];
     control.append(icon,text);node.append(control);
     if (current.action) control.addEventListener('click',async()=>{
@@ -32,9 +33,9 @@
   }
   function set(group,state,action) {
     const changed = states.get(group)?.state !== state;
-    states.set(group,{state,action}); render();
-    const level = {update:'info', retry:'warning', saveError:'error', checkError:'error', latest:'success'}[state];
-    if (changed && level) window.mdMessages?.publish({category:'system', level, text:labels[state], key:state});
+    if (changed && levels[state]) window.mdMessages?.publish({category:'system', level:levels[state], text:labels[state], key:state});
+    states.set(group,{state,action});
+    render();
   }
   function clear(group) {states.delete(group);render();}
   async function saveAndUpdate(activate) {
@@ -51,33 +52,67 @@
 
 // A fixed footer can show one message while preserving the state of each operation.
 (() => {
-  const slots = { editor: new Map(), preview: new Map() };
-  const selectors = { editor: '#draft-save-status', preview: '#status' };
+  const slots = { editor: new Map(), preview: new Map(), system: new Map() };
+  const selectors = { editor: '#draft-save-status', preview: '#status', system: '#app-system-status' };
   const priority = { error: 4, warning: 3, success: 2, info: 2 };
   const displayed = new WeakMap();
-  function details(node, text) {
+  function statusNode(slot) {
+    const selector = selectors[slot];
+    return window.mdWorkspaceHosts?.query(selector) || document.querySelector(selector);
+  }
+  function icon(doc, level) {
+    const symbol = doc.createElement('span');
+    symbol.className = 'md-message-level-icon';
+    symbol.dataset.level = level;
+    symbol.setAttribute('aria-hidden', 'true');
+    return symbol;
+  }
+  function details(node, input) {
+    const entry = typeof input === 'string' ? {text:input} : input;
     const doc = node.ownerDocument;
     const dialog = doc.createElement('dialog');
     dialog.className = 'template-confirm md-status-details';
     dialog.setAttribute('aria-label', '消息详情');
     const message = doc.createElement('p');
-    message.textContent = text;
+    message.textContent = entry.text;
+    dialog.append(message);
+    if (entry.detailsText) {
+      const detail = doc.createElement('p');
+      detail.textContent = entry.detailsText;
+      dialog.append(detail);
+    }
+    let restoreFocus = true;
+    function close(options = {}) {
+      restoreFocus = options.restoreFocus !== false;
+      dialog.close();
+    }
+    entry.renderDetails?.(dialog, close);
+    if (entry.href) {
+      const link = doc.createElement('a');
+      link.href = entry.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = entry.linkText || '查看说明';
+      dialog.append(link);
+    }
     const actions = doc.createElement('div');
     actions.className = 'template-confirm-actions';
-    const close = doc.createElement('button');
-    close.type = 'button';
-    close.className = 'template-confirm-cancel';
-    close.textContent = '关闭';
-    close.addEventListener('click', () => dialog.close());
-    actions.append(close);
-    dialog.append(message, actions);
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'template-confirm-cancel';
+    button.textContent = '关闭';
+    button.addEventListener('click', () => close());
+    actions.append(button);
+    dialog.append(actions);
     doc.body.append(dialog);
-    dialog.addEventListener('close', () => { dialog.remove(); if (node.isConnected) node.focus(); }, { once: true });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (restoreFocus && node.isConnected) node.focus();
+    }, { once: true });
     dialog.showModal();
   }
   function render(slot) {
-    const selector = selectors[slot];
-    const node = window.mdWorkspaceHosts?.query(selector) || document.querySelector(selector);
+    const node = statusNode(slot);
     if (!node) return;
     const entry = [...slots[slot].values()].reverse().reduce((chosen, current) => (
       !chosen || current.rank > chosen.rank ? current : chosen
@@ -89,44 +124,39 @@
     node.dataset.level = entry?.level || '';
     if (!entry) return;
     const doc = node.ownerDocument;
-    if (entry.href) {
-      const link = doc.createElement('a');
-      link.href = entry.href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = entry.text;
-      link.title = entry.text;
-      node.append(link);
-    } else if (entry.level === 'error' || entry.level === 'warning' || entry.text.length > 25) {
-      const button = doc.createElement('button');
-      button.type = 'button';
-      button.textContent = entry.text;
-      button.title = entry.text;
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.addEventListener('click', () => details(button, entry.text));
-      node.append(button);
-    } else {
-      node.textContent = entry.text;
+    const hasDetails = entry.href || entry.renderDetails || entry.detailsText || entry.level === 'error' || entry.level === 'warning' || entry.text.length > 25;
+    const control = doc.createElement(hasDetails ? 'button' : 'span');
+    control.title = entry.text;
+    control.append(icon(doc, entry.level), entry.text);
+    if (hasDetails) {
+      control.type = 'button';
+      control.setAttribute('aria-haspopup', 'dialog');
+      const levelLabel = window.mdMessages?.levelMeta?.(entry.level)?.label;
+      if (levelLabel) control.setAttribute('aria-label', levelLabel + '：' + entry.text);
+      control.addEventListener('click', () => details(control, entry));
     }
+    node.append(control);
   }
-  function set(slot, group, text, {level = 'info', history, href, baseline = false} = {}) {
+
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, renderDetails, baseline = false, rank} = {}) {
     const groups = slots[slot];
     const old = groups.get(group);
-    if (old && old.text === text && old.level === level && old.href === href) return;
+    const sameMessage = old && old.text === text && old.level === level;
+    if (sameMessage && old.href === href && old.detailsText === detailsText && !renderDetails) return;
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
-      const rank = baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level];
-      const entry = {text, level, href, rank};
+      if (!sameMessage) window.mdMessages?.publish({category, level, text, key:slot + ':' + group});
+      const entry = {text, level, href, linkText, detailsText, renderDetails,
+        rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {
         if (groups.get(group) !== entry) return;
         groups.delete(group);
         render(slot);
       }, 4000);
-      if (history) window.mdMessages?.publish({category:slot, level, text:history, key:group + ':' + level + ':' + history});
     }
     render(slot);
   }
-  window.mdStatus = {set, showDetails:details};
+  window.mdStatus = {set, icon, showDetails:details, openDetails:slot => statusNode(slot)?.querySelector('button')?.click()};
 })();

@@ -640,7 +640,7 @@
     buildFileButtons(files);
     var createButton = makeFileButton('创建 Markdown', 'templateGrid', function () {
       import('./document-create.mjs').then(function (module) { return module.openCreateMenu(createButton); }).catch(function (error) {
-        window.mdStatus?.set('editor', 'document', error.message, {level:'error', history:'无法打开创建文档菜单。'});
+        window.mdStatus?.set('editor', 'document', '无法打开创建文档菜单。', {level:'error', category:'templates'});
       });
     });
     createButton.setAttribute('id', 'create-markdown');
@@ -1261,8 +1261,7 @@
 
   function fileStatus(message, error, group = 'open') {
     window.mdStatus?.set('editor', group, message, {
-      level: error ? 'error' : 'success',
-      history: error ? (group === 'save' ? '保存 Markdown 失败。' : '打开 Markdown 失败。') : message
+      level: error ? 'error' : 'success'
     });
   }
 
@@ -1295,7 +1294,7 @@
     });
     function makeOpenButton() {
       var button = makeFileButton('打开 Markdown', 'open', function () {
-        if (window.mdDrafts) window.mdDrafts.openMenu(button, input).catch(function (error) { fileStatus(error.message, true); });
+        if (window.mdDrafts) window.mdDrafts.openMenu(button, input).catch(function (error) { fileStatus('无法打开本地草稿，请重试。', true); });
         else input.click();
       });
       return button;
@@ -1436,7 +1435,7 @@
       beforeMove: function () { closeBasicMenu(false); },
       floating: function () { return [basicMenu]; },
       onError: function (message) {
-        window.mdStatus?.set('preview', 'independent', message, {level:'error', history:'无法打开独立窗口。'});
+        window.mdStatus?.set('preview', 'independent', '无法打开独立窗口。', {level:'error'});
       },
       onLayout: function () {
         updatePanelGrids(); measureEditor();

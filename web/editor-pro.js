@@ -240,7 +240,7 @@ function insertReference(mode) {
     const text = mode === 'noteref'
       ? '请先插入参考文献，再选择文献引用。'
       : mode === 'eqref' ? '请先为公式添加标签，再选择公式引用。' : '请先为图表添加标签，再选择图表引用。';
-    window.mdStatus?.set('editor', 'reference', text, {level:'warning', history:text});
+    window.mdStatus?.set('editor', 'reference', text, {level:'warning'});
   }
 }
 

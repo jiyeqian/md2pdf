@@ -2,22 +2,31 @@
 .topbar-actions .md-messages-trigger:is(:hover,:focus-visible) { background:#34577f; }
 .md-messages-trigger svg { width:23px; height:23px; }
 .md-messages-dot { position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:#e86a60; }
-.md-messages-panel { position:fixed; z-index:100; top:64px; right:12px; width:min(380px, calc(100vw - 24px)); max-height:calc(100dvh - 76px); display:flex; flex-direction:column; overflow:hidden; color:#35445a; background:#fff; border:1px solid #dbe2ec; border-radius:10px; box-shadow:0 10px 30px rgba(36,51,72,.16); font:13px/1.5 system-ui,sans-serif; }
+.md-messages-panel { min-height:calc(100vh - 66px); background:#f7f9fc; color:#35445a; font:13px/1.5 system-ui,sans-serif; }
 .md-messages-panel[hidden], .md-messages-dot[hidden], .md-messages-panel [hidden] { display:none; }
-.md-messages-head, .md-messages-controls, .md-messages-foot { display:flex; align-items:center; gap:8px; padding:10px 12px; }
-.md-messages-head { justify-content:space-between; border-bottom:1px solid #e7ebf0; color:#233e60; font-size:14px; }
-.md-messages-panel button { border:0; border-radius:5px; padding:4px 7px; background:transparent; color:#42648b; font:inherit; cursor:pointer; }
-.md-messages-panel button:is(:hover,:focus-visible), .md-messages-panel button[aria-pressed="true"] { background:#edf2f8; }
-.md-messages-head button { font-size:20px; line-height:1; }
-.md-messages-controls { flex-wrap:wrap; border-bottom:1px solid #edf0f4; }
-.md-messages-controls label { flex:1 1 130px; }
-.md-messages-controls select { width:100%; height:32px; }
-.md-messages-list { flex:1 1 auto; min-height:60px; overflow:auto; list-style:none; padding:0; margin:0; }
-.md-messages-item { padding:10px 12px; border-bottom:1px solid #edf0f4; overflow-wrap:anywhere; }
-.md-messages-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; color:#758197; font-size:11px; }
-.md-messages-text { margin-top:3px; }
-.md-messages-item small { color:#758197; }
+.md-messages-main { max-width:1000px; margin:auto; padding:24px 32px 32px; }
+.md-messages-main h2 { margin:0 0 16px; color:#233e60; font-size:18px; }
+.md-messages-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:16px; }
+.md-messages-controls label { display:flex; align-items:center; gap:6px; }
+.md-messages-controls select { max-width:100%; height:32px; }
+.md-messages-panel button { border:0; border-radius:5px; padding:6px 9px; background:#e7edf6; color:#3a5677; font:inherit; cursor:pointer; }
+.md-messages-panel button:is(:hover,:focus-visible), .md-messages-panel button[aria-pressed="true"] { background:#d5e1ef; }
+.md-messages-panel button:disabled { opacity:.5; cursor:default; }
+.md-messages-list { list-style:none; padding:0; margin:0 0 12px; border:1px solid #dfe5ed; border-radius:10px; overflow:hidden; background:#fff; }
+.md-messages-columns, .md-messages-item { display:grid; grid-template-columns:minmax(8.5rem,1.2fr) minmax(5rem,.7fr) minmax(6rem,.7fr) minmax(0,3fr); align-items:baseline; gap:8px; padding:9px 14px; }
+.md-messages-columns { color:#526580; }
+.md-messages-item { border-bottom:1px solid #edf0f4; overflow-wrap:anywhere; }
+.md-messages-item:last-child { border-bottom:0; }
+.md-messages-item time { color:#607188; }
+.md-messages-text { white-space:pre-wrap; }
+.md-messages-item small { display:block; margin-top:2px; color:#607188; }
 .md-messages-empty { padding:24px; text-align:center; color:#8994a5; }
-.md-messages-foot { justify-content:flex-end; }
 .md-messages-panel :focus-visible, .md-messages-trigger:focus-visible { outline:2px solid #6f93bc; outline-offset:2px; }
-.md-messages-panel select:focus-visible { border-color:#6f93bc; }
+@media(max-width:760px) { .md-messages-main { padding:16px; } }
+@media(max-width:460px) { .md-messages-main { padding:12px; } }
+
+@media(max-width:600px) {
+  .md-messages-columns { display:none; }
+  .md-messages-item { grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1fr); gap:4px 8px; }
+  .md-messages-item .md-messages-text { grid-column:1 / -1; }
+}

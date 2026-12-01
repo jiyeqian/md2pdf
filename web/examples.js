@@ -3,7 +3,7 @@
 // 模板库与编辑器共用 / 页面，模板视图通过 history.state 导航。
 (() => {
   const appFetch = (...args) => window.__MD2PDF_STATIC_BASE__ ? import('./runtime-request.mjs').then(runtime => runtime.appFetch(...args)) : fetch(...args);
-  const reportError = (text, key) => window.mdMessages?.publish({category:'templates', level:'error', text, key});
+  const report = (key, text, level = 'info') => window.mdStatus?.set('system', 'templates:' + key, text, {category:'templates', level});
   const workspacePath = () => window.__MD2PDF_STATIC_BASE__ ? new URL(window.__MD2PDF_STATIC_BASE__).pathname : '/';
   const HANDOFF_KEY = 'md2pdf:handoff';
   const DRAFT_KEY = 'md2pdf:draft';
@@ -78,14 +78,17 @@
     if (view === 'editor' && !editorView) { location.assign('/'); return; }
     if (push) history.pushState({ ...(history.state || {}), md2pdfView: view }, '', workspacePath());
     const libraryView = root.querySelector('.template-library-view');
-    if (editorView) editorView.hidden = view === 'templates';
+    if (editorView) editorView.hidden = view !== 'editor';
+    const messagesView = document.querySelector('[data-view="messages"]');
+    if (messagesView) messagesView.hidden = view !== 'messages';
     root.hidden = view !== 'templates';
     libraryView.hidden = view !== 'templates';
     for (const link of viewLinks) {
       if (link.dataset.viewLink === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    document.title = view === 'templates' ? '模板库 · md2pdf' : 'md2pdf';
+    document.title = view === 'templates' ? '模板库 · md2pdf' : view === 'messages' ? '消息中心 · md2pdf' : 'md2pdf';
+    if (view === 'messages') window.dispatchEvent(new Event('md2pdf-messages-view'));
     document.body.classList.toggle('show-template-library', view === 'templates');
     if (view === 'templates') {
       if (!catalog.length) loadCatalog();
@@ -101,7 +104,9 @@
     const link = event.target.closest('[data-view-link]');
     if (!link) return;
     event.preventDefault();
-    try { await window.mdDrafts?.flush(); } catch { return; }
+    if (link.dataset.viewLink !== 'messages') {
+      try { await window.mdDrafts?.flush(); } catch { return; }
+    }
     navigate(link.dataset.viewLink);
   });
   root.addEventListener('click', async event => {
@@ -110,13 +115,10 @@
     const id = button.dataset.createTemplate;
     const meta = catalog.find(entry => entry.id === id);
     if (!meta || !await window.mdConfirmTemplate()) return;
+    report('create', '');
     try { await createFromTemplate(meta); }
     catch (error) {
-      const message = error.message || '浏览器无法保存模板交接，请重试。';
-      button.title = message;
-      const status = button.closest('.example-card')?.querySelector('.template-preview-status');
-      if (status) { status.textContent = message; status.hidden = false; }
-      reportError('无法从模板创建文档。', 'create');
+      report('create', '无法从模板创建文档。', 'error');
     }
   });
   async function createFromTemplate(meta) {
@@ -135,19 +137,17 @@
     catch { handoff = null; }
     if (handoff?.md) window.dispatchEvent(new Event('md2pdf-template-created'));
   });
-  window.addEventListener('popstate', event => navigate(event.state?.md2pdfView === 'templates' ? 'templates' : 'editor', false));
+  window.addEventListener('popstate', event => navigate(['templates', 'messages'].includes(event.state?.md2pdfView) ? event.state.md2pdfView : 'editor', false));
   window.addEventListener('message', event => {
     const state = previewFrames.get(event.source);
     if (!state || event.data?.revision !== state.revision) return;
     if (event.data.type === 'md2pdf-ready') {
-      state.status.hidden = true;
+      report('preview', '模板实时预览已生成。', 'success');
       state.image.hidden = true;
       state.frame.style.opacity = '1';
     }
     else if (event.data.type === 'md2pdf-error') {
-      state.status.hidden = false;
-      state.status.textContent = event.data.error || '预览排版失败';
-      reportError('模板实时预览失败。', 'preview');
+      report('preview', '模板实时预览失败。', 'error');
     }
   });
   if (!window.__MD2PDF_STATIC_BASE__ && location.pathname !== '/') history.replaceState({ ...(history.state || {}), md2pdfView: 'templates' }, '', '/');
@@ -228,13 +228,10 @@
     image.alt = `模板首页：${example.title || example.id}`;
     image.decoding = 'async';
     image.loading = 'lazy';
-    const status = document.createElement('p');
-    status.className = 'template-preview-status';
-    status.setAttribute('role', 'status');
-    status.hidden = true;
-    preview.append(image, status);
+    preview.append(image);
     item.append(heading, copy, preview);
-    const card = { item, preview, image, frame: null, status, create, toggle, generation: 0, controller: null };
+
+    const card = { item, preview, image, frame: null, create, toggle, generation: 0, controller: null };
     toggle.addEventListener('change', () => {
       previewChoices.set(example.id, toggle.checked);
       updatePreview(example, card);
@@ -292,10 +289,8 @@
       card.frame = null;
     }
     card.image.hidden = false;
-    card.status.hidden = true;
-    if (!card.toggle.checked) return;
-    card.status.hidden = false;
-    card.status.textContent = '正在生成实时预览…';
+    if (!card.toggle.checked) { report('preview', ''); return; }
+    report('preview', '正在生成模板实时预览…');
     const controller = new AbortController();
     card.controller = controller;
     try {
@@ -311,21 +306,21 @@
       card.frame = frame;
       card.preview.append(frame);
       const frameRevision = ++revision;
-      previewFrames.set(frame.contentWindow, { revision: frameRevision, status: card.status, image: card.image, frame });
+      previewFrames.set(frame.contentWindow, { revision: frameRevision, image: card.image, frame });
       frame.addEventListener('load', () => frame.contentWindow?.postMessage({
         type: 'md2pdf-visibility', revision: frameRevision, visible: true,
       }, '*'), { once: true });
       frame.srcdoc = injectRevision(data.rendered.html, frameRevision);
     } catch (error) {
       if (generation !== card.generation) return;
-      card.status.textContent = error.message || '实时预览加载失败，请重新开启';
-      reportError('模板实时预览失败。', 'preview');
+      report('preview', '模板实时预览失败。', 'error');
     }
   }
 
   async function loadCatalog() {
+    report('catalog', '');
     try {
-    const response = await appFetch('/api/examples');
+      const response = await appFetch('/api/examples');
       if (!response.ok) throw new Error(`模板目录加载失败（${response.status}）`);
       const data = await response.json();
       catalog = Array.isArray(data) ? data : data.examples || [];
@@ -339,8 +334,8 @@
       setStatus(`${catalog.length} 个模板`);
       renderCards();
     } catch (error) {
-      setStatus(error.message, true);
-      reportError('模板列表加载失败。', 'catalog');
+      setStatus('');
+      report('catalog', '模板列表加载失败。', 'error');
       listEl.setAttribute('aria-busy', 'false');
     }
   }
@@ -348,7 +343,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     const requestedTemplateView = window.__MD2PDF_INITIAL_VIEW__ === 'templates'
       || new URLSearchParams(location.search).get('view') === 'templates';
-    const initial = requestedTemplateView || history.state?.md2pdfView === 'templates' ? 'templates' : 'editor';
+    const initial = requestedTemplateView ? 'templates' : ['templates', 'messages'].includes(history.state?.md2pdfView) ? history.state.md2pdfView : 'editor';
     // 首次进入保留推广参数，统计模块只提取白名单类别；之后导航沿用干净路径。
     history.replaceState({ ...(history.state || {}), md2pdfView: initial }, '', workspacePath() + location.search);
     navigate(initial, false);

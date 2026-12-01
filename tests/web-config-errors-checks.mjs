@@ -98,15 +98,13 @@ function fakeEnvironment() {
   download.querySelector = sel => (sel === '.btn-label' ? downloadLabel : null);
   const count = new FakeNode('span');
   const emptyPreviewEl = new FakeNode('div');
-  const configErrors = new FakeNode('div');
-  const errorList = new FakeNode('ul');
-  configErrors.hidden = true; // 对应 index.html 的 hidden 属性：初始隐藏
-  configErrors.querySelector = sel => (sel === '.config-errors-list' ? errorList : null);
+  const configDetails = new FakeNode('div');
+  let hasConfig = false;
 
   const at = {
     '#markdown': editor, '#options': form, '#preview': preview, '#status': status,
     '#download': download, '#count': count, '#empty-preview': emptyPreviewEl,
-    '#config-errors': configErrors, '#browse-examples': new FakeNode('a'), '#examples-link-top': new FakeNode('a'),
+    '#browse-examples': new FakeNode('a'), '#examples-link-top': new FakeNode('a'),
     '.preview-footer': new FakeNode('div'),
   };
 
@@ -122,12 +120,27 @@ function fakeEnvironment() {
     body: new FakeNode('body'),
   };
 
+  configDetails.ownerDocument = document;
   const store = {};
   const winListeners = {};
   const fetchCalls = [];
   let fetchImpl = () => new Promise(() => {});
   const sandbox = {
     document,
+    mdStatus: {
+      set(slot, group, text, opt = {}) {
+        if (slot !== 'preview') return;
+        if (group === 'config') {
+          hasConfig = Boolean(text);
+          configDetails.replaceChildren();
+          opt.renderDetails?.(configDetails, () => {});
+        }
+        if (!hasConfig || group === 'config') {
+          status.textContent = text;
+          status.dataset.error = String(opt.level === 'error');
+        }
+      },
+    },
     sessionStorage: {
       getItem(key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null; },
       setItem(key, value) { store[key] = String(value); },
@@ -151,7 +164,9 @@ function fakeEnvironment() {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   return {
-    sandbox, form, editor, preview, status, download, downloadLabel, count, configErrors, errorList,
+    sandbox, form, editor, preview, status, download, downloadLabel, count,
+    get configHidden() { return !hasConfig; },
+    get errorList() { return configDetails.children[0]; },
     dispatchWin: (type, event) => (winListeners[type] || []).forEach(fn => fn(event || { type })),
     tick: () => new Promise(resolve => setTimeout(resolve, 0)),
   };
@@ -170,7 +185,7 @@ async function bootedEnv() {
   return env;
 }
 
-test('配置错误提示条：逐条渲染行号按钮、textContent 防 XSS、状态条显示', async () => {
+test('配置错误详情：逐条渲染行号按钮、textContent 防 XSS、状态条显示', async () => {
   const env = await bootedEnv();
   vm.runInContext('revision = 1', env.sandbox);
   env.sandbox.md2pdfConfigErrors.showConfigErrors([
@@ -178,16 +193,16 @@ test('配置错误提示条：逐条渲染行号按钮、textContent 防 XSS、�
     { message: '<img src=x onerror=alert(1)>', line: 8, column: 1, field: 'numbering' },
   ], false);
 
-  assert.equal(env.configErrors.hidden, false, '提示条应显示');
+  assert.equal(env.configHidden, false, '应有可查看的配置诊断');
   assert.equal(env.errorList.children.length, 2);
   const first = env.errorList.children[0];
   const jump = first.children.find(c => c.className.includes('config-error-jump'));
   assert.ok(jump, '第一条应有行号跳转按钮');
   assert.equal(jump.textContent, '第 3 行');
-  const msg = first.children.find(c => c.className.includes('config-error-message'));
+  const msg = first.children.find(c => c.tagName === 'SPAN');
   assert.equal(msg.textContent, '主题「gb」不适用于通用文档');
   // 第二条危险文案必须以纯文本写入，不得被当作 HTML。
-  const dangerous = env.errorList.children[1].children.find(c => c.className.includes('config-error-message'));
+  const dangerous = env.errorList.children[1].children.find(c => c.tagName === 'SPAN');
   assert.equal(dangerous.textContent, '<img src=x onerror=alert(1)>');
   assert.equal(dangerous.children.length, 0, 'textContent 不得产生子节点');
   assert.equal(env.sandbox.md2pdfConfigErrors.isInvalid(), true);
@@ -220,10 +235,10 @@ test('配置无效：保留上次成功预览（不重置 iframe），状态标�
 
   await env.sandbox.renderPreview();
   assert.equal(env.preview.srcdoc, '<html>上次成功</html>', '不得重置已有预览');
-  assert.equal(env.status.textContent, '配置无效 · 显示上次成功预览');
+  assert.equal(env.status.textContent, '配置无效 · 1 项 · 显示上次成功预览');
   assert.equal(env.status.dataset.error, 'true');
   assert.equal(env.download.disabled, true, '导出按钮应被禁用');
-  assert.equal(env.configErrors.hidden, false);
+  assert.equal(env.configHidden, false);
 });
 
 test('首次出错无旧预览：仍可读错误，状态明确配置无效', async () => {
@@ -237,7 +252,7 @@ test('首次出错无旧预览：仍可读错误，状态明确配置无效', as
   });
   await env.sandbox.renderPreview();
   assert.match(env.status.textContent, /配置无效/);
-  assert.equal(env.configErrors.hidden, false);
+  assert.equal(env.configHidden, false);
   assert.equal(env.errorList.children.length, 1);
 });
 
@@ -260,11 +275,11 @@ test('乱序响应：陈旧失败不得覆盖新成功（revision 守卫）', as
   rejectRender(Object.assign(new Error('配置无效'), { status: 400, configErrors: [{ message: '陈旧错误', line: 1 }] }));
   await pending;
   assert.equal(env.sandbox.md2pdfConfigErrors.isInvalid(), false, '陈旧失败不应置为配置无效');
-  assert.equal(env.configErrors.hidden, true);
+  assert.equal(env.configHidden, true);
   assert.notEqual(env.status.textContent, '陈旧错误');
 });
 
-test('修正后自动恢复：成功渲染清除提示条并恢复导出', async () => {
+test('修正后自动恢复：成功渲染清除错误并恢复导出', async () => {
   const env = await bootedEnv();
   env.editor.value = '# 文档';
   vm.runInContext('revision = 0', env.sandbox);
@@ -277,7 +292,7 @@ test('修正后自动恢复：成功渲染清除提示条并恢复导出', async
     return new Promise(() => {});
   });
   await env.sandbox.renderPreview();
-  assert.equal(env.configErrors.hidden, true, '提示条应自动消失');
+  assert.equal(env.configHidden, true, '配置错误应自动清除');
   assert.equal(env.sandbox.md2pdfConfigErrors.isInvalid(), false);
   assert.equal(env.download.disabled, false, '导出恢复可用');
   assert.equal(env.sandbox.md2pdfConfigErrors.hasPreview(), true);
@@ -292,21 +307,15 @@ test('下载处理器：配置无效时二次拦截，不发 PDF 请求', async 
   env.sandbox.setFetch(() => new Promise(() => {}));
   env.sandbox.md2pdfConfigErrors.showConfigErrors([{ message: '字号非法', line: 3 }], false);
   const before = env.sandbox.fetchCalls.length;
-  env.download.dispatch('click', { type: 'click' });
-  await env.tick();
+  await env.sandbox.mdDownloadPdf();
   assert.equal(env.sandbox.fetchCalls.length, before, '配置无效时不得发起请求');
   assert.match(env.status.textContent, /配置无效/);
 });
 
-test('index.html 的提示条位于预览 iframe 之外且默认隐藏', async () => {
+test('配置错误使用预览底栏，HTML 未保留顶部提示条', async () => {
   const html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
-  const bannerAt = html.indexOf('id="config-errors"');
-  const surfaceAt = html.indexOf('class="preview-surface"');
-  const iframeAt = html.indexOf('id="preview"');
-  assert.ok(bannerAt >= 0, '应存在配置错误提示条');
-  assert.ok(bannerAt < surfaceAt && surfaceAt < iframeAt, '提示条应在预览面板内、iframe 之前（不覆盖正文）');
-  assert.match(html, /id="config-errors"[^>]*\bhidden\b/);
-  assert.match(html, /class="config-errors-list"/);
+  assert.doesNotMatch(html, /id="config-errors"/);
+  assert.ok(html.indexOf('id="preview"') < html.indexOf('id="status"'));
 });
 
 test('草稿保存原样保留 Markdown（含未识别 frontmatter 键，不被浏览器重写）', async () => {

@@ -244,8 +244,7 @@
 
   function setStatus(message, error) {
     global.mdStatus?.set('editor', 'images', message, {
-      level: error ? 'error' : 'success',
-      history: error ? '有图片未能插入。' : '已处理本地图片。'
+      level: error ? 'error' : 'success'
     });
   }
 

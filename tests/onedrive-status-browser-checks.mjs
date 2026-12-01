@@ -29,20 +29,23 @@ try{
       mdEditor.setValue('# 云端文档\\n![缺失图片](images/missing.jpeg)');`);
     await wait(`document.querySelector('#status').textContent.includes('预览缺少图片')`);
     assert.equal(await evaluate(`${sidebar}.hidden`),true,'background cloud image failures leave the sidebar closed');
-    assert.ok(await evaluate(`JSON.parse(sessionStorage.getItem('md2pdf.message-center.v1')).some(item=>item.category==='cloud'&&item.key==='images')`));
+    await evaluate(`mdMessages.open()`);
+    await wait(`document.querySelector('#md-messages-panel:not([hidden])')?.textContent.includes('云端图片加载失败')`);
+    await evaluate(`document.querySelector('#editor-link-top').click()`);
+    await wait(`!document.querySelector('[data-view="editor"]').hidden`);
     await evaluate(`mdOneDrive.open('editor')`);
     await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('云端图片加载失败')`);
     await evaluate(`mdEditor.setValue('# 云端文档')`);
     await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览已更新'`);
   }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
-  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('evil.test')`);assert.deepEqual(await geometry(),opened);
-  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.title,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
+  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('下载地址不受支持')`);assert.deepEqual(await geometry(),opened);
+  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.title,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&!detail.text.includes('evil.test')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
   const shot=await browser.send('Page.captureScreenshot',{format:'png'});await writeFile(`/private/tmp/md2pdf-cloud-status/${name}-${width}-${height}.png`,Buffer.from(shot.data,'base64'));
   if(name==='node' && width===390 && height===568){
-    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('结束标记')`);
+    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('OneDrive 操作失败')`);
     const long=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),body=d.closest('.md-cloud-panel-status');return {length:d.title.length,scroll:body.scrollHeight,client:body.clientHeight,reachedEnd:d.title.includes('结束标记'),editor:mdEditor.getValue()}})()`);
-    assert.ok(long.length>1000&&long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
+    assert.ok(long.length<150&&!long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
   }
   if(width===390 && height===568){
     const others=await evaluate(`(()=>{const text='https://example.test/'+('x'.repeat(900));const selectors=['#draft-save-status','#status'];window.mdStatus.set('editor','images',text,{level:'error'});window.mdStatus.set('preview','render',text,{level:'error'});return selectors.map(selector=>{const node=document.querySelector(selector);const box=node.getBoundingClientRect(),parent=node.parentElement.getBoundingClientRect(),style=getComputedStyle(node);return {selector,width:box.width,parentWidth:parent.width,height:box.height,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,overflow:style.overflow,textOverflow:style.textOverflow,whiteSpace:style.whiteSpace,documentOverflow:document.documentElement.scrollWidth>innerWidth};})})()`);

@@ -69,16 +69,17 @@ function setMessage(tone, text) {
   if (tone) els.message.setAttribute('data-tone', tone);
   else els.message.removeAttribute('data-tone');
   els.message.hidden = !text;
-  if (tone === 'error' && text) {
-    window.mdMessages?.publish({category:'editor', level:'error', text:'DOI 操作未完成，请检查 DOI 或文献服务。', key:'doi-error'});
-  }
+
+}
+
+function reportFailure(text) {
+  window.mdStatus?.set('editor', 'doi', text, {level:'error'});
 }
 
 function setStatus(tone, text) {
   const warning = tone === 'warn';
   window.mdStatus?.set('editor', 'doi', text, {
-    level: warning ? 'warning' : 'success',
-    history: warning ? '已插入 DOI，请检查文献著录提示。' : '已插入 DOI 引用。'
+    level: warning ? 'warning' : 'success'
   });
 }
 
@@ -241,7 +242,7 @@ function open() {
   if (!node) return;
   var api = getEditor();
   if (!api) {
-    setMessage('error', '编辑器尚未就绪，请稍后再试。');
+    reportFailure('编辑器尚未就绪，请稍后再试。');
     if (typeof node.showModal === 'function') node.showModal();
     return;
   }
@@ -291,7 +292,7 @@ function errorTextFor(status, payload) {
 
 function submitResolve() {
   var api = getEditor();
-  if (!api) { setMessage('error', '编辑器尚未就绪，请稍后再试。'); return; }
+  if (!api) { reportFailure('编辑器尚未就绪，请稍后再试。'); return; }
   var raw = els.input.value;
   var doi = normalizeDoi(raw);
   if (!doi) {
@@ -326,14 +327,14 @@ function submitResolve() {
     if (!result.ok) {
       state.result = null;
       els.retry.hidden = false;
-      setMessage('error', errorTextFor(result.status, result.payload));
+      reportFailure(errorTextFor(result.status, result.payload));
       return;
     }
     var data = result.payload;
     if (!data || typeof data.bibtex !== 'string' || !data.bibtex.trim()) {
       state.result = null;
       els.retry.hidden = false;
-      setMessage('error', '文献服务没有返回可用的 BibTeX，可改用「仅插入 DOI」或手动填写。');
+      reportFailure('文献服务没有返回可用的 BibTeX，可改用「仅插入 DOI」或手动填写。');
       return;
     }
     state.result = { doi: data.doi || doi, bibtex: data.bibtex, warnings: data.warnings || [], source: data.source || '' };
@@ -347,7 +348,7 @@ function submitResolve() {
     if (error && error.name === 'AbortError') return;   // 用户已取消，静默收尾
     state.result = null;
     els.retry.hidden = false;
-    setMessage('error', '无法连接文献服务（' + ((error && error.message) || '网络错误') + '），可重试或手动填写 BibTeX。');
+    reportFailure('无法连接文献服务，可重试或手动填写 BibTeX。');
   });
 }
 
@@ -395,7 +396,7 @@ function commitResult(prefix) {
 // bibtex 为 null 时走「仅插入 DOI」。
 function insertWith(bibtex, onlyDoi) {
   var api = getEditor();
-  if (!api) { setMessage('error', '编辑器尚未就绪，请稍后再试。'); return; }
+  if (!api) { reportFailure('编辑器尚未就绪，请稍后再试。'); return; }
   if (onlyDoi) {
     var doi = normalizeDoi(els.input.value);
     if (!doi) {
@@ -421,7 +422,7 @@ function applyPlan(api, plan) {
 
 function submitManual() {
   var api = getEditor();
-  if (!api) { setMessage('error', '编辑器尚未就绪，请稍后再试。'); return; }
+  if (!api) { reportFailure('编辑器尚未就绪，请稍后再试。'); return; }
   var doi = normalizeDoi(els.input.value);
   if (!doi) {
     setMessage('error', '无法识别该 DOI，请先填写正确的 DOI 或 DOI 链接。');
