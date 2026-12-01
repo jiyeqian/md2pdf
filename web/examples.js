@@ -3,6 +3,7 @@
 // 模板库与编辑器共用 / 页面，模板视图通过 history.state 导航。
 (() => {
   const appFetch = (...args) => window.__MD2PDF_STATIC_BASE__ ? import('./runtime-request.mjs').then(runtime => runtime.appFetch(...args)) : fetch(...args);
+  const reportError = (text, key) => window.mdMessages?.publish({category:'templates', level:'error', text, key});
   const workspacePath = () => window.__MD2PDF_STATIC_BASE__ ? new URL(window.__MD2PDF_STATIC_BASE__).pathname : '/';
   const HANDOFF_KEY = 'md2pdf:handoff';
   const DRAFT_KEY = 'md2pdf:draft';
@@ -110,7 +111,13 @@
     const meta = catalog.find(entry => entry.id === id);
     if (!meta || !await window.mdConfirmTemplate()) return;
     try { await createFromTemplate(meta); }
-    catch (error) { button.title = error.message || '浏览器无法保存模板交接，请重试。'; }
+    catch (error) {
+      const message = error.message || '浏览器无法保存模板交接，请重试。';
+      button.title = message;
+      const status = button.closest('.example-card')?.querySelector('.template-preview-status');
+      if (status) { status.textContent = message; status.hidden = false; }
+      reportError('无法从模板创建文档。', 'create');
+    }
   });
   async function createFromTemplate(meta) {
     await window.mdDrafts?.flush();
@@ -140,6 +147,7 @@
     else if (event.data.type === 'md2pdf-error') {
       state.status.hidden = false;
       state.status.textContent = event.data.error || '预览排版失败';
+      reportError('模板实时预览失败。', 'preview');
     }
   });
   if (!window.__MD2PDF_STATIC_BASE__ && location.pathname !== '/') history.replaceState({ ...(history.state || {}), md2pdfView: 'templates' }, '', '/');
@@ -311,6 +319,7 @@
     } catch (error) {
       if (generation !== card.generation) return;
       card.status.textContent = error.message || '实时预览加载失败，请重新开启';
+      reportError('模板实时预览失败。', 'preview');
     }
   }
 
@@ -331,6 +340,7 @@
       renderCards();
     } catch (error) {
       setStatus(error.message, true);
+      reportError('模板列表加载失败。', 'catalog');
       listEl.setAttribute('aria-busy', 'false');
     }
   }

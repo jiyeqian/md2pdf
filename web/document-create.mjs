@@ -1,5 +1,10 @@
 import { appFetch } from './runtime-request.mjs';
 let menu, trigger, catalogPromise, leaveTimer;
+function reportCreate(message, error) {
+  window.mdStatus?.set('editor', 'document', message, {
+    level: error ? 'error' : 'success', history: error ? '创建文档失败。' : message
+  });
+}
 function cancelLeave() { clearTimeout(leaveTimer); }
 function scheduleLeave(event) { if (event?.pointerType && event.pointerType !== 'mouse') return; cancelLeave(); leaveTimer = setTimeout(() => close(), 300); }
 document.addEventListener('md-panel-host-change', () => close());
@@ -43,10 +48,9 @@ export async function openCreateMenu(anchor) {
     blank.textContent = '创建空文件';
     blank.setAttribute('aria-label', '创建空文件');
     blank.addEventListener('click', async () => {
-      try { await window.mdCreateBlank(); close(); window.mdEditor?.focus(); }
+      try { await window.mdCreateBlank(); close(); window.mdEditor?.focus(); reportCreate('已创建空白文档。'); }
       catch (error) {
-        const status = window.mdWorkspaceHosts?.query('#status') || document.querySelector('#status');
-        if (status) { status.textContent = error.message || '创建失败，请重试。'; status.dataset.error = 'true'; }
+        reportCreate(error.message || '创建失败，请重试。', true);
       }
     });
     menu.append(blank);
@@ -122,15 +126,13 @@ export async function openCreateMenu(anchor) {
           buttons.forEach(button => { button.disabled = true; });
           try { await window.mdCreateFromTemplate(meta); close(); window.mdEditor?.focus(); }
           catch (error) {
-            const status = window.mdWorkspaceHosts?.query('#status') || document.querySelector('#status');
-            if (status) { status.textContent = error.message || '模板创建失败，请重试。'; status.dataset.error = 'true'; }
+            reportCreate(error.message || '模板创建失败，请重试。', true);
           } finally { buttons.forEach(button => { button.disabled = false; }); }
         });
         menu.insertBefore(item, browse);
       }
     } catch (error) {
-      const status = window.mdWorkspaceHosts?.query('#status') || document.querySelector('#status');
-      if (status) { status.textContent = error.message; status.dataset.error = 'true'; }
+      reportCreate(error.message || '模板列表加载失败，请重试。', true);
     } finally { browse.textContent = '更多模板'; }
   }
   position();

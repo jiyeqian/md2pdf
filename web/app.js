@@ -200,7 +200,7 @@ function armPreviewWait(current) {
     updatePreviewVisibility();
     if (previewWait.budget.expired(Date.now())) {
       finishPreviewTelemetry(false);
-      setStatus('排版等待超时，请修改内容或重试。', true);
+      setStatus('排版等待超时，请修改内容或重试。', true, '排版等待超时。');
       previewWait = null;
       return;
     }
@@ -259,19 +259,8 @@ function saveDraft() {
   const previousDraft = readDraft();
   const templateId = previousDraft?.md === editor.value ? previousDraft.templateId : window.currentTemplateId;
   const saved = writeStore(DRAFT_KEY, JSON.stringify({ md: editor.value, opts: readFormOptions(), templateId, previewType: renderedTemplateType, savedAt: Date.now() }));
-  let warning = document.getElementById('draft-warning');
-  if (!saved && !warning) {
-    warning = document.createElement('p');
-    warning.id = 'draft-warning';
-    warning.className = 'draft-warning';
-    warning.setAttribute('role', 'alert');
-    const footer = workspaceQuery('.preview-footer');
-    if (footer) footer.after(warning);
-  }
-  if (warning) {
-    warning.hidden = saved;
-    warning.textContent = saved ? '' : '当前修改未保存：浏览器存储额度不足或被禁用。请复制并保存 Markdown 源码后再刷新或离开；刷新可能恢复旧草稿。';
-  }
+  reportDraft(saved ? '草稿已保存到此会话' :
+    '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', !saved);
 }
 function readDraft() {
   const raw = readStore(DRAFT_KEY);
@@ -282,6 +271,7 @@ function captureDraft() {
   return { md: editor.value, opts: readFormOptions(), templateId: window.currentTemplateId || '', previewType: renderedTemplateType };
 }
 function applyDraft(record) {
+  applyDraftStatusReset();
   applyingDraft = true;
   try {
     for (const name of CONTROL_ORDER) if (form.elements[name]) form.elements[name].value = '';
@@ -307,7 +297,19 @@ window.mdCreateBlank = async () => {
   else { saveDraft(); applyDraft({ md: '', opts: {} }); saveDraft(); }
   window.mdEditor?.focus();
 };
+function applyDraftStatusReset() {
+  window.mdStatus?.set('preview', 'export', '');
+  reportPreviewFonts();
+  for (const group of ['images', 'reference', 'doi', 'doi-pending']) window.mdStatus?.set('editor', group, '');
+}
 function reportDraft(message, error) {
+  if (window.mdStatus) {
+    window.mdStatus.set('editor', 'draft', message, {
+      level: error ? 'error' : 'info', baseline: true,
+      history: error ? '本地草稿保存或读取失败，请下载备份。' : ''
+    });
+    return;
+  }
   const node = workspaceQuery('#draft-save-status');
   if (node) { node.textContent = message; node.dataset.error = String(!!error); }
 }
@@ -317,21 +319,29 @@ function readHandoff() {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-let previewMissingFonts = [];
-function setStatus(message, error = false) {
-  if (!statusEl) return;
-  statusEl.textContent = message;
-  if (previewMissingFonts.length) {
-    const link = document.createElement('a');
-    link.href = './gb-fonts.html';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = '未能加载字体：' + previewMissingFonts.join('、') + '。';
-    statusEl.replaceChildren(link);
+function setStatus(message, error = false, history = '预览排版失败。') {
+  if (window.mdStatus) {
+    window.mdStatus.set('preview', 'layout', message, {
+      level: error ? 'error' : 'info', baseline: true, history: error ? history : ''
+    });
+    return;
   }
-  statusEl.dataset.error = String(error);
+  if (statusEl) { statusEl.textContent = message; statusEl.dataset.error = String(error); }
 }
-
+function setExportStatus(message, level = 'info', history = '') {
+  if (!window.mdStatus) return setStatus(message, level === 'error');
+  window.mdStatus.set('preview', 'export', message, {level, history});
+}
+function reportDocument(message, error = false) {
+  const level = error ? 'error' : 'success';
+  window.mdStatus?.set('editor', 'document', message, {level});
+  window.mdMessages?.publish({category:'templates', level, text: error ? '创建文档或保存当前草稿失败。' : message, key:'create'});
+}
+function reportPreviewFonts(fonts = []) {
+  window.mdStatus?.set('preview', 'fonts', fonts.length ? '未能加载字体：' + fonts.join('、') + '。' : '', {
+    level: 'warning', baseline:true, history: '预览使用了替代字体。', href: './gb-fonts.html'
+  });
+}
 // ---------- 配置错误提示（预览区顶部，iframe 之外） ----------
 // 用 textContent 写入，绝不拼接 HTML —— 错误文案来自服务端，避免 XSS；提示不进 PDF。
 function jumpToLine(line) {
@@ -753,7 +763,7 @@ async function renderPreview() {
     hasPreview = false;
     clearConfigErrors();
     if (emptyPreview) emptyPreview.hidden = false;
-    previewMissingFonts = [];
+    reportPreviewFonts();
     setStatus('输入 Markdown 即可开始排版。');
     saveDraft();
     return;
@@ -814,9 +824,10 @@ async function renderPreview() {
     if (Array.isArray(error.configErrors) && error.configErrors.length) {
       // 配置无效：保留上次成功预览（不重置 iframe），列出错误行号，禁止导出 PDF。
       showConfigErrors(error.configErrors, hasPreview);
-      setStatus(hasPreview ? '配置无效 · 显示上次成功预览' : '配置无效：请修正文档配置后重试。', true);
+      setStatus(hasPreview ? '配置无效 · 显示上次成功预览' : '配置无效：请修正文档配置后重试。', true, '文档配置无效。');
     } else {
-      setStatus(error.message, true);
+      const cloud = error.code === 'CLOUD_IMAGE_FAILED';
+      setStatus(cloud ? '预览缺少图片，请查看云文件。' : error.message, true, cloud ? '' : '预览排版失败。');
     }
   }
 }
@@ -849,13 +860,9 @@ window.addEventListener('message', async event => {
     const opened = window.open('https://github.com/jiyeqian/md2pdf', '_blank', 'noopener,noreferrer');
     // 若浏览器拦截弹窗（返回 null），给出可手动打开的提示（仅在此时改一次状态）。
     if (!opened && statusEl) {
-      setStatus('若新标签页未打开，请点击：');
-      const link = document.createElement('a');
-      link.href = 'https://github.com/jiyeqian/md2pdf';
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'md2pdf GitHub 仓库';
-      statusEl.append(link);
+      window.mdStatus?.set('preview', 'help', '若新标签页未打开，请点击打开 GitHub 仓库。', {
+        level: 'success', href: 'https://github.com/jiyeqian/md2pdf'
+      });
     }
     return;
   }
@@ -893,7 +900,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data.type === 'md2pdf-ready') {
-    previewMissingFonts = Array.isArray(event.data.fonts) ? event.data.fonts.filter(font => typeof font === 'string') : [];
+    reportPreviewFonts(Array.isArray(event.data.fonts) ? event.data.fonts.filter(font => typeof font === 'string') : []);
     sendPreviewMode();
     window.__MD2PDF_PREVIEW_READY__ = true;
     window.dispatchEvent(new Event('md-preview-ready'));
@@ -904,7 +911,7 @@ window.addEventListener('message', async event => {
     finishPreviewTelemetry(true);
     clearTimeout(previewTimer);
     previewWait = null;
-    if (!downloading) setStatus(previewResetOptions.length ? `预览已更新 · 已按模板重置不适用选项：${[...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、')}` : '预览已更新');
+    setStatus(previewResetOptions.length ? `预览已更新 · 已按模板重置不适用选项：${[...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、')}` : '预览已更新');
   } else if (event.data.type === 'md2pdf-content-source' && contentPosition(event.data) && ['scroll', 'activate', 'selection', 'outline'].includes(event.data.reason)) {
     document.dispatchEvent(new CustomEvent('md-preview-content-source', { detail: { from: event.data.from, to: event.data.to, ratio: event.data.ratio, reason: event.data.reason } }));
   } else if (event.data.type === 'md2pdf-source' && Number.isSafeInteger(event.data.line) && event.data.line > 0 && event.data.line <= editor.value.split('\n').length) {
@@ -937,7 +944,7 @@ async function loadDefaultExample() {
     if (result.type && policyDoc && policyDoc.policy && policyDoc.policy[result.type]) applyPolicy(policyDoc.policy[result.type]);
     setStatus('已载入默认示例。');
   } catch {
-    if (startedAt === revision) setStatus('示例加载失败，请直接输入 Markdown。', true);
+    if (startedAt === revision) setStatus('示例加载失败，请直接输入 Markdown。', true, '示例加载失败。');
   }
 }
 
@@ -1124,7 +1131,7 @@ window.addEventListener('md2pdf-template-created', async () => {
     if (localDrafts) {
       await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
     } else editor.value = handoff.md;
-  } catch { setStatus('草稿保存失败，已保留当前文档。', true); return; }
+  } catch { reportDocument('草稿保存失败，已保留当前文档。', true); return; }
   writeStore(HANDOFF_KEY, null);
   window.currentTemplateId = handoff.id || '';
   trackUsage('template_selected', { template: handoff.type || handoff.id, theme: form.elements.theme.value || 'elegant' });
@@ -1137,7 +1144,7 @@ window.addEventListener('md2pdf-template-created', async () => {
   if (currentTemplateEl && handoff.title) currentTemplateEl.textContent = ` · ${handoff.title}`;
   updateCount();
   schedulePreview();
-  setStatus('已从模板创建，正在排版…');
+  reportDocument('已从模板创建。');
 });
 window.addEventListener('pagehide', saveDraft);
 window.addEventListener('pagehide', () => { localDrafts?.flush().catch(() => {}); });
@@ -1165,14 +1172,16 @@ async function exportDocument(mode) {
     const actions = doc.createElement('div'); actions.className = 'template-confirm-actions';
     const button = doc.createElement('button'); button.type = 'button'; button.className = 'template-confirm-cancel'; button.textContent = '关闭';
     button.addEventListener('click', () => dialog.close()); dialog.addEventListener('close', () => dialog.remove(), {once:true});
-    actions.append(button); dialog.append(message, actions); doc.body.append(dialog); dialog.showModal(); button.focus(); return;
+    actions.append(button); dialog.append(message, actions); doc.body.append(dialog); dialog.showModal(); button.focus();
+    window.mdMessages?.publish({category:'preview', level:'info', text:'静态版请使用打印 PDF。', key:'static-download'});
+    return;
   }
   if (!window.__MD2PDF_STATIC_BASE__ && !navigator.onLine) {
-    setStatus('PDF 导出需要联网。'); return;
+    setExportStatus('PDF 导出需要联网。', 'error', '离线，无法导出 PDF。'); return;
   }
   // 双重检查：按钮在配置无效时已被禁用，这里再挡一次，避免旧事件/程序化触发绕过。
   if (configInvalid) {
-    setStatus('配置无效 · 无法生成 PDF，请先修正文档配置。', true);
+    setExportStatus('配置无效 · 无法生成 PDF，请先修正文档配置。', 'error', '文档配置无效，无法导出 PDF。');
     if (configErrorsEl) configErrorsEl.hidden = false;
     return;
   }
@@ -1182,7 +1191,7 @@ async function exportDocument(mode) {
   downloading = true;
   updateCount();
   setDownloadState(true);
-  setStatus('正在生成 PDF，复杂文档可能需要稍等。');
+  setExportStatus('正在生成 PDF，复杂文档可能需要稍等。');
   const exportRevision = revision;
   const exportMd = editor.value;
   const exportOptions = collectedOptions();
@@ -1209,7 +1218,7 @@ async function exportDocument(mode) {
         const { printDocument } = await import('./print-document.mjs');
         return printDocument(body, async input => (await request('/api/render', { ...input, printDocument:true })).json(), html => html);
       });
-      setStatus(revision === exportRevision ? '已打开文档打印。' : '已打开文档打印（期间编辑未包含）。');
+      setExportStatus(revision === exportRevision ? '已打开文档打印。' : '已打开文档打印（期间编辑未包含）。', 'success', '已打开文档打印。');
       return;
     }
     const response = await window.mdExportWithFontConsent(allowFontFallback => request('/api/pdf', { ...pdfBody, allowFontFallback }));
@@ -1222,7 +1231,7 @@ async function exportDocument(mode) {
     const decoded = encoded ? decodeURIComponent(encoded) : '';
     anchor.download = decoded || exportName || 'document.pdf';
     if (window.mdAppShell?.offerFile(new File([blob], anchor.download, { type: 'application/pdf' }))) {
-      setStatus(revision === exportRevision ? 'PDF 已生成，请选择下载或分享。' : 'PDF 已生成（期间编辑未包含），请选择下载或分享。');
+      setExportStatus(revision === exportRevision ? 'PDF 已生成，请选择下载或分享。' : 'PDF 已生成（期间编辑未包含），请选择下载或分享。', 'success', 'PDF 已生成。');
       return;
     }
     const url = URL.createObjectURL(blob);
@@ -1231,17 +1240,18 @@ async function exportDocument(mode) {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    if (revision !== exportRevision) setStatus('PDF 已生成并开始下载（导出的是开始导出时的版本，期间编辑未包含）。');
-    else setStatus('PDF 已生成，下载已开始。');
+    if (revision !== exportRevision) setExportStatus('PDF 已生成并开始下载（导出的是开始导出时的版本，期间编辑未包含）。', 'success', 'PDF 下载已开始。');
+    else setExportStatus('PDF 已生成，下载已开始。', 'success', 'PDF 下载已开始。');
   } catch (error) {
-    if (error.code === 'EXPORT_CANCELLED') { setStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。'); return; }
+    if (error.code === 'EXPORT_CANCELLED') { setExportStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。', 'success'); return; }
     // 下载请求同样可能因文档配置错误被拒：提示行号并禁用后续导出，Markdown 下载不受影响。
     trackUsage('export_failed', { method: exportMethod, code: error.status === 504 ? 'timeout' : error.status === 503 ? 'unavailable' : 'failed' });
     if (Array.isArray(error.configErrors) && error.configErrors.length) {
       showConfigErrors(error.configErrors, hasPreview);
-      setStatus('配置无效 · 无法生成 PDF，请先修正文档配置。', true);
+      setExportStatus('配置无效 · 无法生成 PDF，请先修正文档配置。', 'error', '文档配置无效，无法导出 PDF。');
     } else {
-      setStatus(error.message, true);
+      const cloud = error.code === 'CLOUD_IMAGE_FAILED';
+      setExportStatus(cloud ? '无法导出 PDF，请查看云文件。' : error.message, 'error', cloud ? '' : 'PDF 导出失败。');
     }
   } finally {
     downloading = false;

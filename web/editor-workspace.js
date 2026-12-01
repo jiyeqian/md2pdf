@@ -639,7 +639,9 @@
     var files = make('div', { class: 'md-wt-group', role: 'group', 'aria-label': '打开与模板' });
     buildFileButtons(files);
     var createButton = makeFileButton('创建 Markdown', 'templateGrid', function () {
-      import('./document-create.mjs').then(function (module) { return module.openCreateMenu(createButton); }).catch(function (error) { fileStatus(error.message, true); });
+      import('./document-create.mjs').then(function (module) { return module.openCreateMenu(createButton); }).catch(function (error) {
+        window.mdStatus?.set('editor', 'document', error.message, {level:'error', history:'无法打开创建文档菜单。'});
+      });
     });
     createButton.setAttribute('id', 'create-markdown');
     files.appendChild(createButton);
@@ -1257,9 +1259,11 @@
     return button;
   }
 
-  function fileStatus(message, error) {
-    var status = queryWorkspace('#status');
-    if (status) { status.textContent = message; status.setAttribute('data-error', String(!!error)); }
+  function fileStatus(message, error, group = 'open') {
+    window.mdStatus?.set('editor', group, message, {
+      level: error ? 'error' : 'success',
+      history: error ? (group === 'save' ? '保存 Markdown 失败。' : '打开 Markdown 失败。') : message
+    });
   }
 
   function makeFileButton(label, icon, action) {
@@ -1286,6 +1290,7 @@
         if (window.mdDrafts) await window.mdDrafts.openFile(text, file.name);
         else window.mdEditor.setValue(text);
         if (fullscreenMode() !== 'preview') focusEditor();
+        fileStatus('已从本地打开 Markdown。', false);
       } catch (e) { fileStatus('无法读取 Markdown 文件，请重试。', true); }
     });
     function makeOpenButton() {
@@ -1306,17 +1311,25 @@
 
   async function saveMarkdown() {
     if (!window.mdEditor || typeof window.mdEditor.getValue !== 'function') return;
-    var text = window.mdEditor.getValue();
-    var files = await import('./editor-files.mjs');
-    var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
-    var name = files.markdownDownloadName(text, new Date(), queryWorkspace('#options')?.elements.type?.value || '');
-    if (window.mdAppShell && window.mdAppShell.offerFile(new File([blob], name, { type: blob.type }))) return;
-    var url = URL.createObjectURL(blob);
-    var link = make('a', { href: url, download: name });
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    try {
+      var text = window.mdEditor.getValue();
+      var files = await import('./editor-files.mjs');
+      var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+      var name = files.markdownDownloadName(text, new Date(), queryWorkspace('#options')?.elements.type?.value || '');
+      if (window.mdAppShell && window.mdAppShell.offerFile(new File([blob], name, { type: blob.type }))) {
+        fileStatus('Markdown 已生成，请选择保存或分享。', false, 'save');
+        return;
+      }
+      var url = URL.createObjectURL(blob);
+      var link = make('a', { href: url, download: name });
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      fileStatus('Markdown 下载已开始。', false, 'save');
+    } catch {
+      fileStatus('保存 Markdown 失败，请重试。', true, 'save');
+    }
   }
 
   // 在两侧 panel-heading 的动作区注入全屏按钮：Markdown 侧位于最右，
@@ -1422,12 +1435,15 @@
       workspace: workspace, editorPanel: editorPanel, previewPanel: previewPanel, preview: previewFrame,
       beforeMove: function () { closeBasicMenu(false); },
       floating: function () { return [basicMenu]; },
-      onError: function (message) { fileStatus(message, true); },
+      onError: function (message) {
+        window.mdStatus?.set('preview', 'independent', message, {level:'error', history:'无法打开独立窗口。'});
+      },
       onLayout: function () {
         updatePanelGrids(); measureEditor();
         requestAnimationFrame(function () { updatePanelGrids(); measureEditor(); });
       },
       onMode: function (state) {
+        if (state.active) window.mdStatus?.set('preview', 'independent', '');
         [editorFullscreenBtn, previewFullscreenBtn].forEach(function (button, index) {
           if (!button) return;
           button.disabled = state.busy && !state.active;

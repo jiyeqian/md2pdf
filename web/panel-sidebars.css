@@ -127,3 +127,10 @@
 .md-cloud-panel.is-disconnected .md-cloud-panel-error,.md-cloud-panel.is-disconnected .md-sidebar-empty { height:28px; line-height:28px; margin:0 0 6px; padding:0 6px; border-radius:4px; background:#eef3f8; }
 .md-cloud-panel.is-disconnected .md-cloud-panel-error { background:#fcf0f0; }
 .md-cloud-breadcrumb { padding-left:6px; }
+
+.md-cloud-message-details {
+  display:block; width:100%; padding:0; border:0; background:none;
+  color:inherit; font:inherit; text-align:left;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.md-cloud-message-details:hover, .md-cloud-message-details:focus-visible { text-decoration:underline; }

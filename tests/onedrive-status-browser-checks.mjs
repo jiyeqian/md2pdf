@@ -23,6 +23,18 @@ try{
   await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('已打开')`);
   await wait(`cloudMotions.some(x=>x[0]==='0px'&&x[1]==='28px') && cloudMotions.some(x=>x[0]==='28px'&&x[1]==='0px')`);
   await wait(`document.querySelector('.md-cloud-panel-status').dataset.visible==='false'`);
+  if(width===1440){
+    const sidebar = `document.querySelector('.md-cloud-panel').closest('.md-panel-sidebar')`;
+    await evaluate(`${sidebar}.querySelector('.md-sidebar-close').click();
+      mdEditor.setValue('# 云端文档\\n![缺失图片](images/missing.jpeg)');`);
+    await wait(`document.querySelector('#status').textContent.includes('预览缺少图片')`);
+    assert.equal(await evaluate(`${sidebar}.hidden`),true,'background cloud image failures leave the sidebar closed');
+    assert.ok(await evaluate(`JSON.parse(sessionStorage.getItem('md2pdf.message-center.v1')).some(item=>item.category==='cloud'&&item.key==='images')`));
+    await evaluate(`mdOneDrive.open('editor')`);
+    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('云端图片加载失败')`);
+    await evaluate(`mdEditor.setValue('# 云端文档')`);
+    await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览已更新'`);
+  }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
   await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('evil.test')`);assert.deepEqual(await geometry(),opened);
   const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.title,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
@@ -33,8 +45,8 @@ try{
     assert.ok(long.length>1000&&long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
   }
   if(width===390 && height===568){
-    const others=await evaluate(`(()=>{const text='https://example.test/'+('x'.repeat(900));const selectors=['.md-image-status','.md-doi-status','#draft-save-status','#status'];return selectors.map(selector=>{const node=document.querySelector(selector);node.textContent=text;node.dataset.error='true';const box=node.getBoundingClientRect(),parent=node.parentElement.getBoundingClientRect(),style=getComputedStyle(node);return {selector,width:box.width,parentWidth:parent.width,height:box.height,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,overflow:style.overflow,documentOverflow:document.documentElement.scrollWidth>innerWidth};})})()`);
-    for(const item of others) assert.ok(item.width<=item.parentWidth && item.height<=120 && item.overflow!=='visible' && !item.documentOverflow,JSON.stringify(item));
+    const others=await evaluate(`(()=>{const text='https://example.test/'+('x'.repeat(900));const selectors=['#draft-save-status','#status'];window.mdStatus.set('editor','images',text,{level:'error'});window.mdStatus.set('preview','render',text,{level:'error'});return selectors.map(selector=>{const node=document.querySelector(selector);const box=node.getBoundingClientRect(),parent=node.parentElement.getBoundingClientRect(),style=getComputedStyle(node);return {selector,width:box.width,parentWidth:parent.width,height:box.height,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,overflow:style.overflow,textOverflow:style.textOverflow,whiteSpace:style.whiteSpace,documentOverflow:document.documentElement.scrollWidth>innerWidth};})})()`);
+    for(const item of others) assert.ok(item.width<=item.parentWidth && item.height<=32 && item.overflow!=='visible' && item.textOverflow==='ellipsis' && item.whiteSpace==='nowrap' && !item.documentOverflow,JSON.stringify(item));
     assert.ok(others.find(item=>item.selector==='#status').width>0,JSON.stringify(others));
     assert.deepEqual(await geometry(),opened);
   }

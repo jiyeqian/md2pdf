@@ -44,7 +44,6 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 @media(max-width:600px){.panel-heading{padding:0 12px}.icon-button{width:28px;height:28px}}
 
 
-.draft-warning { margin: 10px 0; padding: 10px 14px; border: 1px solid #d6a640; border-radius: 8px; background: #fff8e6; color: #694700; font-size: 13px; }
 
 /* ---------- 范围控件（字号 / 边距 / 行距）：紧凑按钮 + 调整浮层 ----------
  * 触发器与主题 / 目录下拉框同高同宽；浮层绝对定位（不撑高工具条），
@@ -176,6 +175,18 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 
 .static-print-frame{position:fixed;left:0;top:0;width:900px;height:600px;border:0;opacity:0;z-index:-1;pointer-events:none}
 
-.preview-footer #status { overflow: auto; overflow-wrap: anywhere; max-height: 100%; }
+.preview-footer #status, .editor-footer #draft-save-status {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#status > :is(button, a), #draft-save-status > :is(button, a) {
+  display: block; max-width: 100%; border: 0; background: none; padding: 0;
+  color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#status > button:hover, #draft-save-status > button:hover { text-decoration: underline; }
+#status > button:focus-visible, #draft-save-status > button:focus-visible { outline-offset: -1px; }
+#draft-save-status[data-error="true"] { color: #a53434; }
+#status[data-level="warning"], #draft-save-status[data-level="warning"] { color: #8a6320; }
+.md-status-details { max-height:calc(100dvh - 32px); }
+.md-status-details p { overflow-wrap: anywhere; }
 
 .md-notice-link { color: #42648b; text-underline-offset: 2px; }

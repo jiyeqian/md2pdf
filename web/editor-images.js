@@ -234,8 +234,6 @@
   const H = global.mdEditorImageHelpers;
   let doc = null;
   let picker = null;
-  let statusEl = null;
-  let statusTimer = null;
   let toolbarMounted = false;
 
   function fileName(file) { return file && file.name ? String(file.name) : '图片'; }
@@ -245,14 +243,10 @@
   }
 
   function setStatus(message, error) {
-    const text = message ? String(message) : '';
-    clearTimeout(statusTimer);
-    if (statusEl) {
-      statusEl.textContent = text;
-      statusEl.dataset.error = String(!!error);
-      if (text) statusTimer = setTimeout(function () { statusEl.textContent = ''; }, error ? 10000 : 5000);
-    }
-    if (error && global.console && global.console.warn) global.console.warn('[md2pdf] 图片插入：' + text);
+    global.mdStatus?.set('editor', 'images', message, {
+      level: error ? 'error' : 'success',
+      history: error ? '有图片未能插入。' : '已处理本地图片。'
+    });
   }
 
   function collectFiles(data) {
@@ -611,15 +605,6 @@
     return { foldPlugin: foldPlugin, atomicImages: atomicImages, interactionExtension: interactionExtension };
   }
 
-  function installStatus(toolbar) {
-    const el = doc.createElement('span');
-    el.className = 'md-image-status';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
-    toolbar.append(el);
-    return el;
-  }
-
   function ensurePicker() {
     const owner = global.mdWorkspaceHosts?.activeDocument() || doc;
     if (picker) {
@@ -701,7 +686,7 @@
     container.append(button);
   }
 
-  // Mount the button + status into the *visible* workspace toolbar. It is built
+  // Mount the button into the *visible* workspace toolbar. It is built
   // by editor-workspace.js which may run after this module, so wait for it once.
   function mountControls() {
     if (toolbarMounted) return true;
@@ -710,7 +695,6 @@
     toolbarMounted = true;
     const mount = toolbar.querySelector('[data-md-wt-mount="images"]') || toolbar;
     installToolbarButton(mount);
-    statusEl = installStatus(toolbar);
     return true;
   }
 

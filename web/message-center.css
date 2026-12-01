@@ -1,0 +1,23 @@
+.topbar-actions .md-messages-trigger { position:relative; display:inline-flex; align-items:center; justify-content:center; flex:0 0 42px; width:42px; height:42px; padding:0; border:0; border-radius:12px; background:#233e60; color:#fff; }
+.topbar-actions .md-messages-trigger:is(:hover,:focus-visible) { background:#34577f; }
+.md-messages-trigger svg { width:23px; height:23px; }
+.md-messages-dot { position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:#e86a60; }
+.md-messages-panel { position:fixed; z-index:100; top:64px; right:12px; width:min(380px, calc(100vw - 24px)); max-height:calc(100dvh - 76px); display:flex; flex-direction:column; overflow:hidden; color:#35445a; background:#fff; border:1px solid #dbe2ec; border-radius:10px; box-shadow:0 10px 30px rgba(36,51,72,.16); font:13px/1.5 system-ui,sans-serif; }
+.md-messages-panel[hidden], .md-messages-dot[hidden], .md-messages-panel [hidden] { display:none; }
+.md-messages-head, .md-messages-controls, .md-messages-foot { display:flex; align-items:center; gap:8px; padding:10px 12px; }
+.md-messages-head { justify-content:space-between; border-bottom:1px solid #e7ebf0; color:#233e60; font-size:14px; }
+.md-messages-panel button { border:0; border-radius:5px; padding:4px 7px; background:transparent; color:#42648b; font:inherit; cursor:pointer; }
+.md-messages-panel button:is(:hover,:focus-visible), .md-messages-panel button[aria-pressed="true"] { background:#edf2f8; }
+.md-messages-head button { font-size:20px; line-height:1; }
+.md-messages-controls { flex-wrap:wrap; border-bottom:1px solid #edf0f4; }
+.md-messages-controls label { flex:1 1 130px; }
+.md-messages-controls select { width:100%; height:32px; }
+.md-messages-list { flex:1 1 auto; min-height:60px; overflow:auto; list-style:none; padding:0; margin:0; }
+.md-messages-item { padding:10px 12px; border-bottom:1px solid #edf0f4; overflow-wrap:anywhere; }
+.md-messages-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; color:#758197; font-size:11px; }
+.md-messages-text { margin-top:3px; }
+.md-messages-item small { color:#758197; }
+.md-messages-empty { padding:24px; text-align:center; color:#8994a5; }
+.md-messages-foot { justify-content:flex-end; }
+.md-messages-panel :focus-visible, .md-messages-trigger:focus-visible { outline:2px solid #6f93bc; outline-offset:2px; }
+.md-messages-panel select:focus-visible { border-color:#6f93bc; }

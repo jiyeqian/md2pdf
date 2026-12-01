@@ -37,12 +37,11 @@ var ERROR_TEXT = {
 var editor = null;      // window.mdEditor
 var dialog = null;      // <dialog>
 var els = null;         // 对话框内部元素
-var statusEl = null;    // 持久状态行（不被应用状态覆盖）
 var controller = null;  // 当前请求的 AbortController
 var token = 0;          // 请求代号：只有最新一次请求可以写入界面
 var opener = null;      // 打开对话框时的触发元素，用于焦点还原
 var pendingTimer = 0;
-var state = { snapshot: '', at: 0, doi: '', result: null, stale: false, statusAt: 0 };
+var state = { snapshot: '', at: 0, doi: '', result: null, stale: false, doiPending: false };
 
 // ------------------------------------------------------------------ 小工具
 
@@ -70,18 +69,17 @@ function setMessage(tone, text) {
   if (tone) els.message.setAttribute('data-tone', tone);
   else els.message.removeAttribute('data-tone');
   els.message.hidden = !text;
+  if (tone === 'error' && text) {
+    window.mdMessages?.publish({category:'editor', level:'error', text:'DOI 操作未完成，请检查 DOI 或文献服务。', key:'doi-error'});
+  }
 }
 
-// 持久状态：与 .preview-footer 里的 #status 并列，不会被应用的 setStatus 覆盖。
 function setStatus(tone, text) {
-  if (!statusEl) return;
-  statusEl.textContent = text || '';
-  if (tone) {
-    statusEl.setAttribute('data-tone', tone);
-    state.statusAt = Date.now();
-  } else {
-    statusEl.removeAttribute('data-tone');
-  }
+  const warning = tone === 'warn';
+  window.mdStatus?.set('editor', 'doi', text, {
+    level: warning ? 'warning' : 'success',
+    history: warning ? '已插入 DOI，请检查文献著录提示。' : '已插入 DOI 引用。'
+  });
 }
 
 function setBusy(busy) {
@@ -225,17 +223,7 @@ function mountDialog() {
   const owner = window.mdWorkspaceHosts?.activeDocument() || document;
   if (!dialog) buildDialog();
   if (dialog.ownerDocument !== owner || !dialog.isConnected) owner.body.appendChild(dialog);
-  ensureStatus();
   return dialog;
-}
-
-function ensureStatus() {
-  if (statusEl && statusEl.isConnected) return statusEl;
-  var row = window.mdWorkspaceHosts?.query('.preview-footer') || document.querySelector('.preview-footer');
-  if (!row) return null;
-  statusEl = el('p', { class: 'md-doi-status', role: 'status', 'aria-live': 'polite' });
-  row.appendChild(statusEl);
-  return statusEl;
 }
 
 function captureSnapshot() {
@@ -271,7 +259,6 @@ function open() {
   els.recapture.hidden = true;
   setMessage('', '');
   setBusy(false);
-  ensureStatus();
   if (typeof node.showModal === 'function') node.showModal();
   else node.setAttribute('open', '');
   els.input.focus();
@@ -396,12 +383,10 @@ function commitResult(prefix) {
     return;
   }
   applyPlan(api, plan);
-  statusEl.removeAttribute('data-pending');
   var text = (prefix ? prefix + '。' : '') + plan.message;
   if (plan.warning) text += ' ' + plan.warning;
   if (warnings) text += ' 提示：' + warnings;
   setStatus(plan.warning || warnings ? 'warn' : 'ok', text);
-  if (plan.warning) statusEl.setAttribute('data-pending', 'true');
   setMessage(plan.warning || warnings ? 'warn' : 'ok', text);
   closeDialog();
   warnPending(true);
@@ -476,27 +461,17 @@ function recaptureAndInsert() {
 
 // ------------------------------------------------- 未著录（仅 DOI）提示
 
-// 纯本地扫描，不发任何网络请求；结果写入持久状态行，不会被应用状态冲掉。
+// Pending references describe the current document and are not history entries.
 function warnPending(now) {
-  if (pendingTimer) clearTimeout(pendingTimer);
+  clearTimeout(pendingTimer);
   var run = function () {
-    pendingTimer = 0;
-    var api = getEditor();
+    const api = getEditor();
     if (!api) return;
-    if (!ensureStatus()) return;
-    var pending = pendingDoiOnly(scanFootnotes(api.getValue()));
-    if (!pending.length) {
-      if (statusEl.getAttribute('data-pending') === 'true') {
-        setStatus('', ''); statusEl.removeAttribute('data-pending');
-      }
-      return;
-    }
-    statusEl.setAttribute('data-pending', 'true');
-    // 刚刚插入产生的提示更具体，2 秒内不覆盖
-    if (Date.now() - state.statusAt < 2000) return;
-    setStatus('warn', '有 ' + pending.length + ' 处引用只写入了 DOI、尚未著录为 BibTeX（' +
-      pending.slice(0, 3).map(function (def) { return '[^' + def.id + ']'; }).join('、') +
-      (pending.length > 3 ? ' 等' : '') + '），预览与导出的参考文献里只会显示 DOI。');
+    const pending = pendingDoiOnly(scanFootnotes(api.getValue()));
+    const text = pending.length ? '有 ' + pending.length + ' 处引用仅含 DOI，尚未著录为 BibTeX。' : '';
+    window.mdStatus?.set('editor', 'doi-pending', text, {level:'warning', baseline:true});
+    if (!pending.length && state.doiPending) window.mdStatus?.set('editor', 'doi', '');
+    state.doiPending = pending.length > 0;
   };
   if (now) run();
   else pendingTimer = setTimeout(run, 400);
@@ -506,7 +481,6 @@ function warnPending(now) {
 
 function onEditorReady() {
   mountDialog();
-  ensureStatus();
   warnPending(true);
 }
 

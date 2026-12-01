@@ -127,7 +127,7 @@ try {
     assert.equal(await evaluate('mockGraph.popups'),0);
     assert.equal(await evaluate(`document.querySelectorAll('.md-cloud-icon-button').length`),0);
     await evaluate(`mockGraph.mode='cancel'; [...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
-    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('登录已取消')`);
+    await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('登录已取消')`);
     assert.equal(await evaluate('mdEditor.getValue()'),'# 本地原稿');
     await evaluate(`mockGraph.mode='ok'; [...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
     await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
@@ -175,9 +175,9 @@ try {
     assert.equal(await evaluate(`!!document.querySelector('.editor-footer .md-cloud-notice')`),false,'cloud notices stay out of the footer');
     const focusedWidth = await evaluate(`document.querySelector('.editor-panel .md-focus-popup').getBoundingClientRect().width`);
     assert.ok(Math.abs(focusedWidth-popupWidth)<1,JSON.stringify({popupWidth,focusedWidth}));
-    await evaluate(`document.querySelector('.md-image-status').textContent='图片处理失败：'+ '错误'.repeat(300)`);
+    await evaluate(`window.mdStatus.set('editor','images','图片处理失败：'+ '错误'.repeat(300), {level:'error'})`);
     assert.ok(Math.abs(await evaluate(`document.querySelector('.editor-panel .md-focus-popup').getBoundingClientRect().width`)-popupWidth)<1,'image errors do not widen the toolbar');
-    await evaluate(`document.querySelector('.md-image-status').textContent=''; document.querySelector('.editor-panel .md-focus-toggle').click()`);
+    await evaluate(`window.mdStatus.set('editor','images','', {level:'info'}); document.querySelector('.editor-panel .md-focus-toggle').click()`);
     assert.equal(await evaluate(`mdDrafts.store.get(${JSON.stringify(local)}).then(x=>x.md)`),'# 本地原稿');
     await evaluate(`mdEditor.setValue('# 云端原稿\\n![hello image](images/helloworld.jpeg)')`);
     await wait(`document.querySelector('#preview').srcdoc.includes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB') && document.querySelector('#preview').srcdoc.includes('hello image')`);
