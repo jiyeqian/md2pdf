@@ -106,7 +106,7 @@ export function prepareGbBodyLayout(standard, jjf = false) {
   if (toc) calibrate(toc,toc.querySelector('.toc-title'),toc.querySelector('.toc-title'),toc.querySelector('ol li'),jjf ? 7.6 : 12,jjf ? jjfFrontOffset : targetOffset);
   for (const section of document.querySelectorAll('main > section')) {
     const heading = section.querySelector(':scope > h2.front, :scope > h2.back, :scope > h2.appendix, :scope > .gb-body-heading > h2.body-start');
-    if (!heading) continue;
+    if (!heading || (jjf && heading.classList.contains('appendix'))) continue;
     if (heading.classList.contains('body-start')) {
       const group = heading.closest('.gb-body-heading');
       const title = group.querySelector('.gb-body-title');

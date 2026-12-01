@@ -1,8 +1,8 @@
 // Serialized into the same document for CLI, Node and static export.
-export function prepareGbBodyAudit() {
+export function prepareGbBodyAudit(marginBottom) {
   const norm=s=>s.replace(/\s+/g,'');
   const text=node=>{const copy=node.cloneNode(true);if(!node.matches('.gb-footnote'))copy.querySelectorAll('.gb-footnote').forEach(n=>n.remove());return norm(copy.textContent);};
-  const areaHeight=(297-27)*96/25.4-window.__gbContentTop;
+  const areaHeight=(297-marginBottom)*96/25.4-window.__gbContentTop;
   const width=document.body.style.width;
   document.body.style.width='165mm';
   const expected=[];

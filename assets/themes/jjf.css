@@ -13,6 +13,7 @@
 body { font-size: 11.96pt; line-height: 18.05pt; }
 @page jjf-cover { margin: 0; }
 @page jjf-title { margin: 95.54pt 67.2pt 54pt 70.89pt; }
+@page gb-body { margin-bottom: 25mm; }
 @page gb-front:left { margin-left: 70.9pt; margin-right: 67.2pt; }
 @page gb-body:left { margin-left: 70.9pt; margin-right: 67.2pt; }
 @page gb-front:right { margin-left: 66.9pt; margin-right: 71.2pt; }
@@ -109,10 +110,13 @@ main :is(h3, h4, h5, h6) { margin: 0; font: 11.96pt/18.05pt "JJF Latin", var(--f
 .toc-title, h2.front { font-size: 20.8pt; letter-spacing: 2em; text-indent: 2em; }
 .toc-title, h2.front { transform: translateY(2.1pt); }
 table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
-main table { margin-block: 3pt 5pt; }
+main table { margin-block: 1.1pt 5pt; }
+table caption { padding-bottom: 1.1pt; }
 /* The official recording forms fit up to twelve columns on A4 by wrapping
    labels inside cells. Leave ordinary Markdown table headers unchanged. */
 table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 15.72pt; }
+/* Published forms may specify physical minimum row heights. Leave room for text to grow. */
+table:not(.gb-equation-legend):not([role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) { padding: .65pt .5em; }
 
 .jjf-term-heading {
   display: flex;
@@ -131,21 +135,30 @@ main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
   padding-left: 0;
   text-indent: 2em;
 }
+figure.fig { margin-bottom: 0; }
 figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
 .gb-figure-note .gb-label { font-family: var(--font-body); }
 .gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }
 .gb-note .gb-label { font-family: inherit; }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
+.gb-table-note { font: 10.46pt/16.9pt "JJF Fang", var(--font-body); }
+.gb-table-note .gb-label { font-family: inherit; }
+main .gb-table-note[data-gb-note-align="left"] > p {
+  display: block;
+  padding-left: 0;
+  text-indent: 2.3em;
+}
 .gb-equation-leader { display: none; }
 main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 11.96pt/18.05pt var(--font-body); }
-main mjx-container[display="true"] { margin-block: .4em !important; }
+main .gb-equation table.gb-equation-legend tbody td.gb-equation-dash { padding-right: 0; }
+main mjx-container[display="true"] { margin-block: .35em !important; }
 .gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); }
 .pagedjs_footnote_content { border-top: 0 !important; }
 
 .toc:has(+ main > section:first-child > .gb-body-heading) { break-after: page; }
-h2.appendix { text-align: left; font-size: 13.95pt; }
-.gb-appendix-title { text-align: center; }
+h2.appendix { margin: 0 0 17.24pt; padding-top: 2.4pt; text-align: left; font: 13.95pt/18.05pt var(--font-head); }
+.gb-appendix-title { margin-top: 19.3pt; text-align: center; }
 main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
 main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
 main > section:has(> h2[data-gb-role="additional"]) { break-before: auto; }

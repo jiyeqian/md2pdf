@@ -57,7 +57,7 @@ export const PROFILES = {
     name: 'jjf',
     detect: ({ fm }) => /^JJF\s*(?:\d+(?:\.\d+)?|×+)(?:\s*[—–-]\s*(?:\d{4}|×+))?$/i.test(String(fm['标准号'] || fm.standard || '').trim()),
     kicker: null, skillMeta: false, gbDoc: true, jjfDoc: true,
-    defaults: { theme: 'jjf', numberScheme: 'gb', numbering: 'force', lead: false, toc: 2, fontSize: 12, marginTop: 33.70417, marginBottom: 27, marginLeft: 25, marginRight: 20 },
+    defaults: { theme: 'jjf', numberScheme: 'gb', numbering: 'force', lead: false, toc: 2, fontSize: 12, marginTop: 33.70417, marginBottom: 25, marginLeft: 25, marginRight: 20 },
   },
 };
 

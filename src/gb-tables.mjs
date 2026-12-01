@@ -101,7 +101,7 @@ function inline(value, marked, isHeader) {
 
 export function renderGbTable(text, label, marked) {
   if (label) invalid('块标记不接受参数');
-  let section = '', widths = null;
+  let section = '', widths = null, heights = null;
   const head = [], body = [];
   for (const line of text.split('\n')) {
     const value = line.trim();
@@ -111,6 +111,14 @@ export function renderGbTable(text, label, marked) {
       const parts = value.slice(7).trim().split(/\s+/);
       if (!parts.length || parts.some(part => !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(part) || !Number.isFinite(Number(part)) || Number(part) <= 0)) invalid('列宽必须为有限正数');
       widths = parts.map(Number);
+    } else if (value.startsWith('heights:')) {
+      if (heights || section) invalid('heights 必须位于表格开头且只能出现一次');
+      const parts = value.slice(8).trim().split(/\s+/);
+      if (parts.some(part => part !== 'auto' &&
+        (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(part) || !Number.isFinite(Number(part)) || Number(part) <= 0))) {
+        invalid('行高必须为有限正数（pt）或 auto');
+      }
+      heights = parts.map(part => part === 'auto' ? null : Number(part));
     } else if (value === 'head:') {
       if (section) invalid('head 分区重复或顺序错误');
       section = 'head';
@@ -124,6 +132,7 @@ export function renderGbTable(text, label, marked) {
   }
   if (!head.length || !body.length) invalid('head 和 body 均至少需要一行');
   if (head.length + body.length > 500) invalid('行数不能超过 500');
+  if (heights && heights.length !== head.length + body.length) invalid('heights 必须与表头和正文的总行数一致');
   const columns = widths ? widths.length : head[0].reduce((sum, cell) => sum + cell.colspan, 0);
   if (!columns || columns > 12) invalid('列数必须为 1 至 12');
   if (!widths) widths = Array(columns).fill(1);
@@ -131,10 +140,16 @@ export function renderGbTable(text, label, marked) {
   if (!Number.isFinite(total)) invalid('列宽总和超出范围');
   validate(head, columns);
   const groups = validate(body, columns);
-  const rowHtml = (row, tag) => '<tr>' + row.map(cell => '<' + tag
-    + (cell.rowspan > 1 ? ' rowspan="' + cell.rowspan + '"' : '')
-    + (cell.colspan > 1 ? ' colspan="' + cell.colspan + '"' : '') + '>'
-    + inline(cell.value, marked, tag === 'th') + '</' + tag + '>').join('') + '</tr>';
+  let rowIndex = 0;
+  const rowHtml = (row, tag) => {
+    const height = heights?.[rowIndex];
+    rowIndex++;
+    const attributes = height ? ' class="gb-table-row-height" style="height:' + height + 'pt"' : '';
+    return '<tr' + attributes + '>' + row.map(cell => '<' + tag
+      + (cell.rowspan > 1 ? ' rowspan="' + cell.rowspan + '"' : '')
+      + (cell.colspan > 1 ? ' colspan="' + cell.colspan + '"' : '') + '>'
+      + inline(cell.value, marked, tag === 'th') + '</' + tag + '>').join('') + '</tr>';
+  };
   return '<table><colgroup>' + widths.map(width => '<col style="width:' + (width / total * 100) + '%">').join('')
     + '</colgroup><thead>' + head.map(row => rowHtml(row, 'th')).join('') + '</thead>'
     + groups.map(group => '<tbody>' + group.map(row => rowHtml(row, 'td')).join('') + '</tbody>').join('') + '</table>';

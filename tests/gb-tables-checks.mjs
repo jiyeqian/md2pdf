@@ -31,6 +31,17 @@ test('拒绝错误尺寸、缺格、重叠、跨行组、无效结构及未闭�
   assert.throws(() => parse(':::gb-table\nhead:\n| A |'), error => error.status === 400);
 });
 
+test('复杂表按物理行顺序应用最小行高，auto 保留自动排版', () => {
+  const contents = 'head:\n| 序号 | 项目 |\nbody:\n| {rowspan=2} 1 | 甲 |\n| 乙 |';
+  const html = parse(table('heights: auto 24 52.4\n' + contents));
+  assert.match(html, /<thead><tr><th>序号/);
+  assert.match(html, /<tr class="gb-table-row-height" style="height:24pt"><td rowspan="2">1/);
+  assert.match(html, /<tr class="gb-table-row-height" style="height:52.4pt"><td>乙/);
+  for (const heights of ['', 'auto 24', '24 auto auto 24', '0 24 24', 'auto 10px 20']) {
+    assert.throws(() => parse(table('heights: ' + heights + '\n' + contents)), /行高|总行数/);
+  }
+});
+
 test('限制链接协议和 HTML，围栏内语法保持原样', () => {
   const html = parse(table('head:\n| 标题 |\nbody:\n| <script>x</script> |'));
   assert.doesNotMatch(html, /<script>/);

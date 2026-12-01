@@ -194,6 +194,9 @@ try {
     const firstAuthorRows = [...root.querySelector('.jjf-author-names').children].map(el => el.getBoundingClientRect().top);
     const thirdLevel = root.querySelector('.toc li.toc-level-2 .jjf-toc-number');
     const repeat = root.querySelector('table[data-gb-stable-key="tab:repeat"]:has(> thead tr):has(> tbody td)');
+    const appendix = root.querySelector('h2.appendix');
+    const page = appendix.closest('.pagedjs_page');
+    const note = root.querySelector('.gb-table-group > .gb-table-note[data-gb-note-position="bottom"]');
     const term = root.querySelector('#gb-term-indication-error');
     const number = term.querySelector('.gb-term-number').getBoundingClientRect();
     const name = term.querySelector('.gb-term-name').getBoundingClientRect();
@@ -217,6 +220,13 @@ try {
       legendLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('.gb-equation-legend td')).lineHeight)),
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
+      repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
+      appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
+        appendix.querySelector('.gb-appendix-number').getBoundingClientRect().top),
+      bodyPageBottom: pt(page.querySelector('.pagedjs_area').getBoundingClientRect().bottom - page.getBoundingClientRect().top),
+      tableNoteFont: font(note),
+      tableNoteDisplay: getComputedStyle(note.querySelector('p')).display,
+      tableNoteLineHeight: pt(parseFloat(getComputedStyle(note).lineHeight)),
       repeatResultRows: repeat.tBodies[0].rows[0].lastElementChild.rowSpan,
       termHeadingDifference: pt(Math.abs(number.top - name.top)),
       termDefinitionStep: pt(definition.getBoundingClientRect().top - name.top),
@@ -243,6 +253,13 @@ try {
   assert.equal(typography.repeatHeaderDepth, 3);
   assert.equal(typography.repeatHeaderBreak, '数据来源');
   assert.equal(typography.repeatResultRows, 3);
+  assert.equal(typography.repeatHeights.length, 3);
+  assert.ok(typography.repeatHeights.every(height => Math.abs(height - 24) < .05));
+  assert.ok(Math.abs(typography.appendixTitleStep - 37.35) < .05);
+  assert.ok(Math.abs(typography.bodyPageBottom - 771) < .15);
+  assert.match(typography.tableNoteFont, /JJF Fang/);
+  assert.equal(typography.tableNoteDisplay, 'block');
+  assert.ok(Math.abs(typography.tableNoteLineHeight - 16.9) < .05);
   assert.ok(typography.termHeadingDifference < .05, JSON.stringify(typography));
   assert.ok(Math.abs(typography.termDefinitionStep - 18.05) < .05, JSON.stringify(typography));
   assert.match(typography.termNameFont, /GB Song/);
@@ -250,7 +267,7 @@ try {
     'each JJF table fragment has exactly one heavier frame');
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
-  assert.deepEqual(labels, ['1', '2', 'B.1'], 'chapter-independent body and appendix equation numbering');
+  assert.deepEqual(labels, ['(1)', '(2)', '(B.1)'], 'chapter-independent body and appendix equation numbering');
   await writeFile(staticFile, staticPdf);
   const longUnit = '虚构计量技术联合实验室'.repeat(3);
   const legacy = `---
