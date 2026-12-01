@@ -309,6 +309,14 @@ toc: 2
 ### 次级条文
 
 说明二。
+
+:::gb-table
+heights: auto 30
+head:
+| 默认 | 顶端 | 居中 | 底端 |
+body:
+| 示值 | {align=right valign=top} 示值 | {valign=middle} 示值 | {valign=bottom} 示值 |
+:::
 `;
   const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
   const legacyCore = await render(legacy, request.opts, { webSafe: true });
@@ -333,6 +341,105 @@ toc: 2
   assert.match(legacyLayout.explanationText, /负责解释$/);
   assert.ok(Math.abs(legacyLayout.authorStep - 19.96) < .05);
   assert.ok(Math.abs(legacyLayout.tocStep - 21.06) < .05);
+  const cellAlignment = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages .gb-table-row-height > td'), cell => {
+    const style = getComputedStyle(cell);
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return {
+      vertical: style.verticalAlign,
+      horizontal: style.textAlign,
+      paddingBias: parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+      textTop: range.getBoundingClientRect().top - cell.getBoundingClientRect().top
+    };
+  })`);
+  assert.deepEqual(cellAlignment.map(cell => cell.vertical), ['middle', 'top', 'middle', 'bottom']);
+  assert.equal(cellAlignment[1].horizontal, 'right');
+  assert.ok(cellAlignment[0].paddingBias > 0);
+  assert.ok(cellAlignment.slice(1).every(cell => cell.paddingBias === 0));
+  assert.ok(cellAlignment[1].textTop < cellAlignment[2].textTop && cellAlignment[2].textTop < cellAlignment[3].textTop);
+  // Make the grid slightly narrower before pagination, as a browser's glyph
+  // rounding can do. The renderer must lay out the same rows for both media.
+  const stressNumbers = `<script>addEventListener('load', () => {
+    const paginate = PagedPolyfill.preview.bind(PagedPolyfill);
+    PagedPolyfill.preview = (...args) => {
+      for (const number of document.querySelectorAll('.gb-decimal')) {
+        for (const part of ['int', 'frac', 'suffix']) {
+          const key = '--gb-' + part + '-width';
+          const width = parseFloat(number.style.getPropertyValue(key));
+          if (width) number.style.setProperty(key, Math.max(0, width - 1.35) + 'px');
+        }
+      }
+      return paginate(...args);
+    };
+  });</script>`;
+  await chrome.printHtml(staticPrint.html.replace('<head>', '<head>' + stressNumbers), {
+    ...core.printOptions, requireFonts: strictFonts, requireGbFonts: false, webSafe: true, waitPaged: true
+  });
+  const tableGeometry = `(() => {
+    const pages = [...document.querySelectorAll('.pagedjs_page')];
+    const range = document.createRange();
+    const textRects = node => {
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(rect => rect.width > 0);
+    };
+    const records = [];
+    let borderDrift = 0;
+    let decimalDrift = 0;
+    for (const page of pages) for (const table of page.querySelectorAll('table[data-gb-stable-key="tab:records"]')) {
+      const rows = [...table.querySelectorAll('tbody tr')].filter(row => /^R[0-9]{3}$/.test(row.cells[0]?.textContent.trim()));
+      records.push(rows.map(row => row.cells[0].textContent.trim()));
+      const rect = table.getBoundingClientRect();
+      const frames = [...page.querySelectorAll('svg[data-gb-table-rules]')];
+      borderDrift = Math.max(borderDrift, Math.min(...frames.map(frame => {
+        const bounds = frame.getBoundingClientRect();
+        return Math.max(Math.abs(bounds.top - rect.top), Math.abs(bounds.bottom - rect.bottom));
+      })));
+      const dots = rows.map(row => row.cells[1].querySelector('.gb-decimal').children[1].getBoundingClientRect().left);
+      decimalDrift = Math.max(decimalDrift, Math.max(...dots) - Math.min(...dots));
+    }
+    const numbers = [...document.querySelectorAll('.pagedjs_pages .gb-decimal')];
+    const split = numbers.filter(number => {
+      const tops = [...number.children].flatMap(part => textRects(part).map(rect => rect.top));
+      return Math.max(...tops) - Math.min(...tops) > 1;
+    });
+    const remarks = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"] tbody td')]
+      .find(cell => cell.textContent.includes('有异常'));
+    const sample = document.querySelector('.pagedjs_pages table[data-gb-stable-key="tab:records"]');
+    const header = getComputedStyle(sample.tHead.rows[0].cells[0]);
+    return {
+      pages: pages.length, records, borderDrift, decimalDrift,
+      bodyAlignment: getComputedStyle(sample.tBodies[0].rows[0].cells[0]).verticalAlign,
+      headerAlignment: header.verticalAlign,
+      headerPaddingBias: parseFloat(header.paddingTop) - parseFloat(header.paddingBottom),
+      values: numbers.map(number => number.textContent),
+      split: split.map(number => number.textContent),
+      remarkLines: new Set(textRects(remarks).map(rect => rect.top)).size,
+      manualBreak: !!document.querySelector('.pagedjs_pages table:has(.gb-decimal) th > br')
+    };
+  })()`;
+  const screenTables = await evaluate(tableGeometry);
+  await chrome.send('Emulation.setEmulatedMedia', { media: 'print' });
+  const printTables = await evaluate(tableGeometry);
+  await chrome.send('Emulation.setEmulatedMedia', { media: '' });
+  for (const layout of [screenTables, printTables]) {
+    assert.equal(layout.bodyAlignment, 'middle');
+    assert.equal(layout.headerAlignment, 'middle');
+    assert.ok(layout.headerPaddingBias > 0);
+    assert.deepEqual(layout.split, [], 'integer, decimal and suffix stay on one line');
+    assert.ok(layout.values.length >= 192 && ['10.000', '0.0005', '-0.001'].every(value => layout.values.includes(value)));
+    assert.ok(layout.decimalDrift < .1, 'decimal points in a column line up');
+    assert.ok(layout.borderDrift < 1, 'the table frame follows the table height');
+    assert.ok(layout.remarkLines > 1, 'long text in a cell still wraps');
+    assert.ok(layout.manualBreak, 'manual line breaks in table labels are preserved');
+    assert.equal(layout.records.flat().length, 64);
+  }
+  assert.deepEqual(printTables.records, screenTables.records);
+  if (strictFonts) {
+    assert.equal(screenTables.pages, 22);
+    assert.equal(printTables.pages, 22);
+    assert.deepEqual(screenTables.records.map(rows => rows.at(-1)), ['R023', 'R051', 'R064']);
+  }
+
   await chrome.send('Network.setBlockedURLs', { urls: [] });
   staticServer = await startStaticServer({ directory: build.directory, port: 0 });
   await checkTemplateEntry(serverUrl);

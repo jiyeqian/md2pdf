@@ -1,5 +1,5 @@
 // Serialized into the same document for CLI, Node and static export.
-export function prepareGbBodyAudit(marginBottom) {
+export function prepareGbBodyAudit(marginBottom, decimalTrackPadding = 0) {
   const norm=s=>s.replace(/\s+/g,'');
   const text=node=>{const copy=node.cloneNode(true);if(!node.matches('.gb-footnote'))copy.querySelectorAll('.gb-footnote').forEach(n=>n.remove());return norm(copy.textContent);};
   const areaHeight=(297-marginBottom)*96/25.4-window.__gbContentTop;
@@ -22,7 +22,11 @@ export function prepareGbBodyAudit(marginBottom) {
           cell.classList.add('gb-number-cell');
           if(!values[j])return;
           const span=document.createElement('span');span.className='gb-decimal';
-          ['int','frac','suffix'].forEach((key,k)=>span.style.setProperty('--gb-'+key+'-width',widths[k]+'px'));
+          // Canvas and CSS layout can round the same glyph advances differently.
+          ['int','frac','suffix'].forEach((key,k)=>{
+            const width=widths[k]>0?widths[k]+decimalTrackPadding:0;
+            span.style.setProperty('--gb-'+key+'-width',width+'px');
+          });
           for(let k=1;k<=3;k++){const part=document.createElement('span');part.textContent=values[j][k]||'';span.appendChild(part);}
           cell.replaceChildren(span);
         });
