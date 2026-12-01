@@ -123,8 +123,21 @@ table:not(.gb-equation-legend):not([role="presentation"]):has(colgroup > col:nth
   padding-inline: .65pt;
   text-align: center;
 }
-/* Published forms may specify physical minimum row heights. Leave room for text to grow. */
-table:not(.gb-equation-legend):not([role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) { padding: .65pt .5em; vertical-align: middle; }
+table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) > tr:not(.gb-table-notes, .gb-table-footnotes) > :is(th, td) {
+  vertical-align: middle;
+}
+/* Keep the inherited half-pixel grid allowance and the combined padding. */
+table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) >
+tr:not(.gb-table-row-height, .gb-table-notes, .gb-table-footnotes) > :is(th, td):not([style*="vertical-align:"]) {
+  padding-block: calc(.25em + .5px + 1.25pt) calc(.25em + .5px - 1.25pt);
+}
+/* Published forms may specify minimum row heights. Leave room for wrapped text to grow. */
+table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) {
+  padding: .65pt .5em;
+}
+table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td):not([style*="vertical-align:"]) {
+  padding-block: 2pt 0;
+}
 
 .jjf-term-heading {
   display: flex;

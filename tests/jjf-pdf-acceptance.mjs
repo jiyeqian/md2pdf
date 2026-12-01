@@ -309,6 +309,14 @@ toc: 2
 ### 次级条文
 
 说明二。
+
+:::gb-table
+heights: auto 30
+head:
+| 默认 | 顶端 | 居中 | 底端 |
+body:
+| 示值 | {align=right valign=top} 示值 | {valign=middle} 示值 | {valign=bottom} 示值 |
+:::
 `;
   const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
   const legacyCore = await render(legacy, request.opts, { webSafe: true });
@@ -333,6 +341,22 @@ toc: 2
   assert.match(legacyLayout.explanationText, /负责解释$/);
   assert.ok(Math.abs(legacyLayout.authorStep - 19.96) < .05);
   assert.ok(Math.abs(legacyLayout.tocStep - 21.06) < .05);
+  const cellAlignment = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages .gb-table-row-height > td'), cell => {
+    const style = getComputedStyle(cell);
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return {
+      vertical: style.verticalAlign,
+      horizontal: style.textAlign,
+      paddingBias: parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+      textTop: range.getBoundingClientRect().top - cell.getBoundingClientRect().top
+    };
+  })`);
+  assert.deepEqual(cellAlignment.map(cell => cell.vertical), ['middle', 'top', 'middle', 'bottom']);
+  assert.equal(cellAlignment[1].horizontal, 'right');
+  assert.ok(cellAlignment[0].paddingBias > 0);
+  assert.ok(cellAlignment.slice(1).every(cell => cell.paddingBias === 0));
+  assert.ok(cellAlignment[1].textTop < cellAlignment[2].textTop && cellAlignment[2].textTop < cellAlignment[3].textTop);
   // Make the grid slightly narrower before pagination, as a browser's glyph
   // rounding can do. The renderer must lay out the same rows for both media.
   const stressNumbers = `<script>addEventListener('load', () => {
@@ -380,8 +404,13 @@ toc: 2
     });
     const remarks = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"] tbody td')]
       .find(cell => cell.textContent.includes('有异常'));
+    const sample = document.querySelector('.pagedjs_pages table[data-gb-stable-key="tab:records"]');
+    const header = getComputedStyle(sample.tHead.rows[0].cells[0]);
     return {
       pages: pages.length, records, borderDrift, decimalDrift,
+      bodyAlignment: getComputedStyle(sample.tBodies[0].rows[0].cells[0]).verticalAlign,
+      headerAlignment: header.verticalAlign,
+      headerPaddingBias: parseFloat(header.paddingTop) - parseFloat(header.paddingBottom),
       values: numbers.map(number => number.textContent),
       split: split.map(number => number.textContent),
       remarkLines: new Set(textRects(remarks).map(rect => rect.top)).size,
@@ -393,6 +422,9 @@ toc: 2
   const printTables = await evaluate(tableGeometry);
   await chrome.send('Emulation.setEmulatedMedia', { media: '' });
   for (const layout of [screenTables, printTables]) {
+    assert.equal(layout.bodyAlignment, 'middle');
+    assert.equal(layout.headerAlignment, 'middle');
+    assert.ok(layout.headerPaddingBias > 0);
     assert.deepEqual(layout.split, [], 'integer, decimal and suffix stay on one line');
     assert.ok(layout.values.length >= 192 && ['10.000', '0.0005', '-0.001'].every(value => layout.values.includes(value)));
     assert.ok(layout.decimalDrift < .1, 'decimal points in a column line up');
