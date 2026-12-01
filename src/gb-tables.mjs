@@ -6,7 +6,7 @@ function invalid(message) {
   throw error;
 }
 
-function splitRow(line) {
+function splitRow(line, maxColumns) {
   const trimmed = line.trim();
   if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) invalid('每行必须以 | 开始和结束');
   const cells = [];
@@ -29,7 +29,7 @@ function splitRow(line) {
         if (!item || seen.has(item[1])) invalid('单元格尺寸格式无效');
         seen.add(item[1]);
         const n = Number(item[2]);
-        if (!Number.isSafeInteger(n) || n > (item[1] === 'colspan' ? 12 : 500)) invalid('单元格尺寸超出范围');
+        if (!Number.isSafeInteger(n) || n > (item[1] === 'colspan' ? maxColumns : 500)) invalid('单元格尺寸超出范围');
         if (item[1] === 'rowspan') rowspan = n; else colspan = n;
       }
       value = value.slice(match[0].length);
@@ -99,8 +99,9 @@ function inline(value, marked, isHeader) {
   }));
 }
 
-export function renderGbTable(text, label, marked) {
+export function renderGbTable(text, label, marked, jjf = false) {
   if (label) invalid('块标记不接受参数');
+  const maxColumns = jjf ? 13 : 12;
   let section = '', widths = null, heights = null;
   const head = [], body = [];
   for (const line of text.split('\n')) {
@@ -127,14 +128,14 @@ export function renderGbTable(text, label, marked) {
       section = 'body';
     } else {
       if (!section) invalid('缺少 head 分区');
-      (section === 'head' ? head : body).push(splitRow(value));
+      (section === 'head' ? head : body).push(splitRow(value, maxColumns));
     }
   }
   if (!head.length || !body.length) invalid('head 和 body 均至少需要一行');
   if (head.length + body.length > 500) invalid('行数不能超过 500');
   if (heights && heights.length !== head.length + body.length) invalid('heights 必须与表头和正文的总行数一致');
   const columns = widths ? widths.length : head[0].reduce((sum, cell) => sum + cell.colspan, 0);
-  if (!columns || columns > 12) invalid('列数必须为 1 至 12');
+  if (!columns || columns > maxColumns) invalid('列数必须为 1 至 ' + maxColumns);
   if (!widths) widths = Array(columns).fill(1);
   const total = widths.reduce((sum, width) => sum + width, 0);
   if (!Number.isFinite(total)) invalid('列宽总和超出范围');

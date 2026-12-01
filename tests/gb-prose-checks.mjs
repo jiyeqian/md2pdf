@@ -25,3 +25,12 @@ test('GB prose calibration is shared by CLI/Web and absent from the other three 
   }
  }
 });
+
+test('JJF indents each hard-break reference in body and appendix sections', async () => {
+  const { render } = await import('../src/render.mjs');
+  const source = '# 校准\n\n## 引用文件\n\nJJF 1001—2011 通用术语  \nGB/T 1234—2025 示例文件  \n作者保留的续行\n\n## 范围\n\n第一行  \nGB/T 1234—2025 保持普通换行\n\n## 附录 {role=appendix}\n\n### 引用文件\n\nJJF 1059.1—2012 不确定度  \nASTM D1234—21 示例';
+  const jjf = (await render(source, { type: 'jjf' }, { webSafe: true })).html;
+  assert.match(jjf, /<p>JJF 1001—2011 通用术语<\/p>\s*<p>GB\/T 1234—2025 示例文件<br>作者保留的续行<\/p>/);
+  assert.match(jjf, /第一行<br>GB\/T 1234—2025 保持普通换行/);
+  assert.match(jjf, /<p>JJF 1059.1—2012 不确定度<\/p>\s*<p>ASTM D1234—21 示例<\/p>/);
+});

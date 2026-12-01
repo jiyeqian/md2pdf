@@ -3,7 +3,7 @@ import { buildContentSourceMap } from './content-source-map.mjs';
 import { installInlineScripts } from './inline-scripts.mjs';
 import {prepareDocumentContent,prepareContentHeadings,finalizeContentNavigation,finalizeHeadingSubtitles} from './document-content.mjs';
 import { gbSectionCatalog, gbSectionDiagnostics,HEADING_ATTRIBUTES,decodeHeadingText,protectHeadingAttributes } from './gb-sections.mjs';
-import { calibrateGbProse } from './gb-prose.mjs';
+import { calibrateGbProse, formatJjfReferences } from './gb-prose.mjs';
 import { prepareGbContent, transformGbContent, separateGbBodyHeading } from './gb-content.mjs';
 import { documentFonts } from './fonts.mjs';
 import { GB_FONT_CHECKS, JJF_FONT_CHECKS, requireGbFonts } from './gb-fonts.mjs';
@@ -166,13 +166,24 @@ function highlightCode(html, hljs) {
 // 图：<p><img></p> → <figure> + 题注「图 N：…」；表格前的「表：…」段 → <caption>「表 N：…」
 // 题注里可带 {#fig:x} / {#tab:x} 标签，供 \ref{} 引用
 
-function numberFloats(html, gb = false) {
+function numberFloats(html, gb = false, jjf = false) {
   const sequence = new Map();
-  const floatNumber = (kind, offset, source, fallback) => {
+  const usedTableNumbers = new Set();
+  const floatNumber = (kind, offset, source, fallback, explicit) => {
     if (!gb) return fallback;
     const heading = [...source.slice(0, offset).matchAll(/<h2([^>]*)>[\s\S]*?<\/h2>/g)].at(-1);
     const prefix = /data-gb-appendix="([A-Z])"/.exec(heading?.[1] || '')?.[1] || '';
-    const key = kind + prefix, n = (sequence.get(key) || 0) + 1;
+    const key = kind + prefix;
+    if (explicit) {
+      if (!prefix || !explicit.startsWith(prefix + '.') || !/^[A-Z]\.[1-9]\d*\.[1-9]\d*$/.test(explicit)) {
+        throw Object.assign(new Error('子表编号须属于当前附录，例如 E.3.1'), { status: 400 });
+      }
+      const group = Number(explicit.split('.')[1]);
+      if (!Number.isSafeInteger(group)) throw Object.assign(new Error('子表编号超出范围'), { status: 400 });
+      sequence.set(key, Math.max(sequence.get(key) || 0, group));
+      return explicit;
+    }
+    const n = (sequence.get(key) || 0) + 1;
     sequence.set(key, n);
     return prefix ? prefix + '.' + n : n;
   };
@@ -214,13 +225,21 @@ function numberFloats(html, gb = false) {
     let label = '';
     const labM = /\s*\{#(tab:[\w.-]+)\}\s*/.exec(cap);
     if (labM) { label = labM[1]; cap = cap.replace(labM[0], ' ').trim(); }
+    const numberAttr = jjf && /\s*\{number=([^{}]+)\}\s*$/.exec(cap);
+    if (numberAttr) cap = cap.slice(0, numberAttr.index).trim();
     tabN++;
-    const display = floatNumber('tab', offset, source, tabN);
+    const display = floatNumber('tab', offset, source, tabN, numberAttr?.[1]);
+    if (jjf) {
+      if (usedTableNumbers.has(display)) throw Object.assign(new Error('表编号重复：' + display), { status: 400 });
+      usedTableNumbers.add(display);
+    }
     if (gb && label && refs.has(label)) throw Object.assign(new Error('稳定标识重复：' + label), {status:400});
     if (label) refs.set(label, { num: display, id: 'tab-' + tabN });
     return '<table class="tbl" id="tab-' + tabN + '"' + (gb && label ? ' data-gb-stable-key="' + label + '"' : '') + '>\n<caption>表 ' + display + (gb ? '　' : '：') + cap + '</caption>';
   });
 
+  if (jjf) html = html.replace(/<p(\s[^>]*)?>(表 [A-Z]\.[1-9]\d*)[：:]\s*([^<>]+)<\/p>/g,
+    (_, attrs, id, title) => '<p' + addClass(attrs || '', 'jjf-table-group-title') + '>' + id + '　' + title + '</p>');
   return { html, refs };
 }
 
@@ -1011,7 +1030,7 @@ export async function render(src, options = {}, context = {}) {
   // 图/表自动编号与题注（收集标签）
   const floats = eff.floatNumbering === false
     ? { html, refs: new Map() }
-    : numberFloats(html, profile.gbDoc);
+    : numberFloats(html, profile.gbDoc, profile.jjfDoc);
   html = floats.html;
   // The editor accepts ordinary Mermaid fences without requiring a CLI figure caption.
   if (context.webSafe) html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
@@ -1046,7 +1065,7 @@ export async function render(src, options = {}, context = {}) {
         if (letter !== appendix) { appendix = letter; number = 0; }
         return part;
       }
-      if (!appendix || !part.startsWith('$$')) return part;
+      if (!appendix || !part.startsWith('$$') || /\\(?:notag|nonumber)\b/.test(part)) return part;
       number++;
       return /\\tag\*?\s*\{/.test(part) ? part : part.slice(0, -2) + '\\tag{' + appendix + '.' + number + '}$$';
     });
@@ -1137,10 +1156,17 @@ export async function render(src, options = {}, context = {}) {
     toc = `<div class="toc"${tocStyle}>${profile.gbDoc ? '<h2 class="toc-title" data-gb-role="toc" id="'+tocHeading.id+'">'+esc(tocHeading.text)+'</h2>' : '<div class="toc-title">'+(profile.tocTitle || '目  录')+'</div>'}<ol>` + items.map(tocItem).join('') + '</ol>' + floatLists + '</div>';
   }
 
-  if (profile.gbDoc) html = applyGbEquations(transformGbContent(html, title, { jjf: profile.jjfDoc }));
+  if (profile.gbDoc) {
+    const variant = { jjf: profile.jjfDoc };
+    html = applyGbEquations(transformGbContent(html, title, variant), variant);
+  }
   if (gbNotes) html = gbNotes.finalize(html);
   html = finalizeHeadingSubtitles(finalizeContentNavigation(sectionize(html)));
-  if (profile.gbDoc) html = calibrateGbProse(separateGbBodyHeading(html));
+  if (profile.gbDoc) {
+    html = separateGbBodyHeading(html);
+    if (profile.jjfDoc) html = formatJjfReferences(html);
+    html = calibrateGbProse(html);
+  }
   if (profile.gbDoc && /data-gb-role="toc"/.test(html)) {
     const contentsSection = /<section>\s*<h2[^>]*data-gb-role="toc"[^>]*>[\s\S]*?<\/h2>([\s\S]*?)<\/section>/;
     const contents = contentsSection.exec(html);

@@ -105,7 +105,9 @@ function checkLayout(pages) {
   assert.match(procedures, /来源：本示例第\s*7\s*章的结果计算/);
   assert.doesNotMatch(tocText, /3\.[1-3]\s+(?:示值误差|参考值|测量重复性)/);
   assert.match(appendices, /附\s*录\s*A/);
-  assert.match(appendices, /附\s*录\s*B/);
+  for (const letter of ['B', 'C', 'D', 'E', 'F']) assert.match(appendices, new RegExp('附\\s*录\\s*' + letter));
+  assert.match(appendices, /E\.2\.2\s+十二次示值稳定性记录/);
+  assert.match(appendices, /实施过程记录/);
   assert.equal(appendices.match(/①/g)?.length, 4, 'two pages each pair footnote ① with its reference');
   assert.equal(appendices.match(/②/g)?.length, 2, 'a repeated note gets a matching number on the later page');
   assert.equal(appendices.match(/环境记录应包含条件测得的时刻/g)?.length, 2);
@@ -220,6 +222,7 @@ try {
       legendLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('.gb-equation-legend td')).lineHeight)),
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
+      denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
         appendix.querySelector('.gb-appendix-number').getBoundingClientRect().top),
@@ -254,9 +257,10 @@ try {
   assert.equal(typography.repeatHeaderBreak, '数据来源');
   assert.equal(typography.repeatResultRows, 3);
   assert.equal(typography.repeatHeights.length, 3);
+  assert.equal(typography.denseTableAlignment, 'center');
   assert.ok(typography.repeatHeights.every(height => Math.abs(height - 24) < .05));
   assert.ok(Math.abs(typography.appendixTitleStep - 37.35) < .05);
-  assert.ok(Math.abs(typography.bodyPageBottom - 771) < .15);
+  assert.ok(Math.abs(typography.bodyPageBottom - 779.5) < .15);
   assert.match(typography.tableNoteFont, /JJF Fang/);
   assert.equal(typography.tableNoteDisplay, 'block');
   assert.ok(Math.abs(typography.tableNoteLineHeight - 16.9) < .05);
@@ -267,7 +271,7 @@ try {
     'each JJF table fragment has exactly one heavier frame');
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
-  assert.deepEqual(labels, ['(1)', '(2)', '(B.1)'], 'chapter-independent body and appendix equation numbering');
+  assert.deepEqual(labels, ['(1)', '(2)', '(B.1)', '(C.1)', '(D.1)', '(D.2)', '(D.3)', '(F.1)', '(F.2)'], 'chapter-independent body and appendix equation numbering');
   await writeFile(staticFile, staticPdf);
   const longUnit = '虚构计量技术联合实验室'.repeat(3);
   const legacy = `---

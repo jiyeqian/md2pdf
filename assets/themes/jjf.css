@@ -13,7 +13,7 @@
 body { font-size: 11.96pt; line-height: 18.05pt; }
 @page jjf-cover { margin: 0; }
 @page jjf-title { margin: 95.54pt 67.2pt 54pt 70.89pt; }
-@page gb-body { margin-bottom: 25mm; }
+@page gb-body { margin-bottom: 22mm; }
 @page gb-front:left { margin-left: 70.9pt; margin-right: 67.2pt; }
 @page gb-body:left { margin-left: 70.9pt; margin-right: 67.2pt; }
 @page gb-front:right { margin-left: 66.9pt; margin-right: 71.2pt; }
@@ -112,9 +112,14 @@ main :is(h3, h4, h5, h6) { margin: 0; font: 11.96pt/18.05pt "JJF Latin", var(--f
 table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
 main table { margin-block: 1.1pt 5pt; }
 table caption { padding-bottom: 1.1pt; }
-/* The official recording forms fit up to twelve columns on A4 by wrapping
+main p.jjf-table-group-title { font: 10.5pt/18.05pt var(--font-head); text-indent: 0; text-align: center; break-after: avoid; }
+/* The official recording forms fit on A4 by wrapping
    labels inside cells. Leave ordinary Markdown table headers unchanged. */
 table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 15.72pt; }
+table:not(.gb-equation-legend):not([role="presentation"]):has(colgroup > col:nth-child(13)) > :is(thead, tbody) > tr > :is(th, td) {
+  padding-inline: .65pt;
+  text-align: center;
+}
 /* Published forms may specify physical minimum row heights. Leave room for text to grow. */
 table:not(.gb-equation-legend):not([role="presentation"]) > :is(thead, tbody) > tr.gb-table-row-height > :is(th, td) { padding: .65pt .5em; }
 
@@ -153,6 +158,7 @@ main .gb-table-note[data-gb-note-align="left"] > p {
 main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 11.96pt/18.05pt var(--font-body); }
 main .gb-equation table.gb-equation-legend tbody td.gb-equation-dash { padding-right: 0; }
 main mjx-container[display="true"] { margin-block: .35em !important; }
+main .gb-equation-formula mjx-container[display="true"] { margin-block: .26em !important; }
 .gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); }
 .pagedjs_footnote_content { border-top: 0 !important; }
 

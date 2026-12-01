@@ -87,7 +87,7 @@ function renderIndex(entries, params) {
 
 function renderBlock({ role, label, text }, marked, depth, jjf) {
   if (role === 'note') return renderNote(label, text, marked, depth, jjf);
-  if (role === 'table') return renderGbTable(text, label, marked);
+  if (role === 'table') return renderGbTable(text, label, marked, jjf);
   if (role === 'index-section') {
     const params = parseGbParameters(label, ['lang','columns','sort']);
     if (!['zh','en'].includes(params.lang) || (params.columns && !['1','2'].includes(params.columns)) || (params.lang === 'en' && params.columns === '2')) {

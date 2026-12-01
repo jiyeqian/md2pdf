@@ -126,3 +126,18 @@ test('安全链接和代码内字面图片、链接均可跨模式渲染', async
     assert.match(html, /<code>!\[图片\]\(a\.png\) \[链接\]\(b\.md\)<\/code>/);
   }
 });
+
+test('JJF supports 13 physical columns and nested appendix table numbers', async () => {
+  const { render } = await import('../src/render.mjs');
+  const cell = '| ' + Array.from({ length: 13 }, (_, i) => i + 1).join(' | ') + ' |';
+  const dense = table('head:\n| {colspan=13} 测量值 |\nbody:\n' + cell);
+  const source = '# 校准\n\n## 表格示例 {role=appendix}\n\n表 A.2：结果\n\n表：结果第一表 {#tab:dense} {number=A.2.1}\n\n' + dense
+    + '\n\n表：结果后续表\n\n| 标题 |\n| --- |\n| 数据 |\n\n引用 \\ref{tab:dense}。';
+  const { html } = await render(source, { type: 'jjf' }, { webSafe: true });
+  assert.match(html, /jjf-table-group-title">表 A\.2　结果/);
+  assert.match(html, /<caption>表 A\.2\.1　结果第一表<\/caption>/);
+  assert.match(html, /<caption>表 A\.3　结果后续表<\/caption>/);
+  assert.match(html, /class="ref">A\.2\.1<\/a>/);
+  await assert.rejects(render(source, { type: 'gb' }), /尺寸超出范围|列数/);
+  await assert.rejects(render(source.replace('number=A.2.1', 'number=B.2.1'), { type: 'jjf' }), /子表编号须属于当前附录/);
+});

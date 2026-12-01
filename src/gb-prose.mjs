@@ -24,3 +24,30 @@ export function calibrateGbProse(html) {
   for (const e of edits.reverse()) html = html.slice(0,e.start) + e.text + html.slice(e.end);
   return html;
 }
+
+// A Markdown hard break continues the same paragraph. Published JJF lists
+// start each normative entry on a new indented line, with normal text wrapping.
+export function formatJjfReferences(html) {
+  const edits = [];
+  for (const section of elements(html)) {
+    if (section.tag !== 'section') continue;
+    let references = false;
+    for (const node of section.children) {
+      const heading = /^h[2-6]$/.test(node.tag) ? node
+        : node.children.find(child => child.tag === 'h2' && /\bbody-start\b/.test(child.token));
+      if (heading) {
+        const title = html.slice(heading.openEnd, heading.closeStart).replace(/<[^>]+>/g, '').trim();
+        references = /^(?:[A-Z0-9][A-Z0-9.]*\s+)?引用文件$/.test(title);
+      }
+      if (!references || node.tag !== 'p') continue;
+      for (const br of node.children.filter(child => child.tag === 'br')) {
+        const content = html.slice(br.end, node.closeStart);
+        if (/^\s*[A-Z]{2,12}(?:\/[A-Z]{1,12}){0,2}[ \u3000]*[A-Z]?\d/.test(content)) {
+          edits.push({ start: br.start, end: br.end });
+        }
+      }
+    }
+  }
+  for (const { start, end } of edits.reverse()) html = html.slice(0, start) + '</p>\n<p>' + html.slice(end).trimStart();
+  return html;
+}
