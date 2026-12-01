@@ -1,5 +1,5 @@
 // Both functions are serialized into the standalone paged document.
-export function prepareGbBodyLayout(standard) {
+export function prepareGbBodyLayout(standard, jjf = false) {
   // Paged.js counters can be decremented while splitting nested lists. Freeze source labels first.
   const alpha=n=>{let value='';do{n--;value=String.fromCharCode(97+n%26)+value;n=Math.floor(n/26);}while(n>0);return value;};
   for(const list of document.querySelectorAll('main ol, main ul')){
@@ -70,21 +70,21 @@ export function prepareGbBodyLayout(standard) {
   const header = ink(sample);
   sample.remove();
   if (!header) return;
-  const contentTop = mm(25+5) + header.bottom-header.top;
+  const contentTop = jjf ? 95.54 * 96 / 72 : mm(25+5) + header.bottom-header.top;
   window.__gbContentTop = contentTop;
   const pageStyle = document.createElement('style');
   pageStyle.textContent = `@page gb-front { margin-top: ${contentTop}px; } @page gb-body { margin-top: ${contentTop}px; }`;
   document.head.appendChild(pageStyle);
   const targetOffset = mm(25+15) + header.bottom-header.top - contentTop;
-  const calibrate = (container, heading, title, next, gap) => {
+  const calibrate = (container, heading, title, next, gap, offset = targetOffset) => {
     if (!heading || !title || heading.dataset.gbBodyInkPrepared) return;
-    container.style.width = '165mm';
+    container.style.width = jjf ? '456.68pt' : '165mm';
     heading.style.marginTop = '0';
     heading.style.paddingTop = '0';
     if (title !== heading) title.style.marginTop = '0';
     const box = heading.getBoundingClientRect(), titleInk = ink(title);
     if (!titleInk) return;
-    heading.style.paddingTop = `${Math.max(0,targetOffset-(titleInk.top-box.top))}px`;
+    heading.style.paddingTop = `${Math.max(0,offset-(titleInk.top-box.top))}px`;
     if (next) {
       const spacer = title === heading ? heading : title;
       // Padding survives page breaks and cannot collapse into neighbouring margins.
@@ -101,16 +101,19 @@ export function prepareGbBodyLayout(standard) {
     heading.dataset.gbBodyInkPrepared = 'true';
   };
   const toc = document.querySelector('.toc');
-  if (toc) calibrate(toc,toc.querySelector('.toc-title'),toc.querySelector('.toc-title'),toc.querySelector('ol li'),12);
+  const jjfFrontOffset = 16.5 * 96 / 72;
+  // The recent JJF samples place the first contents entry closer to the title than the introduction text.
+  if (toc) calibrate(toc,toc.querySelector('.toc-title'),toc.querySelector('.toc-title'),toc.querySelector('ol li'),jjf ? 7.6 : 12,jjf ? jjfFrontOffset : targetOffset);
   for (const section of document.querySelectorAll('main > section')) {
     const heading = section.querySelector(':scope > h2.front, :scope > h2.back, :scope > h2.appendix, :scope > .gb-body-heading > h2.body-start');
-    if (!heading) continue;
+    if (!heading || (jjf && heading.classList.contains('appendix'))) continue;
     if (heading.classList.contains('body-start')) {
       const group = heading.closest('.gb-body-heading');
       const title = group.querySelector('.gb-body-title');
-      if (title) calibrate(section,group,title,group.querySelector('.gb-important, .gb-first-heading'),12);
+      if (title) calibrate(section,group,title,group.querySelector('.gb-important, .gb-first-heading'),jjf ? 11.4 : 12,jjf ? mm(7.16) : targetOffset);
     } else {
-      calibrate(section,heading,heading,heading.nextElementSibling,heading.classList.contains('front') ? 12 : 5);
+      const front = heading.classList.contains('front');
+      calibrate(section,heading,heading,heading.nextElementSibling,front ? (jjf ? 7.6 : 12) : 5,jjf ? jjfFrontOffset : targetOffset);
     }
   }
 }

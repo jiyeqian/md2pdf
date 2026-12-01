@@ -183,10 +183,10 @@ export class Chrome {
       const issue = gbFontDiagnostic(fontState.result?.value);
       if (issue) throw Object.assign(new Error('未能加载字体：' + issue.fonts.join('、')), issue);
     }
-    if (opts.webSafe || opts.requireGbFonts) {
+    if (opts.webSafe || opts.requireGbFonts || opts.verifyPaged) {
       const failure = await this.send('Runtime.evaluate', { expression: 'window.__md2pdfMermaidError || window.__md2pdfPagedError || null', returnByValue: true });
       if (failure.result?.value) {
-        throw new Error('Document rendering failed' + (opts.requireGbFonts ? ': ' + failure.result.value : ''));
+        throw new Error('Document rendering failed' + (opts.requireGbFonts || (opts.verifyPaged && !opts.webSafe) ? ': ' + failure.result.value : ''));
       }
     }
     await this.send('Runtime.evaluate', { expression: 'document.fonts.ready.then(() => true)', awaitPromise: true, returnByValue: true });

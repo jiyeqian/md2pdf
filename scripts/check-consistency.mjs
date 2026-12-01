@@ -15,6 +15,7 @@ import { documentDownloadName } from '../web/editor-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 await syncGbExample(root,true);
+assert.deepEqual(await readFile(path.join(root, 'examples/jjf.md')), await readFile(path.join(root, 'web/examples/jjf.md')), 'JJF CLI and WebApp examples match');
 const build = await buildStatic();
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'md2pdf-consistency-'));
 const nativeFetch = globalThis.fetch;
@@ -42,7 +43,7 @@ try {
   const staticVersion = await (await browser.appFetch('/api/version')).json();
   assert.equal(nodeVersion.version,VERSION);assert.equal(staticVersion.version,VERSION);
   assert.equal(nodeVersion.commit,staticVersion.commit);
-  for (const type of ['general','paper','gb','skill']) {
+  for (const type of ['general','paper','gb','skill','jjf']) {
     const md = await readFile(path.join(root,'web/examples',type+'.md'),'utf8');
     const body = {md, opts:{type}};
     const opts = {type,pagedHtml:true};
@@ -66,12 +67,36 @@ try {
     const autoNode = await (await nativeFetch(base+'/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(automatic)})).json();
     const autoStatic = await (await browser.appFetch('/api/preview',{body:JSON.stringify(automatic)})).json();
     sameHtml(autoStatic.html,autoNode.html,type+': single-call automatic preview');
+    if (type === 'jjf') {
+      assert.equal(autoNode.type, 'jjf');
+      assert.equal(autoStatic.type, 'jjf');
+      assert.match(autoNode.html, /class="jjf-cover"/);
+    }
     assert.deepEqual(autoStatic.effective,autoNode.effective,type+': automatic effective options');
     assert.deepEqual(autoStatic.resetOptions,autoNode.resetOptions,type+': reset controls');
     // Preview-only source identity attributes do not affect printable layout.
     sameHtml(online.html.replace(/ data-md2pdf-format-source-id="\d+"/g, ''),await webDocument(attachSourcePositions(core.pagedHtml,md,{type,referenceKeys:core.referenceKeys,referenceTargets:core.referenceTargets}),true,type),type+': prepared HTML');
     console.log(`✓ ${type}: CLI HTML、共用核心、Node API、静态预览与配置一致`);
   }
+  const jjfHeadings = Array.from({ length: 14 }, (_, i) => `## 示例 ${i + 1} {role=appendix}`).join('\n\n');
+  const jjfEdge = `---\n中文名称: JJF 测试\n---\n\n## 目录 {role=toc}\n\n## 范围\n\n正文。\n\n${jjfHeadings}\n\n\`\`\`text\n$$ x $$\n\`\`\`\n\n$$x+1$$\n\n## 附加说明\n\n说明文字。`;
+  const jjfHtml = (await render(jjfEdge, { type: 'jjf' }, { webSafe: true })).html;
+  sameHtml((await browserRender(jjfEdge, { type: 'jjf' }, { webSafe: true })).html, jjfHtml, 'JJF appendix edge cases');
+  assert.match(jjfHtml, /data-gb-appendix="H"[\s\S]*data-gb-appendix="J"[\s\S]*data-gb-appendix="N"[\s\S]*data-gb-appendix="P"/);
+  assert.doesNotMatch(jjfHtml, /data-gb-appendix="[IO]"/);
+  assert.match(jjfHtml, /<code class="[^\"]*\blanguage-text">\$\$ x \$\$/);
+  assert.match(jjfHtml, /\$\$x\+1\\tag\{P\.1\}\$\$/);
+  assert.match(jjfHtml, /<div class="gb-end-line"[^>]*><\/div><h2[^>]*data-gb-role="additional"[^>]*>附加说明<\/h2>/);
+  assert.doesNotMatch(jjfHtml, /class="toc-text">附加说明/);
+  const tight = jjfEdge.replace('中文名称: JJF 测试', '中文名称: JJF 测试\n起草人行距: 紧凑\n目录行距: 21.06');
+  const tightJjf = (await render(tight, { type: 'jjf' }, { webSafe: true })).html;
+  assert.match(tightJjf, /<section class="jjf-authors-sheet jjf-authors-sheet-tight">/);
+  assert.match(tightJjf, /<div class="toc" style="--jjf-toc-line: 21\.06pt">/);
+  sameHtml((await browserRender(tight, { type: 'jjf' }, { webSafe: true })).html, tightJjf, 'JJF drafter and TOC spacing');
+  const invalidJjfSpacing = tight.replace('目录行距: 21.06', '目录行距: 11');
+  await assert.rejects(() => render(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);
+  await assert.rejects(() => browserRender(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);
+  console.log('✓ JJF: 附录跳过 I/O、公式编号、代码原文、附加说明与终结线');
   for (const mode of ['continuous', 'page', 'odd-page']) {
     const md = `---\nchapter-start: ${mode}\n---\n# Pagination\n\n## First\n\n| A<br>B<br/>C<br />D | \`<br>\` |\n| --- | --- |\n| 1 | 2 |\n\n<!-- pagebreak -->\n\nAfter manual break\n\n## Second\n\nEnd`;
     const body = {md, opts:{}};
@@ -93,7 +118,7 @@ try {
     sameHtml(online.html.replace(/ data-md2pdf-format-source-id="\d+"/g, ''),await webDocument(attachSourcePositions(core.pagedHtml,md),true,core.type),mode+': chapter/table prepared HTML');
   }
   console.log('✓ 章分页三种策略与表头运行时：CLI、Node、静态配置及 HTML 一致');
-  for (const type of ['general','paper','gb','skill']) {
+  for (const type of ['general','paper','gb','skill','jjf']) {
     const md='---\nfonts:\n  body: Arial\n  heading: Helvetica\n  western: Times New Roman\n  code: Menlo\n---\n# 字体一致性\n\n## 范围\n\n正文 ABC 123。`code`，x^{2}、H_{2}O、~~删除~~。';
     const body={md,opts:{type}},opts={type,pagedHtml:true};
     const core=await render(md,opts,{webSafe:true});
@@ -128,7 +153,7 @@ try {
     execFileSync(process.execPath,['src/md2pdf.mjs',input,'--type',type,'--html-only','--paged-html=','-o',output],{cwd:root,stdio:'pipe'});
     sameHtml(await readFile(output,'utf8'),core.pagedHtml,type+': empty font CLI');
   }
-  console.log('✓ 四模板 fonts 映射、CLI HTML、Node 与静态预览及字体检查规则一致');
+  console.log('✓ 五种模板 fonts 映射、CLI HTML、Node 与静态预览及字体检查规则一致');
   {
     const md='---\n标准号: GB/T 39999—2026\n中文名称: 章节角色验收\ntoc: 2\n---\n## 目录 {role=toc}\n\n## 前言 {role=preface}\n\n## 范围\n\n引用[^r]，见 \\ref{sec:appendix}。\n\n## 方法 {subtitle="（规范性）" #sec:appendix role=appendix}\n\n### 子条\n\n## 参考文献 {role=bibliography}\n\n[^r]: 参考条目\n';
     const body={md,opts:{type:'gb'}},core=await render(md,{type:'gb',pagedHtml:true},{webSafe:true});

@@ -14,7 +14,7 @@ const gb = PROFILES.gb.defaults;
 test('policy document exposes every type and the auto policy', () => {
   const doc = webPolicyDocument();
   assert.equal(doc.version, 1);
-  assert.deepEqual(doc.types.map(t => t.id), ['general', 'skill', 'paper', 'gb']);
+  assert.deepEqual(doc.types.map(t => t.id), ['general', 'skill', 'paper', 'gb', 'jjf']);
   for (const id of doc.types.map(t => t.id)) assert.ok(doc.policy[id], '缺少类型策略：' + id);
   assert.equal(doc.autoPolicy.type, 'auto');
 });

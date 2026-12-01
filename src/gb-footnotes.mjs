@@ -25,7 +25,8 @@ contentParser.use({extensions:[{
 
 // @ opts into a page footnote; the historical [^id] bibliography is unchanged.
 // Inline tokenization lets Marked protect escapes, code, link destinations and image alt.
-export function prepareGbFootnotes(source) {
+export function prepareGbFootnotes(source, { jjf = false } = {}) {
+  const fail = message => inputError(jjf ? message.replaceAll('国家标准', '国家计量校准规范') : message);
   const definitions = new Map(), rows = String(source).split('\n'), output = [];
   let fence = null;
   const origins = [];
@@ -40,7 +41,7 @@ export function prepareGbFootnotes(source) {
     }
     const match = !fence && /^ {0,3}\[\^@([^\]\s]+)\]:[ \t]*(.*)$/.exec(rows[i]);
     if (!match) { keep(i); continue; }
-    if (definitions.has(match[1])) throw inputError('国家标准条文脚注定义重复：' + match[1]);
+    if (definitions.has(match[1])) throw fail('国家标准条文脚注定义重复：' + match[1]);
     let content = match[2];
     while (i + 1 < rows.length && /^(?: {4}|\t)\S/.test(rows[i + 1])) content += '\n' + rows[++i].replace(/^(?: {4}|\t)/, '');
     definitions.set(match[1], content);
@@ -71,12 +72,15 @@ export function prepareGbFootnotes(source) {
         }
         if(!owner?.tag)owner=null;
         const key=owner?owner.start:'body';
-        if(owners.has(id)&&owners.get(id)!==key)throw inputError('国家标准脚注跨正文或不同图表重复使用：'+id+'；请使用不同标识');
+        if(owners.has(id)&&owners.get(id)!==key)throw fail('国家标准脚注跨正文或不同图表重复使用：'+id+'；请使用不同标识');
         owners.set(id,key);
         if(!owner) {
-          const repeated=numbers.has(id);
-          if(!repeated)numbers.set(id,numbers.size+1);
-          const number=numbers.get(id);
+          // JJF gives every occurrence its own page footnote so that a repeated
+          // note can be numbered and read on the page that contains the call.
+          const noteKey = jjf ? index : id;
+          const repeated=numbers.has(noteKey);
+          if(!repeated)numbers.set(noteKey,numbers.size+1);
+          const number=numbers.get(noteKey);
           const text=repeated
             ? '<sup class="gb-footnote-repeat"><a href="#gb-footnote-'+number+'">'+number+')</a></sup>'
             : '<span class="gb-footnote gb-footnote-'+number+'" id="gb-footnote-'+number+'" data-note="'+number+')"><span class="gb-footnote-label">'+number+')</span><span class="gb-footnote-content">'+contentParser.parseInline(definitions.get(id))+'</span></span>';
@@ -85,7 +89,7 @@ export function prepareGbFootnotes(source) {
           if(!scoped.has(key))scoped.set(key,{owner,number:++scopeNumber,notes:new Map()});
           const scope=scoped.get(key);
           if(!scope.notes.has(id)) {
-            if(scope.notes.size===26)throw inputError('单个图表脚注超过26条，请拆分图表');
+            if(scope.notes.size===26)throw fail('单个图表脚注超过26条，请拆分图表');
             scope.notes.set(id,String.fromCharCode(97+scope.notes.size));
           }
           const letter=scope.notes.get(id),target='gb-'+owner.tag+'-footnote-'+scope.number+'-'+letter;
@@ -115,7 +119,7 @@ export function prepareGbFootnotes(source) {
         const match = /^\[\^@([^\]\s]+)\]/.exec(source);
         if (!match) return;
         if (this.lexer.state.inLink || this.lexer.state.inRawBlock) return {type:'text',raw:match[0],text:match[0]};
-        if (!definitions.has(match[1])) throw inputError('国家标准条文脚注未定义：' + match[1]);
+        if (!definitions.has(match[1])) throw fail('国家标准条文脚注未定义：' + match[1]);
         return {type:'gbPageFootnote',raw:match[0],id:match[1]};
       },
       renderer(token) {

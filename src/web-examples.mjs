@@ -43,6 +43,7 @@ export const EXAMPLES = [
     tags: ['GB 封面', '章条编号', '附录 A'],
     file: 'web/examples/gb.md',
   },
+  { id: 'jjf', type: 'jjf', title: '计量校准规范', summary: '国家计量校准规范示例。', tags: ['JJF', '校准'], file: 'web/examples/jjf.md' },
 ];
 
 export const EXAMPLE_IDS = EXAMPLES.map(example => example.id);

@@ -1,7 +1,10 @@
+import { elements } from './gb-content.mjs';
+
 // Called after the GB semantic blocks and protected math have been restored.
 // MathJax retains sole ownership of equation tags, labels and references.
-export function applyGbEquations(html) {
-  return html.replace(/<div class="gb-equation">([\s\S]*?)<\/div>/g, (original, content) => {
+export function applyGbEquations(html, { jjf = false } = {}) {
+  if (jjf) html = moveJjfEquationLegends(html);
+  return html.replace(/(<div class="gb-equation(?: jjf-split-equation)?">)([\s\S]*?)<\/div>/g, (original, opening, content) => {
     const paragraphs = [...content.matchAll(/<p>([\s\S]*?)<\/p>/g)];
     if (paragraphs.length < 2 || content.replace(/<p>[\s\S]*?<\/p>/g, '').trim()) return original;
     const formula = paragraphs[0][1].trim();
@@ -17,12 +20,44 @@ export function applyGbEquations(html) {
       return symbol && definition ? [symbol, definition] : null;
     });
     if (rows.some(row => !row)) return original;
-    return '<div class="gb-equation"><div class="gb-equation-formula">' + formula + '</div>'
+    return opening + '<div class="gb-equation-formula">' + formula + '</div>'
       + '<div class="gb-equation-legend-title">式中：</div><table class="gb-equation-legend" role="presentation"><tbody>'
       + rows.map(([symbol, definition]) => '<tr><td class="gb-equation-symbol">' + symbol
         + '</td><td class="gb-equation-dash">——</td><td class="gb-equation-definition">' + definition + '</td></tr>').join('')
       + '</tbody></table></div>';
   });
+}
+
+// Older JJF sources put an equation alone in the directive and leave its
+// legend directly below it. Fold in just the consecutive symbol–definition rows.
+function moveJjfEquationLegends(html) {
+  const edits = [];
+  const equationOnly = /^\s*<p>\$\$[\s\S]*?\$\$<\/p>\s*$/;
+  const titleOnly = /^式中[：:]$/;
+  const rowPattern = /^\s*(\$(?:\\.|[^$\n])+\$)\s*(?:—{2,3}|\|)\s*(\S.*)$/;
+  for (const node of elements(html)) {
+    if (node.token !== '<div class="gb-equation">' || !equationOnly.test(html.slice(node.openEnd, node.closeStart))) continue;
+    const siblings = node.parent.children;
+    const index = siblings.indexOf(node) + 1;
+    const title = siblings[index];
+    if (title?.tag !== 'p' || !titleOnly.test(html.slice(title.openEnd, title.closeStart).trim())) continue;
+    const rows = [];
+    let end;
+    for (const paragraph of siblings.slice(index + 1)) {
+      if (paragraph.tag !== 'p' || paragraph.closeStart === undefined) break;
+      const lines = html.slice(paragraph.openEnd, paragraph.closeStart).trim()
+        .split(/<br\s*\/?>\s*|\r?\n/);
+      const matches = lines.map(line => rowPattern.exec(line));
+      if (matches.some(match => !match)) break;
+      rows.push(...matches.map(([, symbol, definition]) => symbol + ' | ' + definition));
+      end = paragraph.end;
+    }
+    if (rows.length) edits.push({ start: node.closeStart, end, rows });
+  }
+  for (const { start, end, rows } of edits.reverse()) {
+    html = html.slice(0, start) + '<p>式中：\n' + rows.join('\n') + '</p></div>' + html.slice(end);
+  }
+  return html;
 }
 
 export const GB_EQUATION_CSS = `

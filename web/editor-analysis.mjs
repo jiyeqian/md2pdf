@@ -4,7 +4,7 @@ const CONTENT_COMPLETION_BODIES = {
   colophon: '"编制：方鸿渐" | "审核：褚慎明、韩学愈、李广智" | "校对：范进、孔乙己、李梅亭"',
 };
 import * as YAML from '../vendor/yaml/yaml.mjs';
-import { gbHeading, gbSectionDiagnostics, GB_SECTION_ROLES } from '../src/gb-sections.mjs';
+import { gbHeading, gbSectionCatalog, gbSectionDiagnostics, GB_SECTION_ROLES } from '../src/gb-sections.mjs';
 import { GB_BLOCKS, GB_NOTE_FORMS } from '../src/gb-blocks.mjs';
 import { FRONTMATTER_FIELDS, ARRAY_FIELDS, canonicalFrontmatterField, TEXT_FIELDS, TEXT_METADATA_FIELDS, BOOL_FIELDS, NUMBER_FIELDS, FEATURES, NUMBERING_VALUES, BIBLIOGRAPHY_VALUES } from '../src/frontmatter-fields.mjs';
 /**
@@ -367,6 +367,8 @@ function finalizeCounts(result) {
   return result;
 }
 
+function usesStandardSyntax(type) { return type === 'gb' || type === 'jjf'; }
+
 /**
  * 主入口：分析 Markdown 源码。
  * @param {string} source
@@ -374,7 +376,8 @@ function finalizeCounts(result) {
  */
 export function analyzeMarkdown(source, options = {}) {
   const result = emptyResult();
-  if (options.templateType === 'gb') result.templateType = 'gb';
+  const gbSyntax = usesStandardSyntax(options.templateType);
+  if (gbSyntax) result.templateType = options.templateType;
   if (typeof source !== 'string' || source === '') return result;
 
   const lines = splitLines(source);
@@ -396,7 +399,7 @@ export function analyzeMarkdown(source, options = {}) {
     // 行内代码替换为等长空格：只用于扫描，偏移与 raw 一致；正文展示仍用 raw。
     const scan = maskInlineCode(raw);
 
-    if (result.templateType==='gb') {
+    if (gbSyntax) {
       const term=/^ {0,3}:::gb-term(?:\s+\d+(?:\.\d+)+)?\s+id=([A-Za-z][\w:-]*)\s*$/.exec(raw);
       if(term)pushTarget(result,{id:term[1],kind:'term',line:row.line,offset:row.start,title:lines.slice(i+1).find(r=>r.text.trim())?.text.trim()||term[1]});
     }
@@ -408,11 +411,11 @@ export function analyzeMarkdown(source, options = {}) {
       let id = null, headingRole;
       const mark = /\{#([^{}\n]*)\}/.exec(maskInlineCode(content));
       if (mark) { id = mark[1].trim(); text = content.slice(0, mark.index).trim(); }
-      if(result.templateType!=='gb' && (/\brole=(abstract|keywords|bibliography)\b/.test(content)||/\b(?:subtitle|nature)=/.test(content))) {
+      if(!gbSyntax && (/\brole=(abstract|keywords|bibliography)\b/.test(content)||/\b(?:subtitle|nature)=/.test(content))) {
         try {const section=gbHeading(text,h[1].length,CONTENT_ROLES);text=section.text;id=section.id || id;headingRole=section.role;}
         catch(error){addDiagnostic(result,{severity:'warning',code:'content-role-invalid',line:row.line,message:error.message});}
       }
-      if (result.templateType==='gb') {
+      if (gbSyntax) {
         try { const section=gbHeading(text,h[1].length,{...GB_SECTION_ROLES,...CONTENT_ROLES}); text=section.text; id=section.id || id;headingRole=section.role; } catch {}
         if(!['abstract','keywords'].includes(headingRole))gbHeadings.push({text:content.replace(TRAILING_HASHES,'').trim(),level:h[1].length,line:row.line});
       }
@@ -452,11 +455,11 @@ export function analyzeMarkdown(source, options = {}) {
       });
     }
 
-    const marks = result.templateType==='gb' && h ? [...scan.matchAll(/#(sec:[\w.-]+)(?=\s|})/g)].map(m=>({0:m[0],1:m[1],index:m.index})) : [...scan.matchAll(/\{#([^{}\n]*)\}/g)];
+    const marks = gbSyntax && h ? [...scan.matchAll(/#(sec:[\w.-]+)(?=\s|})/g)].map(m=>({0:m[0],1:m[1],index:m.index})) : [...scan.matchAll(/\{#([^{}\n]*)\}/g)];
     for (const m of marks) {
       const id = m[1].trim();
       if (!id) continue;
-      const kind = id.indexOf('fig:') === 0 ? 'figure' : id.indexOf('tab:') === 0 ? 'table' : (result.templateType === 'gb' && h && h[1].length >= 2 && /^sec:[\w.-]+$/.test(id) && !['abstract','keywords'].includes(result.headings.at(-1)?.role) && result.headings.at(-1)?.id===id) ? 'section' : 'anchor';
+      const kind = id.indexOf('fig:') === 0 ? 'figure' : id.indexOf('tab:') === 0 ? 'table' : (gbSyntax && h && h[1].length >= 2 && /^sec:[\w.-]+$/.test(id) && !['abstract','keywords'].includes(result.headings.at(-1)?.role) && result.headings.at(-1)?.id===id) ? 'section' : 'anchor';
       const target = {
         id: id, kind: kind, line: row.line, offset: row.start + m.index,
         title: titleFromLine(raw, m[0]) || id,
@@ -488,7 +491,7 @@ export function analyzeMarkdown(source, options = {}) {
     }
   }
 
-  if (result.templateType==='gb') {
+  if (gbSyntax) {
     let tocEnabled=true, tocLine=1;
     try {
       if(fm) {
@@ -502,9 +505,13 @@ export function analyzeMarkdown(source, options = {}) {
     } catch { tocEnabled=false; } // Configuration errors are handled by the configuration validator.
     if(options.toc!==undefined) tocEnabled=!!options.toc;
     const referenceLine=result.occurrences.find(o=>o.kind==='footnote-ref'&&!o.id.startsWith('@'))?.line;
-    for (const diag of gbSectionDiagnostics(gbHeadings,{tocEnabled,tocLine,referenceLine})) addDiagnostic(result,diag);
+    const sections = gbSectionCatalog(gbHeadings, { jjf: options.templateType === 'jjf' });
+    for (const diag of gbSectionDiagnostics(gbHeadings,{tocEnabled,tocLine,referenceLine}, sections)) {
+      if (options.templateType === 'jjf' && ['gb-section-title', 'gb-appendix-subtitle'].includes(diag.code)) continue;
+      addDiagnostic(result, diag);
+    }
   }
-  if(result.templateType!=='gb') {
+  if(!gbSyntax) {
     const refs=result.occurrences.find(o=>o.kind==='footnote-ref');
     const hasBibliography=lines.some(r=>/^ {0,3}## .+\{[^{}]*\brole=bibliography\b[^{}]*\}\s*$/.test(r.text) && result.headings.some(h=>h.line===r.line));
     if(refs&&!hasBibliography)addDiagnostic(result,{severity:'warning',code:'missing-bibliography',line:refs.line,message:'存在文献引用，但未声明 role=bibliography；文献列表未生成。'});
@@ -757,20 +764,22 @@ export function provideCompletions(context, analysis) {
   const pos = context.pos;
   if (pos < 0 || pos > text.length) return null;
   const before = text.slice(0, pos);
+  const templateType = context.templateType || analysis.templateType;
+  const gbSyntax = usesStandardSyntax(templateType);
   const fields = frontmatterCompletions(text, pos, context.frontmatterValues);
   if (fields) return fields;
   {
     const heading = /(?:^|\n) {0,3}(#{2,6}) [^\n{}]*\{([^{}]*)$/.exec(before);
     if (heading && !isSuppressedContext(text,pos)) {
       const typed=/(?:^|\s)([^\s]*$)/.exec(heading[2])?.[1]||'';
-      const choices=[...Object.entries(context.templateType==='gb'?{...GB_SECTION_ROLES,...CONTENT_ROLES}:CONTENT_ROLES).map(([role,name])=>({label:'role='+role,detail:name})),{label:'subtitle=""',detail:'副标题：原样显示文字'},{label:'subtitle="（规范性）"',detail:'规范性附录副标题'},{label:'subtitle="（资料性）"',detail:'资料性附录副标题'},{label:'#sec:section',detail:'稳定章节标识，请改为唯一名称'}];
+      const choices=[...Object.entries(gbSyntax?{...GB_SECTION_ROLES,...CONTENT_ROLES}:CONTENT_ROLES).map(([role,name])=>({label:'role='+role,detail:name})),{label:'subtitle=""',detail:'副标题：原样显示文字'},{label:'subtitle="（规范性）"',detail:'规范性附录副标题'},{label:'subtitle="（资料性）"',detail:'资料性附录副标题'},{label:'#sec:section',detail:'稳定章节标识，请改为唯一名称'}];
       const used=heading[2].slice(0,-typed.length || undefined).trim().split(/\s+/).map(t=>t.split('=')[0]);
-      const options=choices.filter(c=>(context.templateType==='gb'||!c.detail.includes('附录副标题')&&!c.label.startsWith('#sec:'))&&(heading[1].length===2 || c.label.startsWith('#sec:') || c.label.startsWith('subtitle=')) && c.label.startsWith(typed) && !used.includes(c.label.split('=')[0])).map(c=>({...c,apply:c.label}));
+      const options=choices.filter(c=>(gbSyntax||!c.detail.includes('附录副标题')&&!c.label.startsWith('#sec:'))&&(heading[1].length===2 || c.label.startsWith('#sec:') || c.label.startsWith('subtitle=')) && c.label.startsWith(typed) && !used.includes(c.label.split('=')[0])).map(c=>({...c,apply:c.label}));
       return options.length?{from:pos-typed.length,options}:null;
     }
   }
   const commonBlock=/(?:^|\n) {0,3}:::(k[a-z]*|c[a-z]*)?$/.exec(before);
-  if(commonBlock&&(context.templateType!=='gb'||commonBlock[1])&&!isSuppressedContext(text,pos)){
+  if(commonBlock&&(!gbSyntax||commonBlock[1])&&!isSuppressedContext(text,pos)){
     const typed=commonBlock[1]||'',suffix=/^[a-z]*/.exec(text.slice(pos))[0];
     const existing=existingGbBlock(text.slice(pos+suffix.length));
     return {from:pos-typed.length,to:pos+suffix.length,options:['kicker','colophon'].filter(n=>n.startsWith(typed)).map(n=>{
@@ -778,7 +787,7 @@ export function provideCompletions(context, analysis) {
       return {label:n,detail:n==='kicker'?'报头短文字':'文末落款',apply:existing?.hasContent?n:n+'\n'+body+(existing?'':'\n:::'),selectionOffset:n.length+1};
     })};
   }
-  if (context.templateType === 'gb' && !isSuppressedContext(text,pos)) {
+  if (gbSyntax && !isSuppressedContext(text,pos)) {
     const line=before.slice(before.lastIndexOf('\n')+1);
     const params=/^ {0,3}:::gb-index-section\s+(.*)$/.exec(line);
     if(params) {
@@ -808,14 +817,14 @@ export function provideCompletions(context, analysis) {
       if(key)return {from:pos-key[1].length,options:[{label:'sort-key',apply:'sort-key=""}',detail:'指定拼音或字母排序键（不显示）',selectionOffset:10}]};
     }
   }
-  if (context.templateType === 'gb') {
+  if (gbSyntax) {
     const match = /(?:^|\n)( {0,3}):::(gb-[a-z-]*)?$/.exec(before);
     if (match && !isSuppressedContext(text, pos)) {
       const typed = match[2] || '';
       const suffix = /^[a-z-]*/.exec(text.slice(pos))[0];
       const afterLine = text.slice(pos + suffix.length);
       const existing = existingGbBlock(afterLine);
-      const options = GB_BLOCKS.flatMap(block => block.name === 'note' ? [block, ...GB_NOTE_FORMS.map(form => ({...block,...form,completionLabel:'gb-note '+form.argument}))] : block.name === 'example' ? [block, {...block, argument:'layout=inline', description:'示例：标签同行', completionLabel:'gb-example layout=inline'}] : block.name === 'index-section' ? [block, {...block, argument:'lang=en', description:'英文索引分区（单栏）', completionLabel:'gb-index-section lang=en'}] : [block]).filter(block => ('gb-' + block.name).startsWith(typed)).map(block => {
+      const options = GB_BLOCKS.filter(block => !block.jjfOnly || templateType === 'jjf').flatMap(block => block.name === 'note' ? [block, ...GB_NOTE_FORMS.map(form => ({...block,...form,completionLabel:'gb-note '+form.argument}))] : block.name === 'example' ? [block, {...block, argument:'layout=inline', description:'示例：标签同行', completionLabel:'gb-example layout=inline'}] : block.name === 'index-section' ? [block, {...block, argument:'lang=en', description:'英文索引分区（单栏）', completionLabel:'gb-index-section lang=en'}] : [block]).filter(block => ('gb-' + block.name).startsWith(typed)).map(block => {
         const opening = 'gb-' + block.name + (block.argument ? ' ' + block.argument : '');
         const apply = existing?.hasContent ? opening : opening + '\n' + block.body + (existing ? '' : '\n:::');
         return { label: block.completionLabel || 'gb-' + block.name, detail: block.description, type: 'text', apply, selectionOffset: existing?.hasContent ? opening.length : opening.length + 1 };

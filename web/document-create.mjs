@@ -109,14 +109,14 @@ export async function openCreateMenu(anchor) {
         return (await response.json()).examples;
       }).catch(error => { catalogPromise = null; throw error; });
       const catalog = await catalogPromise;
-      for (const id of ['general', 'paper', 'gb']) {
+      for (const [id, name] of Object.entries(names)) {
         const meta = catalog.find(entry => entry.id === id);
         if (!meta || menu.querySelector('[data-template-id="' + id + '"]')) continue;
         const item = document.createElement('button');
         item.type = 'button';
         item.dataset.templateId = id;
-        item.textContent = names[id];
-        item.title = meta.title || names[id];
+        item.textContent = name;
+        item.title = meta.title || name;
         item.addEventListener('click', async () => {
           const buttons = [...menu.querySelectorAll('button')];
           buttons.forEach(button => { button.disabled = true; });

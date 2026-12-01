@@ -39,3 +39,21 @@ test('reference vector bank covers standard digits and published appendix letter
   assert.equal(bank.source,'GB/T 47036—2026');
   assert.match(finalizeGbEquations.toString(),/numberLeft-2\.7\*pxPerPt/);
 });
+
+test('JJF aligns a legacy legend immediately following a formula-only block', () => {
+  const input = '<div class="gb-equation"><p>$$u(x)$$</p></div>\n<p>式中：</p>\n<p>$u(FC)$——消耗量；<br />\n$u(NCV)$——热量。</p>\n<p>另起段落。</p>';
+  assert.equal(applyGbEquations(input), input);
+  const jjf = applyGbEquations(input, { jjf: true });
+  assert.equal((jjf.match(/gb-equation-symbol/g) || []).length, 2);
+  assert.match(jjf, /gb-equation-definition">热量。<\/td>/);
+  assert.match(jjf, /<\/table><\/div>\n<p>另起段落。<\/p>/);
+  const broken = input.replace('$u(NCV)$——', '');
+  assert.equal(applyGbEquations(broken, { jjf: true }), broken);
+});
+
+test('a JJF formula with a splittable legend preserves equation markup', () => {
+  const input = '<div class="gb-equation jjf-split-equation"><p>$$x=1$$</p><p>式中：\n$x$ | 参数</p></div>';
+  const rendered = applyGbEquations(input, { jjf: true });
+  assert.match(rendered, /gb-equation jjf-split-equation"><div class="gb-equation-formula">/);
+  assert.match(rendered, /gb-equation-legend/);
+});

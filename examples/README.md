@@ -1,5 +1,5 @@
 ![render](https://img.shields.io/badge/tool-%40jiyeqian%2Fmd2pdf-blue)
-![types](https://img.shields.io/badge/types-general%20%7C%20skill%20%7C%20paper%20%7C%20gb-green)
+![types](https://img.shields.io/badge/types-general%20%7C%20skill%20%7C%20paper%20%7C%20gb%20%7C%20jjf-green)
 
 # md2pdf 示例导览
 
@@ -15,6 +15,7 @@
 | skill | [`../templates/skill.md`](../templates/skill.md) | [`skill.md`](skill.md) | [skill.pdf](skill.pdf) |
 | paper | [`../templates/paper.md`](../templates/paper.md) | [`paper.md`](paper.md) | [paper.pdf](paper.pdf) |
 | gb | [`../templates/gb.md`](../templates/gb.md) | [`gb.md`](gb.md) | [gb.pdf](gb.pdf) |
+| jjf | [`../templates/jjf.md`](../templates/jjf.md) | [`jjf.md`](jjf.md) | [按说明生成](../docs/jjf-template.md) |
 
 ## 各示例展示了什么
 

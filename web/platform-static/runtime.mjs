@@ -76,8 +76,8 @@ export async function renderDocument(body, preview = true, signal, autoPreview =
   const html = rendered.pagedHtml || rendered.html;
   const scripts = await documentAssets(html, signal);
   signal?.throwIfAborted();
-  const logoUrl = resource('assets/gb-logo.svg');
-  const logo = rendered.type === 'gb' ? { logoUrl, logoData:await dataUrl(logoUrl, 'image/svg+xml', await assetBoundary(), signal) } : {};
+  const logoUrl = resource(rendered.type === 'jjf' ? 'assets/jjf-logo.svg' : 'assets/gb-logo.svg');
+  const logo = (rendered.type === 'gb' || rendered.type === 'jjf') ? { logoUrl, logoData:await dataUrl(logoUrl, 'image/svg+xml', await assetBoundary(), signal) } : {};
   signal?.throwIfAborted();
   const prepared = prepareWebDocument(preview ? attachSourcePositions(html, resolved.md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets}) : html, {...scripts,...logo,preview,type:rendered.type});
   return { html:prepared, formatSourceIds:rendered.formatSourceIds, type:rendered.type, effective:resolved.effective, policy:resolved.policy, resetOptions:resolved.resetOptions, authorDiagnostics:resolved.authorDiagnostics, outline:rendered.printOptions.outline };

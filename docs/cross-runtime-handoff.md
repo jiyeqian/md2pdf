@@ -1,5 +1,41 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 2026-12-01 JJF 附录表单与页眉
+
+公开示例附录 G 展示报告封面、单独说明页和证书表前栏。从模板库打开「国家规范」，核查引言破折号列表、页眉数字、复杂表的列对齐及附录 G 三张式样页。WebApp 需重启服务或重建静态版。严格字体的三端 PDF 检查和启动方法见下节。
+
+## 2026-12-01 JJF 行距校准与扩展样稿
+
+参考 JJF 2242—2025 和 JJF 2256—2025 的原文选段及复排 PDF，核对起草人、单位、解释说明、目录、引言、章正文和公式符号表。目录可用 `目录行距` 指定磅数，默认 18.05 pt。较长的解释说明在题名页内续排。
+
+样稿 `JJF 9527—2026` 补充虚构发布日期和实施日期，并展示三级目录、三级表头、跨行合并、带中文下标的多行公式、编号注与表内外注。在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，对照 PDF 封面、扉页、目录及「校准方法」。WebApp 需重启服务或重建静态版，再打开模板库示例。
+
+## 2026-12-01 JJF 扉页、目录和正文排版
+
+示例编号为 `JJF 9527—2026`，扉页的当前编号和代替编号各占一行。样例起草机构及姓名按 JJF 2176—2024 的行数和字数虚构。目录章号和条号左对齐，标题分列，行距按近期样本校准。章标题用黑体，条文和图题用宋体。
+
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`。打开 PDF 的封面、扉页、目录和正文第 1 页，检查发布单位、编号留白、目录对齐和图题。WebApp 需重启服务或重建静态版，再从模板库打开示例。
+
+## 2026-12-01 JJF 封面标志
+
+封面 SVG 由 `python3 scripts/assets/jjf-logo.py` 生成。两个 J 共用轮廓和刻面结构，三个字母共用横纵网格间距和网点半径，各自保留网格起点。网点沿刻面裁切，Chrome 导出的封面标志保留矢量。
+
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，打开放在验收目录中的三个 PDF 对照封面。WebApp 从模板库打开「国家规范」，需要重启服务或重建静态版以载入新资源。
+
+## 2026-12-01 JJF 近年版式校准
+
+封面和扉页按 2024、2025 年规范测量，编号框用边花和角花生成 SVG，编号和代替关系保留为文字。中文使用本机方正字体，西文使用 Times New Roman 近似原件的 E 系列。原文复排和逐页叠图保存在 JJF 研究目录。复杂记录表按列宽排版，CLI 与 WebApp 都会报告分页审计失败。
+
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，检查编号框和三端 PDF。浏览器从本工作树启动后的模板库打开「国家规范」，重点核对封面、两张扉页及校准记录附录。
+
+## 2026-11-30 国家计量校准规范模板
+
+`jjf` 由 CLI、服务器版和静态版共用，使用 JJF 1071—2010 的封面、扉页、分区页码、书眉和附录版式。保留 GB 正文标记，封面和分页样式独立。完整示例有 64 行跨页记录表，附录公式与跨页复引脚注。
+
+在 `codex/jjf-template` 工作树重新启动 `./bin/md2pdf webapp --port 3196` 或 `./bin/md2pdf webapp --static --port 3197`，从模板库创建「国家规范」。确认预览后在服务器版下载 PDF，静态版通过浏览器打印。CLI 运行 `./bin/md2pdf web/examples/jjf.md --type jjf -o /tmp/jjf-example.pdf`。有 Chrome 和 Poppler 时，可用 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check` 自动核对三种 PDF。
+
+验收样张在同一台 Mac 的 Chrome 上生成。跨设备字体和实体打印需按实际运行环境核对，模板说明见 [JJF 模板](jjf-template.md)。
+
 ## 2026-11-17 OneDrive 请求复用与有限并发
 
 根目录 ID 在同一登录客户端复用，失败和失效目录响应可清除；图片仅在一次批次内共享目录与祖先读取，写操作校验不复用旧数据。相同图片的进行中下载跨预览复用，全局最多 3 个加载任务；过时排队消费者不发网络请求，失败可重试，内存限额保持不变。两版共用逻辑。

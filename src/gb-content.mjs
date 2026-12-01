@@ -43,7 +43,7 @@ export function prepareGbContent(source, depth = 0) {
       else if (CLOSE.test(lines[end]) && --depth === 0) break;
     }
     if (depth) {
-      if (['table','index-section','note'].includes(open[1])) { const error = new Error('gb-' + open[1] + '：块未闭合'); error.status = 400; throw error; }
+      if (['table','index-section','note','form'].includes(open[1])) { const error = new Error('gb-' + open[1] + '：块未闭合'); error.status = 400; throw error; }
       keep(i); continue;
     }
     if (open[1] === 'term' && !/^(?:(\d+(?:\.\d+)+)(?:\s+|$))?(?:id=([A-Za-z][\w:-]*))?$/.test((open[2] || '').trim())) {
@@ -57,9 +57,9 @@ export function prepareGbContent(source, depth = 0) {
   return {
     body: out.join('\n'),
     origins,
-    restore(html, marked) {
+    restore(html, marked, jjf = false) {
       for (const block of blocks) {
-        const output = renderBlock(block, marked, depth);
+        const output = renderBlock(block, marked, depth, jjf);
         html = html.replace('<p>' + block.key + '</p>', () => output);
       }
       return html;
@@ -67,12 +67,12 @@ export function prepareGbContent(source, depth = 0) {
   };
 }
 
-function markdown(text, marked, depth = 0) {
+function markdown(text, marked, depth, jjf) {
   // Raw HTML cannot add attributes or active content, even in the CLI renderer.
   // Nested semantic blocks are restored only after parsing this escaped source.
   const prepared = depth < 16 ? prepareGbContent(text, depth + 1) : null;
   let html = marked.parse((prepared ? prepared.body : text).replace(/</g, '&lt;').replace(/>/g, '&gt;'), { gfm: true, async: false });
-  if (prepared) html = prepared.restore(html, marked);
+  if (prepared) html = prepared.restore(html, marked, jjf);
   return html.replace(/<(a|img)\b[^>]*>/g, tag => tag.replace(/\b(href|src)="([^"]*)"/g, (attribute, name, raw) => {
     const url = raw.replace(/&#(?:x([\da-f]+)|(\d+));?/gi, (_, hex, dec) => String.fromCodePoint(Math.min(parseInt(hex || dec, hex ? 16 : 10), 0x10ffff)))
       .replace(/&colon;/g, ':').replace(/&Tab;|&NewLine;/g, '').replace(/[\u0000-\u0020]/g, '');
@@ -85,9 +85,23 @@ function renderIndex(entries, params) {
   return groupGbIndex(entries,params).map(([letter,rows])=>'<div class="gb-index"><div class="gb-index-letter">'+escape(letter)+'</div><ul class="gb-index-entries">'+rows.map(({term,locations})=>'<li><span class="gb-index-term">'+escape(term)+'</span><span class="gb-index-dots"></span><span class="gb-index-locations">'+escape(locations)+'</span></li>').join('')+'</ul></div>').join('');
 }
 
-function renderBlock({ role, label, text }, marked, depth) {
-  if (role === 'note') return renderNote(label, text, marked, depth);
-  if (role === 'table') return renderGbTable(text, label, marked);
+function renderBlock({ role, label, text }, marked, depth, jjf) {
+  if (role === 'note') return renderNote(label, text, marked, depth, jjf);
+  if (role === 'table') return renderGbTable(text, label, marked, jjf);
+  if (role === 'equation' && jjf && label === 'split=legend') {
+    return '<div class="gb-equation jjf-split-equation">' + markdown(text, marked, depth, jjf) + '</div>';
+  }
+  if (role === 'form') {
+    const { layout } = parseGbParameters(label, ['layout']);
+    if (!jjf || !['report','instructions','certificate'].includes(layout)) {
+      throw Object.assign(new Error('gb-form：仅 JJF 支持 layout=report、instructions 或 certificate'), { status: 400 });
+    }
+    const paragraphs = text.trim().split(/\n[ \t]*\n/);
+    if ((layout === 'report' && paragraphs.length !== 6) || (layout === 'certificate' && paragraphs.length !== 3)) {
+      throw Object.assign(new Error('gb-form：报告封面需要六段，证书表前栏需要三段'), { status: 400 });
+    }
+    return '<div class="jjf-form jjf-form-' + layout + '">' + markdown(text, marked, depth, jjf) + '</div>';
+  }
   if (role === 'index-section') {
     const params = parseGbParameters(label, ['lang','columns','sort']);
     if (!['zh','en'].includes(params.lang) || (params.columns && !['1','2'].includes(params.columns)) || (params.lang === 'en' && params.columns === '2')) {
@@ -103,11 +117,11 @@ function renderBlock({ role, label, text }, marked, depth) {
   if (role === 'term') {
     const rows = text.trim().split('\n');
     const gap = rows.findIndex(line => !line.trim());
-    const names = (gap < 0 ? rows.slice(0, 1) : rows.slice(0, gap)).map(line => escape(line.trim())).join('　');
+    const names = (gap < 0 ? rows.slice(0, 1) : rows.slice(0, gap)).map(line => escape(line.trim())).join(jjf ? ' ' : '　');
     const definition = gap < 0 ? rows.slice(1).join('\n') : rows.slice(gap + 1).join('\n');
     const args = /^(?:(\d+(?:\.\d+)+)(?:\s+|$))?(?:id=([A-Za-z][\w:-]*))?$/.exec(label);
     const number = args?.[1] || '', key = args?.[2] || '';
-    return '<div class="gb-term"' + (number || key ? ' id="gb-term-' + escape(key || number) + '"' : '') + (key ? ' data-gb-term-key="' + escape(key) + '"' : '') + (number ? '' : ' data-gb-term-auto="true"') + '><div class="gb-term-number">' + number + '</div><div class="gb-term-name">' + names + '</div><div class="gb-term-definition">' + markdown(definition, marked, depth) + '</div></div>';
+    return '<div class="gb-term"' + (number || key ? ' id="gb-term-' + escape(key || number) + '"' : '') + (key ? ' data-gb-term-key="' + escape(key) + '"' : '') + (number ? '' : ' data-gb-term-auto="true"') + '><div class="gb-term-number">' + number + '</div><div class="gb-term-name">' + names + '</div><div class="gb-term-definition">' + markdown(definition, marked, depth, jjf) + '</div></div>';
   }
   let exampleLayout = 'block';
   if (role === 'example') {
@@ -122,7 +136,7 @@ function renderBlock({ role, label, text }, marked, depth) {
   }
   const defaults = { example: '示例：' };
   const title = label || defaults[role] || '';
-  const content = markdown(text, marked, depth);
+  const content = markdown(text, marked, depth, jjf);
   if (role === 'example' && exampleLayout === 'inline' &&
       (!/^<p>[\s\S]*<\/p>\s*$/.test(content) || /<\/?(?:div|ul|ol|table|pre|blockquote|h[1-6])\b/.test(content) || (content.match(/<p>/g)||[]).length !== 1)) {
     const error = new Error('gb-example layout=inline 只支持单个文字段落；请改用 layout=block'); error.status = 400; throw error;
@@ -144,7 +158,7 @@ function renderBlock({ role, label, text }, marked, depth) {
   return '<div class="gb-' + role + (role === 'example' ? ' gb-example-' + exampleLayout : '') + '"' + (role === 'example' && !label ? ' data-gb-example-auto="true"' : '') + '>' + body + '</div>';
 }
 
-function renderNote(argumentsText, text, marked, depth) {
+function renderNote(argumentsText, text, marked, depth, jjf) {
   const args = parseGbParameters(argumentsText, ['scope','position','align','label','weight']);
   const fail = message => { const error = new Error('gb-note：' + message); error.status = 400; throw error; };
   if (args.scope !== undefined && !['table','figure'].includes(args.scope)) fail('scope 仅支持 table 或 figure');
@@ -155,18 +169,22 @@ function renderNote(argumentsText, text, marked, depth) {
   const position = args.position || 'bottom', align = args.align || 'left';
   const lead = args.label ? '<span class="gb-label">' + renderScriptLabel(args.label) + '</span>' : '';
   const attributes = (args.scope ? ' data-gb-note-scope="' + args.scope + '"' : '') + ' data-gb-note-position="' + position + '" data-gb-note-align="' + align + '"' + (lead && args.weight === 'normal' ? ' data-gb-note-weight="normal"' : '');
-  const content = markdown(text, marked, depth);
+  const content = markdown(text, marked, depth, jjf);
   const role = args.scope ? args.scope + '-note' : 'note';
   const body = lead && content.startsWith('<p>') ? content.replace(/^<p>([\s\S]*?)<\/p>/, (_,first)=>'<p>'+lead+'<span class="gb-note-text">'+first+'</span></p>') : lead + content;
   return '<div class="gb-' + role + (lead ? '' : ' gb-unlabelled') + '"' + attributes + '>' + body + '</div>';
 }
 
-export function transformGbContent(html, title) {
+export function transformGbContent(html, title, { jjf = false } = {}) {
   html = html.replace(/<h2([^>]*data-gb-role="(bibliography|index)"[^>]*)>([\s\S]*?)<\/h2>/g, (_,attrs,role,text)=>'<h2'+attrs.replace('class="','class="gb-'+(role==='index'?'index':'references')+'-title ')+'>'+text+'</h2>');
   html = numberGbTerms(html);
   html = markIntroParagraphs(html);
   html = numberExamples(html);
   html = linkIndexLocations(html);
+  if (jjf) {
+    html = html.replace(/(<div class="gb-term-number">[^<]*<\/div><div class="gb-term-name">[^<]*<\/div>)/g,
+      '<div class="jjf-term-heading">$1</div>');
+  }
 
   html = html.replace(/<h2([^>]*\bclass="[^"]*\bbody-start\b[^"]*"[^>]*)>([\s\S]*?)<\/h2>/, (_, attrs, inner) =>
     '<h2' + attrs + '>' + (title ? '<span class="gb-body-title">' + escape(title) + '</span>' : '') + '<span class="gb-first-heading">' + inner + '</span></h2>');

@@ -36,19 +36,20 @@ export function gbHeading(text, level = 2, roles = GB_SECTION_ROLES) {
   const role = attrs.role;
   return {text, id, role, subtitle:attrs.subtitle, explicit:!!attrs.role};
 }
-export function gbSectionCatalog(headings) {
+export function gbSectionCatalog(headings, { jjf = false } = {}) {
   const counters=[0,0,0,0,0];
   let appendixCount=0, appendix;
   return headings.map(h=>{
     let section;
     try { section={...h,...gbHeading(h.text,h.level)}; }
     catch(error) { return {...h,error:error.message}; }
+    if (jjf && h.level === 2 && !section.role && section.text === '附加说明') section.role = 'additional';
     const level=h.level-2;
     if(level<0 || level>4) return section;
     if(level===0) {
-      appendix=section.role==='appendix' ? String.fromCharCode(65+appendixCount++) : undefined;
+      appendix=section.role==='appendix' ? (jjf ? 'ABCDEFGHJKLMNPQRSTUVWXYZ'[appendixCount++] : String.fromCharCode(65+appendixCount++)) : undefined;
       counters.fill(0,1);
-      if(appendixCount>26) return {...section,error:'附录数量超过 A–Z'};
+      if(appendixCount>(jjf ? 24 : 26)) return {...section,error:'附录数量超过 A–Z'};
     }
     section.appendix=appendix;
     if(section.role==='appendix') section.number='附录'+appendix;
@@ -63,7 +64,7 @@ export function gbSectionCatalog(headings) {
 export function gbSectionDiagnostics(headings, options={}, sections=gbSectionCatalog(headings)) {
   const diagnostics=[], seen=new Set();
   let phase=0;
-  const order={toc:0,preface:1,introduction:2,appendix:4,bibliography:5,index:6};
+  const order={toc:0,preface:1,introduction:2,appendix:4,bibliography:5,index:6,additional:7};
   for (const s of sections) {
     const report=(code,message)=>diagnostics.push({...s,severity:'warning',code,message});
     if(s.error) { report('gb-section-invalid',s.error); continue; }
@@ -73,7 +74,7 @@ export function gbSectionDiagnostics(headings, options={}, sections=gbSectionCat
     } else if (s.role) {
       if (seen.has(s.role)) report('gb-section-duplicate','章节角色重复：'+s.role);
       seen.add(s.role);
-      if (s.text!==GB_SECTION_ROLES[s.role]) report('gb-section-title',`章节使用了自定义名称“${s.text}”；GB 模板建议使用“${GB_SECTION_ROLES[s.role]}”。`);
+      if (s.role !== 'additional' && s.text!==GB_SECTION_ROLES[s.role]) report('gb-section-title',`章节使用了自定义名称“${s.text}”；GB 模板建议使用“${GB_SECTION_ROLES[s.role]}”。`);
     }
     if (s.level===2) {
       const next=s.role ? order[s.role] : 3;

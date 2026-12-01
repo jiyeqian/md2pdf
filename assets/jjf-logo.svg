@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52.197mm" height="20.616mm" viewBox="0 0 1233 487">
+  <title>JJF</title>
+  <defs>
+    <circle id="dot" r="3.55"/>
+    <g id="dot-row">
+      <use href="#dot" x="-16.525"/>
+      <use href="#dot" x="0"/>
+      <use href="#dot" x="16.525"/>
+      <use href="#dot" x="33.05"/>
+      <use href="#dot" x="49.575"/>
+      <use href="#dot" x="66.1"/>
+      <use href="#dot" x="82.625"/>
+      <use href="#dot" x="99.15"/>
+      <use href="#dot" x="115.675"/>
+      <use href="#dot" x="132.2"/>
+      <use href="#dot" x="148.725"/>
+      <use href="#dot" x="165.25"/>
+      <use href="#dot" x="181.775"/>
+      <use href="#dot" x="198.3"/>
+      <use href="#dot" x="214.825"/>
+      <use href="#dot" x="231.35"/>
+      <use href="#dot" x="247.875"/>
+      <use href="#dot" x="264.4"/>
+      <use href="#dot" x="280.925"/>
+      <use href="#dot" x="297.45"/>
+      <use href="#dot" x="313.975"/>
+      <use href="#dot" x="330.5"/>
+      <use href="#dot" x="347.025"/>
+      <use href="#dot" x="363.55"/>
+      <use href="#dot" x="380.075"/>
+      <use href="#dot" x="396.6"/>
+      <use href="#dot" x="413.125"/>
+    </g>
+    <g id="dot-grid">
+      <use href="#dot-row" y="-16.255"/>
+      <use href="#dot-row" y="0"/>
+      <use href="#dot-row" y="16.255"/>
+      <use href="#dot-row" y="32.51"/>
+      <use href="#dot-row" y="48.765"/>
+      <use href="#dot-row" y="65.02"/>
+      <use href="#dot-row" y="81.275"/>
+      <use href="#dot-row" y="97.53"/>
+      <use href="#dot-row" y="113.785"/>
+      <use href="#dot-row" y="130.04"/>
+      <use href="#dot-row" y="146.295"/>
+      <use href="#dot-row" y="162.55"/>
+      <use href="#dot-row" y="178.805"/>
+      <use href="#dot-row" y="195.06"/>
+      <use href="#dot-row" y="211.315"/>
+      <use href="#dot-row" y="227.57"/>
+      <use href="#dot-row" y="243.825"/>
+      <use href="#dot-row" y="260.08"/>
+      <use href="#dot-row" y="276.335"/>
+      <use href="#dot-row" y="292.59"/>
+      <use href="#dot-row" y="308.845"/>
+      <use href="#dot-row" y="325.1"/>
+      <use href="#dot-row" y="341.355"/>
+      <use href="#dot-row" y="357.61"/>
+      <use href="#dot-row" y="373.865"/>
+      <use href="#dot-row" y="390.12"/>
+      <use href="#dot-row" y="406.375"/>
+      <use href="#dot-row" y="422.63"/>
+      <use href="#dot-row" y="438.885"/>
+      <use href="#dot-row" y="455.14"/>
+      <use href="#dot-row" y="471.395"/>
+    </g>
+    <clipPath id="j-first-facets"><path d="M16.9 8H377.15L322.7 64H59.45Z M10 12.8L50.55 66.2 10 118.1Z M16.8 243H126.85L73.8 280.6Z M8 247.1L69.25 288V332C69.25 355.7 81.8 382 101.1 397L57.8 433.5C29.4 406 8 365.5 8 331.5Z M264 76.8V332C264 376.8 224.5 417.8 172 417.8C145 417.8 119 410.8 104.9 396.2L143.4 360.85C150.3 366.05 159.9 368.45 167 368.45C187.5 368.45 204 352 204 333V135.15Z"/></clipPath>
+    <clipPath id="j-second-facets"><path d="M16.9 8H377.15L322.7 64H59.45Z M10 12.8L50.55 66.2 10 118.1Z M16.8 243H126.85L73.8 280.6Z M8 247.1L69.25 288V332C69.25 355.7 81.8 382 101.1 397L57.8 433.5C29.4 406 8 365.5 8 331.5Z M263.45 76.8V332C263.45 376.8 224.5 417.8 172 417.8C145 417.8 119 410.8 104.9 396.2L143.4 360.85C150.3 366.05 159.9 368.45 167 368.45C187.5 368.45 204 352 204 333V135.15Z"/></clipPath>
+    <clipPath id="f-facets"><path d="M825.49 8H1225.69L1183.94 58H877.21Z M821 15.39L874 66.37V424.57L821 476.04Z M942.72 199H1225.98L1181.48 256H891.62Z"/></clipPath>
+  </defs>
+  <g>
+    <path fill-rule="evenodd" d="M2 0H387V134H330V333C330 350.3 318.45 387.25 304.6 410.5C271.7 464.25 220.75 481 168 481C115.7 481 62.7 464.4 27.15 410.5C11.1 386.15 0 354.4 0 332V235H136V332C136 350.2 155.9 360 168 360C183.25 360 196 347.8 196 332V135H2Z M16.9 8H377.15L322.7 64H59.45Z M10 12.8L50.55 66.2 10 118.1Z M16.8 243H126.85L73.8 280.6Z M8 247.1L69.25 288V332C69.25 355.7 81.8 382 101.1 397L57.8 433.5C29.4 406 8 365.5 8 331.5Z M264 76.8V332C264 376.8 224.5 417.8 172 417.8C145 417.8 119 410.8 104.9 396.2L143.4 360.85C150.3 366.05 159.9 368.45 167 368.45C187.5 368.45 204 352 204 333V135.15Z"/>
+    <g clip-path="url(#j-first-facets)">
+      <use href="#dot-grid" x="18.98" y="19.21"/>
+    </g>
+  </g>
+  <g transform="translate(406 0)">
+    <path fill-rule="evenodd" d="M2 0H387V134H329.45V333C329.45 350.3 317.9 387.25 304.05 410.5C271.7 464.25 220.75 481 168 481C115.7 481 62.7 464.4 27.15 410.5C11.1 386.15 0 354.4 0 332V235H136V332C136 350.2 155.9 360 168 360C183.25 360 196 347.8 196 332V135H2Z M16.9 8H377.15L322.7 64H59.45Z M10 12.8L50.55 66.2 10 118.1Z M16.8 243H126.85L73.8 280.6Z M8 247.1L69.25 288V332C69.25 355.7 81.8 382 101.1 397L57.8 433.5C29.4 406 8 365.5 8 331.5Z M263.45 76.8V332C263.45 376.8 224.5 417.8 172 417.8C145 417.8 119 410.8 104.9 396.2L143.4 360.85C150.3 366.05 159.9 368.45 167 368.45C187.5 368.45 204 352 204 333V135.15Z"/>
+    <g clip-path="url(#j-second-facets)">
+      <use href="#dot-grid" x="18.9" y="19.2"/>
+    </g>
+  </g>
+  <g>
+    <path fill-rule="evenodd" d="M813 0H1233V136H946V191H1233V333H948V487H813Z M825.49 8H1225.69L1183.94 58H877.21Z M821 15.39L874 66.37V424.57L821 476.04Z M942.72 199H1225.98L1181.48 256H891.62Z"/>
+    <g clip-path="url(#f-facets)">
+      <use href="#dot-grid" x="823.566" y="18.54"/>
+    </g>
+  </g>
+</svg>

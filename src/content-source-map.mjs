@@ -127,7 +127,7 @@ export function buildContentSourceMap(markdown, { type, referenceKeys: renderedR
   };
   const mask = (from, to, citations = false) => { for (let i = from; i < to; i++) if (chars[i] !== '\n') { chars[i] = ' '; if (citations) citationChars[i] = ' '; } };
   const fm = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/.exec(original.text);
-  const gb = type === 'gb' || (type === undefined && /^type:[ \t]*["']?gb["']?[ \t]*(?:#.*)?$/m.test(fm?.[0] || ''));
+  const gb = (type === 'gb' || type === 'jjf') || (type === undefined && /^type:[ \t]*["']?gb["']?[ \t]*(?:#.*)?$/m.test(fm?.[0] || ''));
   const pageNoteKeys = new Set();
   const begin = fm?.[0].length || 0; mask(0, begin, true);
   const lines = [...original.text.matchAll(/[^\n]*(?:\n|$)/g)].filter(line => line[0]);

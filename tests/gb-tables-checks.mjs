@@ -31,12 +31,36 @@ test('拒绝错误尺寸、缺格、重叠、跨行组、无效结构及未闭�
   assert.throws(() => parse(':::gb-table\nhead:\n| A |'), error => error.status === 400);
 });
 
+test('复杂表按物理行顺序应用最小行高，auto 保留自动排版', () => {
+  const contents = 'head:\n| 序号 | 项目 |\nbody:\n| {rowspan=2} 1 | 甲 |\n| 乙 |';
+  const html = parse(table('heights: auto 24 52.4\n' + contents));
+  assert.match(html, /<thead><tr><th>序号/);
+  assert.match(html, /<tr class="gb-table-row-height" style="height:24pt"><td rowspan="2">1/);
+  assert.match(html, /<tr class="gb-table-row-height" style="height:52.4pt"><td>乙/);
+  for (const heights of ['', 'auto 24', '24 auto auto 24', '0 24 24', 'auto 10px 20']) {
+    assert.throws(() => parse(table('heights: ' + heights + '\n' + contents)), /行高|总行数/);
+  }
+});
+
 test('限制链接协议和 HTML，围栏内语法保持原样', () => {
   const html = parse(table('head:\n| 标题 |\nbody:\n| <script>x</script> |'));
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /&lt;script&gt;/);
   const source = '```text\n:::gb-table\nhead:\n| A |\n:::\n```';
   assert.equal(parse(source), marked.parse(source));
+});
+
+test('复杂表仅允许表头内无属性的手动换行，代码和其他 HTML 保持字面内容', async () => {
+  const { render } = await import('../src/render.mjs');
+  const source = '# 标题\n\n' + table('head:\n| 甲<br>乙<BR />丙<br/>丁 `<br>` <b>文字</b> <br id="x"> <code><br></code> |\nbody:\n| 戊<br>己 |');
+  for (const context of [{}, { webSafe: true }]) {
+    const { html } = await render(source, { type: 'gb' }, context);
+    const heading = /<thead>([\s\S]*?)<\/thead>/.exec(html)[1];
+    assert.match(heading, /甲<br\s*\/?>乙<br\s*\/?>丙<br\s*\/?>丁/);
+    assert.match(heading, /<code>&lt;br&gt;<\/code> &lt;b&gt;文字&lt;\/b&gt;/);
+    assert.match(heading, /&lt;br id=&quot;x&quot;&gt; &lt;code&gt;&lt;br&gt;&lt;\/code&gt;/);
+    assert.match(html, /<td>戊&lt;br&gt;己<\/td>/);
+  }
 });
 
 test('核心渲染在 CLI 和 webSafe 模式保留复杂表格及数学，其他模板不解释块', async () => {
@@ -101,4 +125,32 @@ test('安全链接和代码内字面图片、链接均可跨模式渲染', async
     assert.match(html, /href="#here"/);
     assert.match(html, /<code>!\[图片\]\(a\.png\) \[链接\]\(b\.md\)<\/code>/);
   }
+});
+
+test('JJF supports 13 physical columns and nested appendix table numbers', async () => {
+  const { render } = await import('../src/render.mjs');
+  const cell = '| ' + Array.from({ length: 13 }, (_, i) => i + 1).join(' | ') + ' |';
+  const dense = table('head:\n| {colspan=13} 测量值 |\nbody:\n' + cell);
+  const source = '# 校准\n\n## 表格示例 {role=appendix}\n\n表 A.2：结果\n\n表：结果第一表 {#tab:dense} {number=A.2.1}\n\n' + dense
+    + '\n\n表：结果后续表\n\n| 标题 |\n| --- |\n| 数据 |\n\n引用 \\ref{tab:dense}。';
+  const { html } = await render(source, { type: 'jjf' }, { webSafe: true });
+  assert.match(html, /jjf-table-group-title">表 A\.2　结果/);
+  assert.match(html, /<caption>表 A\.2\.1　结果第一表<\/caption>/);
+  assert.match(html, /<caption>表 A\.3　结果后续表<\/caption>/);
+  assert.match(html, /class="ref">A\.2\.1<\/a>/);
+  await assert.rejects(render(source, { type: 'gb' }), /尺寸超出范围|列数/);
+  await assert.rejects(render(source.replace('number=A.2.1', 'number=B.2.1'), { type: 'jjf' }), /子表编号须属于当前附录/);
+});
+
+test('JJF uses physical columns for alignment and supports explicit cell lines', () => {
+  const marked = new Marked({ gfm: true });
+  const source = ':::gb-table\naligns: left center right\nhead:\n| 甲 | 乙 | 丙 |\nbody:\n| {rowspan=2} A | B | A<br>B |\n| {align=right valign=middle lines=true} 甲\\n乙 | 1 |\n:::';
+  const block = prepareGbContent(source);
+  const html = block.restore(marked.parse(block.body), marked, true);
+  assert.match(html, /<thead><tr><th>甲<\/th>/);
+  assert.match(html, /rowspan="2" style="text-align:left">A<\/td><td style="text-align:center">B/);
+  assert.match(html, /style="text-align:right;vertical-align:middle">甲<br>乙<\/td>/);
+  assert.match(html, /style="text-align:right">A&lt;br&gt;B/);
+  const bad = prepareGbContent(source.replace('left center right', 'left center'));
+  assert.throws(() => bad.restore(marked.parse(bad.body), marked, true), /物理列数/);
 });
