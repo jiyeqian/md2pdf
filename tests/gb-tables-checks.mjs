@@ -39,6 +39,19 @@ test('限制链接协议和 HTML，围栏内语法保持原样', () => {
   assert.equal(parse(source), marked.parse(source));
 });
 
+test('复杂表仅允许表头内无属性的手动换行，代码和其他 HTML 保持字面内容', async () => {
+  const { render } = await import('../src/render.mjs');
+  const source = '# 标题\n\n' + table('head:\n| 甲<br>乙<BR />丙<br/>丁 `<br>` <b>文字</b> <br id="x"> <code><br></code> |\nbody:\n| 戊<br>己 |');
+  for (const context of [{}, { webSafe: true }]) {
+    const { html } = await render(source, { type: 'gb' }, context);
+    const heading = /<thead>([\s\S]*?)<\/thead>/.exec(html)[1];
+    assert.match(heading, /甲<br\s*\/?>乙<br\s*\/?>丙<br\s*\/?>丁/);
+    assert.match(heading, /<code>&lt;br&gt;<\/code> &lt;b&gt;文字&lt;\/b&gt;/);
+    assert.match(heading, /&lt;br id=&quot;x&quot;&gt; &lt;code&gt;&lt;br&gt;&lt;\/code&gt;/);
+    assert.match(html, /<td>戊&lt;br&gt;己<\/td>/);
+  }
+});
+
 test('核心渲染在 CLI 和 webSafe 模式保留复杂表格及数学，其他模板不解释块', async () => {
   const { render } = await import('../src/render.mjs');
   const source = '# 标题\n\n表：测试\n\n' + table('head:\n| A | B |\nbody:\n| **内容** | $x+1$ |');

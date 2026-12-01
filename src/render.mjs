@@ -989,7 +989,7 @@ export async function render(src, options = {}, context = {}) {
     }
   }
   if (html === undefined) html = marked.parse(gbBlocks ? gbBlocks.body : bodyProtected, { gfm: true, breaks: false, async: false });
-  if (gbBlocks) html = gbBlocks.restore(html, marked);
+  if (gbBlocks) html = gbBlocks.restore(html, marked, profile.jjfDoc);
   html=headingAttributes.restore(html);
 
   if (context.webSafe) html = html.replace(/\u0003FOOTNOTE(\d+)\u0003/g, (m, i) => fnMarkup[+i] ?? m);
@@ -1137,7 +1137,7 @@ export async function render(src, options = {}, context = {}) {
     toc = `<div class="toc"${tocStyle}>${profile.gbDoc ? '<h2 class="toc-title" data-gb-role="toc" id="'+tocHeading.id+'">'+esc(tocHeading.text)+'</h2>' : '<div class="toc-title">'+(profile.tocTitle || '目  录')+'</div>'}<ol>` + items.map(tocItem).join('') + '</ol>' + floatLists + '</div>';
   }
 
-  if (profile.gbDoc) html = applyGbEquations(transformGbContent(html, title));
+  if (profile.gbDoc) html = applyGbEquations(transformGbContent(html, title, { jjf: profile.jjfDoc }));
   if (gbNotes) html = gbNotes.finalize(html);
   html = finalizeHeadingSubtitles(finalizeContentNavigation(sectionize(html)));
   if (profile.gbDoc) html = calibrateGbProse(separateGbBodyHeading(html));
@@ -1304,7 +1304,7 @@ export async function render(src, options = {}, context = {}) {
     (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit();\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
     profile.gbDoc ? '' : '      stampPagedLists();',
     '      window.PagedPolyfill.preview()',
-    '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + 'finalizeGbTableRules(); finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
+    '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + (profile.jjfDoc ? 'finalizeGbTableRules(true); ' : 'finalizeGbTableRules(); ') + 'finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
     '        .catch(function (error) { window.__md2pdfPagedError = String(error.stack || error); window.__md2pdfPagedReady = true; });',
     '    } catch (e) { window.__md2pdfPagedError = String(e.stack || e); window.__md2pdfPagedReady = true; }',
     '  }',

@@ -61,7 +61,7 @@ function validate(rows, columns) {
   return groups;
 }
 
-function inline(value, marked) {
+function inline(value, marked, isHeader) {
   const check = tokens => {
     for (const token of tokens) {
       if (token.type === 'image') invalid('表格单元格不支持图片，请使用独立图');
@@ -74,7 +74,23 @@ function inline(value, marked) {
     }
   };
   check(Lexer.lexInline(value, { gfm: true }));
-  let html = marked.parseInline(value.replace(/</g, '&lt;').replace(/>/g, '&gt;'), { gfm: true, async: false });
+  const escapeTags = text => text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let html;
+  if (isHeader && /<br ?\/?>/i.test(value)) {
+    const escapeHtml = tokens => tokens.map(token => {
+      if (token.type === 'html' && !token.inRawBlock && /^<br ?\/?>$/i.test(token.text)) {
+        return { type: 'br', raw: token.raw };
+      }
+      if (token.type === 'html' || token.type === 'safeInlineHtml' || (token.type === 'text' && token.escaped)) {
+        return { type: 'text', raw: token.raw, text: escapeTags(token.raw) };
+      }
+      return token.tokens ? { ...token, tokens: escapeHtml(token.tokens) } : token;
+    });
+    const tokens = marked.Lexer.lexInline(value, marked.defaults);
+    html = marked.Parser.parseInline(escapeHtml(tokens), marked.defaults);
+  } else {
+    html = marked.parseInline(escapeTags(value), { gfm: true, async: false });
+  }
   return html.replace(/<(a|img)\b[^>]*>/g, tag => tag.replace(/\b(href|src)="([^"]*)"/g, (attribute, name, raw) => {
     const url = raw.replace(/&#(?:x([\da-f]+)|(\d+));?/gi, (_, hex, dec) => String.fromCodePoint(Math.min(parseInt(hex || dec, hex ? 16 : 10), 0x10ffff)))
       .replace(/&colon;/gi, ':').replace(/&Tab;|&NewLine;/gi, '').replace(/[\u0000-\u0020]/g, '');
@@ -118,7 +134,7 @@ export function renderGbTable(text, label, marked) {
   const rowHtml = (row, tag) => '<tr>' + row.map(cell => '<' + tag
     + (cell.rowspan > 1 ? ' rowspan="' + cell.rowspan + '"' : '')
     + (cell.colspan > 1 ? ' colspan="' + cell.colspan + '"' : '') + '>'
-    + inline(cell.value, marked) + '</' + tag + '>').join('') + '</tr>';
+    + inline(cell.value, marked, tag === 'th') + '</' + tag + '>').join('') + '</tr>';
   return '<table><colgroup>' + widths.map(width => '<col style="width:' + (width / total * 100) + '%">').join('')
     + '</colgroup><thead>' + head.map(row => rowHtml(row, 'th')).join('') + '</thead>'
     + groups.map(group => '<tbody>' + group.map(row => rowHtml(row, 'td')).join('') + '</tbody>').join('') + '</table>';

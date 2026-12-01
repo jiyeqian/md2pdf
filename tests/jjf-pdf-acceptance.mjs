@@ -99,6 +99,11 @@ function checkLayout(pages) {
   assert.match(procedures, /最大\s+最小/, 'Chinese subscripts are printed in the aligned equation');
   for (const [i, page] of pages.slice(1).entries()) assert.match(page.split('\n')[0], /JJF\s*9527—2026/, `running header on sheet ${i + 2}`);
   const appendices = pages.slice(bodyPage).join('\n');
+  assert.match(procedures, /3\.1\s+示值误差\s+indication error/);
+  assert.match(procedures, /3\.2\s+参考值\s+reference value/);
+  assert.match(procedures, /3\.3\s+测量重复性\s+measurement repeatability/);
+  assert.match(procedures, /来源：本示例第\s*7\s*章的结果计算/);
+  assert.doesNotMatch(tocText, /3\.[1-3]\s+(?:示值误差|参考值|测量重复性)/);
   assert.match(appendices, /附\s*录\s*A/);
   assert.match(appendices, /附\s*录\s*B/);
   assert.equal(appendices.match(/①/g)?.length, 4, 'two pages each pair footnote ① with its reference');
@@ -189,6 +194,13 @@ try {
     const firstAuthorRows = [...root.querySelector('.jjf-author-names').children].map(el => el.getBoundingClientRect().top);
     const thirdLevel = root.querySelector('.toc li.toc-level-2 .jjf-toc-number');
     const repeat = root.querySelector('table[data-gb-stable-key="tab:repeat"]:has(> thead tr):has(> tbody td)');
+    const term = root.querySelector('#gb-term-indication-error');
+    const number = term.querySelector('.gb-term-number').getBoundingClientRect();
+    const name = term.querySelector('.gb-term-name').getBoundingClientRect();
+    const definition = term.querySelector('.gb-term-definition > p');
+    const tableFrames = [...root.querySelectorAll('svg[data-gb-table-rules]')].map(svg =>
+      [...svg.querySelectorAll('path')].filter(path => parseFloat(path.getAttribute('stroke-width')) > .7).length
+    );
     return {
       rowSteps: boxes.slice(1).map((r, i) => (r.top - boxes[i].top) * 72 / 96),
       numberAlignment: Math.max(...offsets) - Math.min(...offsets),
@@ -200,11 +212,16 @@ try {
       ),
       clauseWeight: getComputedStyle(clause).fontWeight,
       thirdLevelWidth: pt(thirdLevel.getBoundingClientRect().width),
-      compactAuthorStep: pt(firstAuthorRows[1] - firstAuthorRows[0]),
+      authorStep: pt(firstAuthorRows[1] - firstAuthorRows[0]),
       bodyLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('main p')).lineHeight)),
       legendLineHeight: pt(parseFloat(getComputedStyle(root.querySelector('.gb-equation-legend td')).lineHeight)),
       repeatHeaderDepth: repeat.tHead.rows.length,
+      repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       repeatResultRows: repeat.tBodies[0].rows[0].lastElementChild.rowSpan,
+      termHeadingDifference: pt(Math.abs(number.top - name.top)),
+      termDefinitionStep: pt(definition.getBoundingClientRect().top - name.top),
+      termNameFont: font(term.querySelector('.gb-term-name')),
+      tableFrames,
       belowFigure: figure.previousElementSibling.getBoundingClientRect().bottom <= figure.getBoundingClientRect().top
     };
   })()`);
@@ -220,11 +237,17 @@ try {
   assert.match(typography.caption, /GB Song/);
   assert.ok(typography.belowFigure, 'caption follows the figure');
   assert.ok(Math.abs(typography.thirdLevelWidth - 42.5) < .05);
-  assert.ok(Math.abs(typography.compactAuthorStep - 19.96) < .05);
+  assert.ok(Math.abs(typography.authorStep - 26.974) < .05);
   assert.ok(Math.abs(typography.bodyLineHeight - 18.05) < .05);
   assert.ok(Math.abs(typography.legendLineHeight - 18.05) < .05);
   assert.equal(typography.repeatHeaderDepth, 3);
+  assert.equal(typography.repeatHeaderBreak, '数据来源');
   assert.equal(typography.repeatResultRows, 3);
+  assert.ok(typography.termHeadingDifference < .05, JSON.stringify(typography));
+  assert.ok(Math.abs(typography.termDefinitionStep - 18.05) < .05, JSON.stringify(typography));
+  assert.match(typography.termNameFont, /GB Song/);
+  assert.ok(typography.tableFrames.length > 4 && typography.tableFrames.every(count => count === 1),
+    'each JJF table fragment has exactly one heavier frame');
   const labels = await evaluate(`Array.from(document.querySelectorAll('.pagedjs_pages [data-labels] > [data-mml-node="mtd"]'),
     node => Array.from(node.querySelectorAll('[data-c]'), glyph => String.fromCodePoint(parseInt(glyph.dataset.c, 16))).join(''))`);
   assert.deepEqual(labels, ['1', '2', 'B.1'], 'chapter-independent body and appendix equation numbering');
@@ -237,6 +260,7 @@ try {
 归口单位: ${longUnit}
 解释单位: ${longUnit}
 主要起草人: [示例甲, 示例乙]
+起草人行距: 紧凑
 目录行距: 21.06
 toc: 2
 ---
@@ -272,7 +296,7 @@ toc: 2
   })()`);
   assert.ok(Math.abs(legacyLayout.explanationLines - 2) < .02, JSON.stringify(legacyLayout));
   assert.match(legacyLayout.explanationText, /负责解释$/);
-  assert.ok(Math.abs(legacyLayout.authorStep - 26.974) < .05);
+  assert.ok(Math.abs(legacyLayout.authorStep - 19.96) < .05);
   assert.ok(Math.abs(legacyLayout.tocStep - 21.06) < .05);
   await chrome.send('Network.setBlockedURLs', { urls: [] });
   staticServer = await startStaticServer({ directory: build.directory, port: 0 });

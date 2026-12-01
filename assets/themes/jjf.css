@@ -74,7 +74,6 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
 }
 .jjf-authors-sheet { padding-top: 70.4pt; line-height: 26.974pt; }
 .jjf-author-label { width: 150pt; text-align: right; font-family: var(--font-head); }
-.jjf-author-names + .jjf-author-label { margin-top: -1.05pt; }
 .jjf-author-names { margin-left: 94.1pt; }
 /* Half the line-height difference retains the spacing to adjacent group labels. */
 .jjf-authors-sheet-tight .jjf-author-names { line-height: 19.96pt; padding-block: 3.507pt; }
@@ -113,9 +112,25 @@ table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; 
 main table { margin-block: 3pt 5pt; }
 /* The official recording forms fit up to twelve columns on A4 by wrapping
    labels inside cells. Leave ordinary Markdown table headers unchanged. */
-table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 13pt; }
+table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 15.72pt; }
 
-.gb-table-notes td { border: 1pt solid #000; }
+.jjf-term-heading {
+  display: flex;
+  align-items: baseline;
+  column-gap: 15.5pt;
+  break-inside: avoid;
+  break-after: avoid;
+  font: 11.96pt/18.05pt "JJF Latin", var(--font-body);
+}
+.jjf-term-heading > div { font: inherit; text-indent: 0; }
+.jjf-term-heading .gb-term-number { white-space: nowrap; }
+.gb-term-definition, .gb-term-definition > .gb-unlabelled { font: 11.96pt/18.05pt "JJF Latin", var(--font-body); }
+.gb-term-definition > .gb-note:not(.gb-unlabelled) { line-height: 16.5pt; }
+main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
+  display: block;
+  padding-left: 0;
+  text-indent: 2em;
+}
 figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
 .gb-figure-note .gb-label { font-family: var(--font-body); }
 .gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }

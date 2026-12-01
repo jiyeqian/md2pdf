@@ -1,5 +1,5 @@
 // Serialized into the paged document, so this function must remain self-contained.
-export function finalizeGbTableRules() {
+export function finalizeGbTableRules(outerFrameOnly = false) {
   const ns = 'http://www.w3.org/2000/svg';
   document.querySelectorAll('svg[data-gb-table-rules]').forEach(svg => svg.remove());
   for (const page of document.querySelectorAll('.pagedjs_page')) {
@@ -66,10 +66,12 @@ export function finalizeGbTableRules() {
         path(`M${l} ${t}H${r}V${b}H${l}Z`, 0.764);
       };
       frame(() => true);
-      const head = table.querySelector('thead');
-      if (head) frame(cell => cell.closest('thead') === head);
-      for (const row of table.querySelectorAll('tfoot tr, tbody tr.gb-table-notes, tbody tr.gb-table-footnotes')) {
-        if (row.closest('table') === table) frame(cell => cell.closest('tr') === row);
+      if (!outerFrameOnly) {
+        const head = table.querySelector('thead');
+        if (head) frame(cell => cell.closest('thead') === head);
+        for (const row of table.querySelectorAll('tfoot tr, tbody tr.gb-table-notes, tbody tr.gb-table-footnotes')) {
+          if (row.closest('table') === table) frame(cell => cell.closest('tr') === row);
+        }
       }
       table.classList.add('gb-vector-rules');
       pagebox.appendChild(svg);
