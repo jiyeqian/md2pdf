@@ -43,9 +43,15 @@ async function checkTemplateEntry(url) {
   const navigation = await chrome.send('Page.navigate', { url });
   assert.equal(navigation.errorText, undefined);
   await waitFor('Boolean(window.mdEditor && document.querySelector("#examples-link-top"))', 'editor ready');
-  await evaluate('document.querySelector("#examples-link-top").click()');
+  await evaluate('document.querySelector("#create-markdown").click()');
+  await waitFor('Boolean(document.querySelector("#md-create-menu [data-template-id=gb]"))', 'create menu loaded');
+  assert.equal(await evaluate('Boolean(document.querySelector("#md-create-menu [data-template-id=jjf]"))'), false);
+  await evaluate('document.querySelector("#browse-examples").click()');
   const card = `document.querySelector('.example-card[data-id="jjf"]')`;
   await waitFor(`Boolean(${card})`, 'JJF card is available in the template library');
+  assert.equal(await evaluate(`${card}.querySelector('.type-badge').textContent`), '国家规范');
+  assert.equal(await evaluate(`${card}.previousElementSibling?.dataset.id`), 'gb');
+  assert.equal(await evaluate(`${card}.querySelector('input[role="switch"]').checked`), false);
   await evaluate(`${card}.scrollIntoView()`);
   await waitFor(`Boolean(${card}?.querySelector('.template-card-snapshot')?.naturalWidth)`, 'JJF card and cover image loaded');
   await evaluate(`window.mdConfirmTemplate=async()=>true;${card}.querySelector('[data-create-template]').click()`);

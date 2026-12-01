@@ -2,7 +2,7 @@
 
 ## 2026-12-01 JJF 附录表单与页眉
 
-公开示例附录 G 展示报告封面、单独说明页和证书表前栏。从模板库打开「国家计量校准规范」，核查引言破折号列表、页眉数字、复杂表的列对齐及附录 G 三张式样页。WebApp 需重启服务或重建静态版。严格字体的三端 PDF 检查和启动方法见下节。
+公开示例附录 G 展示报告封面、单独说明页和证书表前栏。从模板库打开「国家规范」，核查引言破折号列表、页眉数字、复杂表的列对齐及附录 G 三张式样页。WebApp 需重启服务或重建静态版。严格字体的三端 PDF 检查和启动方法见下节。
 
 ## 2026-12-01 JJF 行距校准与扩展样稿
 
@@ -20,19 +20,19 @@
 
 封面 SVG 由 `python3 scripts/assets/jjf-logo.py` 生成。两个 J 共用轮廓和刻面结构，三个字母共用横纵网格间距和网点半径，各自保留网格起点。网点沿刻面裁切，Chrome 导出的封面标志保留矢量。
 
-在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，打开放在验收目录中的三个 PDF 对照封面。WebApp 从模板库打开「国家计量校准规范」，需要重启服务或重建静态版以载入新资源。
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，打开放在验收目录中的三个 PDF 对照封面。WebApp 从模板库打开「国家规范」，需要重启服务或重建静态版以载入新资源。
 
 ## 2026-12-01 JJF 近年版式校准
 
 封面和扉页按 2024、2025 年规范测量，编号框用边花和角花生成 SVG，编号和代替关系保留为文字。中文使用本机方正字体，西文使用 Times New Roman 近似原件的 E 系列。原文复排和逐页叠图保存在 JJF 研究目录。复杂记录表按列宽排版，CLI 与 WebApp 都会报告分页审计失败。
 
-在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，检查编号框和三端 PDF。浏览器从本工作树启动后的模板库打开「国家计量校准规范」，重点核对封面、两张扉页及校准记录附录。
+在 `codex/jjf-template` 工作树运行 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check --strict-fonts`，检查编号框和三端 PDF。浏览器从本工作树启动后的模板库打开「国家规范」，重点核对封面、两张扉页及校准记录附录。
 
 ## 2026-11-30 国家计量校准规范模板
 
 `jjf` 由 CLI、服务器版和静态版共用，使用 JJF 1071—2010 的封面、扉页、分区页码、书眉和附录版式。保留 GB 正文标记，封面和分页样式独立。完整示例有 64 行跨页记录表，附录公式与跨页复引脚注。
 
-在 `codex/jjf-template` 工作树重新启动 `./bin/md2pdf webapp --port 3196` 或 `./bin/md2pdf webapp --static --port 3197`，从模板库创建「国家计量校准规范」。确认预览后在服务器版下载 PDF，静态版通过浏览器打印。CLI 运行 `./bin/md2pdf web/examples/jjf.md --type jjf -o /tmp/jjf-example.pdf`。有 Chrome 和 Poppler 时，可用 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check` 自动核对三种 PDF。
+在 `codex/jjf-template` 工作树重新启动 `./bin/md2pdf webapp --port 3196` 或 `./bin/md2pdf webapp --static --port 3197`，从模板库创建「国家规范」。确认预览后在服务器版下载 PDF，静态版通过浏览器打印。CLI 运行 `./bin/md2pdf web/examples/jjf.md --type jjf -o /tmp/jjf-example.pdf`。有 Chrome 和 Poppler 时，可用 `node tests/jjf-pdf-acceptance.mjs /tmp/jjf-check` 自动核对三种 PDF。
 
 验收样张在同一台 Mac 的 Chrome 上生成。跨设备字体和实体打印需按实际运行环境核对，模板说明见 [JJF 模板](jjf-template.md)。
 
