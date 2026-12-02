@@ -141,7 +141,7 @@ function buildDialog() {
   var spinner = el('span', { class: 'md-doi-spinner', 'aria-hidden': 'true' });
   spinner.hidden = true;
   loading.appendChild(spinner);
-  var loadingText = el('span', null, '正在向文献服务查询…');
+  var loadingText = el('span', null, '查询文献…');
   loadingText.hidden = true;
   loading.appendChild(loadingText);
   loading.hidden = true;

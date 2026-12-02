@@ -7,7 +7,7 @@ test('unconfigured deployment fails locally without loading the login library', 
   await assert.rejects(createOneDriveAuth({ base: new URL('https://example.test/nested/'), fetch: async (url, options) => {
     calls.push([String(url), options]);
     return new Response('{"clientId":"","redirectUri":""}', { status: 200 });
-  } }), /尚未配置/);
+  } }), /未配置/);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'https://example.test/nested/onedrive-config.json');
   assert.equal(calls[0][1].cache, 'no-store');

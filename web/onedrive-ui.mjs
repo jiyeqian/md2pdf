@@ -31,7 +31,7 @@ export function orderOneDriveItems(values) {
 export function initializeOneDrive() {
   let graph, auth, binding = null, busy = false, generation = 0;
   const current = () => window.mdDrafts?.current();
-  const noticeLevel = (text, error) => error ? 'error' : /^请/.test(text) ? 'warning' : /^(正在|OneDrive 操作进行中)|已取消|有未保存更改/.test(text) ? 'info' : 'success';
+  const noticeLevel = (text, error) => error ? 'error' : /^请/.test(text) ? 'warning' : (text.endsWith('…') || /已取消|有未保存更改|操作进行中/.test(text)) ? 'info' : 'success';
   const status = (message, error = false) => {
     if (error) { listError = message; info = ''; }
     else info = message;
@@ -44,7 +44,7 @@ export function initializeOneDrive() {
   let cloudTooltip, infoTimer, imageError = '';
   function expireInfo() {
     clearTimeout(infoTimer);
-    if (info && !loading && !mutationBusy && !info.startsWith('正在')) { const shown = info; infoTimer = setTimeout(() => { if (info === shown) { info = ''; renderCloud(); } }, 4000); }
+    if (info && !loading && !mutationBusy && !info.endsWith('…')) { const shown = info; infoTimer = setTimeout(() => { if (info === shown) { info = ''; renderCloud(); } }, 4000); }
   }
   function hideTooltip() { cloudTooltip?.remove(); cloudTooltip = null; }
   function addTooltip(button, label) {
@@ -65,7 +65,8 @@ export function initializeOneDrive() {
   let lastNotice = '';
   function renderCloud() {
     const error = listError || imageError;
-    const text = error || (loading ? '正在加载…' : info);
+    const messageText = error || (loading ? '加载云文件列表…' : info);
+    const text = window.mdMessages?.formatText?.(messageText) ?? messageText;
     const level = noticeLevel(text, error);
     const notice = text ? level + ':' + text : '';
     if (notice !== lastNotice) {
@@ -89,7 +90,8 @@ export function initializeOneDrive() {
       if (error && text === ONEDRIVE_UNCONFIGURED) {
         const link = doc.createElement('a'); link.href = new URL('onedrive-setup.html', import.meta.url).href;
         link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '配置说明';
-        p.replaceChildren('OneDrive 尚未配置，请参照「', link, '」完成设置。');
+        const [before, after] = text.split(link.textContent);
+        p.replaceChildren(before, link, after);
       } else if (error && window.mdStatus) {
         const detail = doc.createElement('button');
         detail.type = 'button';
@@ -107,12 +109,12 @@ export function initializeOneDrive() {
     if (!auth?.connected()) {
       cloudPane.classList.add('is-disconnected');
       const statusRow = previousStatus || doc.createElement('div'); statusRow.className = 'md-cloud-panel-status';
-      statusRow.dataset.visible = String(!!(listError || info)); statusRow.dataset.error = String(!!listError);
+      statusRow.dataset.visible = String(!!text); statusRow.dataset.error = String(!!error);
       statusRow.replaceChildren(); cloudPane.append(statusRow);
-      message(listError || info, !!listError, statusRow);
+      message(text, !!error, statusRow);
       expireInfo();
       if (listError && !auth) addButton('重试', () => { listError = ''; void prepare(); }, initializing);
-      else addButton(initializing ? '正在准备…' : connecting ? '正在连接…' : '连接 OneDrive', connectFromClick, initializing || connecting || !auth);
+      else addButton(initializing ? '准备 OneDrive…' : connecting ? '连接 OneDrive…' : '连接 OneDrive', connectFromClick, initializing || connecting || !auth);
       return;
     }
     cloudPane.classList.remove('is-disconnected');
@@ -161,15 +163,13 @@ export function initializeOneDrive() {
     }
     if (creatingFolder) { const form = doc.createElement('form'); form.className = 'md-cloud-panel-actions'; const input = doc.createElement('input'); input.placeholder = '文件夹名称'; input.setAttribute('aria-label', '文件夹名称'); const submit = doc.createElement('button'); submit.type = 'submit'; submit.disabled = mutationBusy || busy; submit.className = 'md-cloud-panel-button'; submit.textContent = '创建'; const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'md-cloud-panel-button'; cancel.textContent = '取消'; cancel.addEventListener('click', () => { creatingFolder = false; renderCloud(); }); form.append(input, submit, cancel); form.addEventListener('submit', e => { e.preventDefault(); void createFolder(input.value); }); cloudPane.append(form); }
     const statusRow = previousStatus || doc.createElement('div'); statusRow.className = 'md-cloud-panel-status'; cloudPane.append(statusRow);
-    const errorText = listError || imageError;
-    const statusText = errorText || (loading ? '正在加载…' : info);
     const wasVisible = statusRow.dataset.visible === 'true';
     statusRow.getAnimations().forEach(animation => animation.cancel());
     const motion = !doc.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (statusText) {
+    if (text) {
       statusRow.replaceChildren();
-      message(statusText, !!errorText, statusRow);
-      statusRow.dataset.error = String(!!errorText); statusRow.dataset.visible = 'true';
+      message(text, !!error, statusRow);
+      statusRow.dataset.error = String(!!error); statusRow.dataset.visible = 'true';
       if (!wasVisible && motion) statusRow.animate([{height:'0px',opacity:0},{height:'28px',opacity:1}], {duration:240,easing:'ease-out'});
     } else if (wasVisible && motion) {
       const animation = statusRow.animate([{height:'28px',opacity:1},{height:'0px',opacity:0}], {duration:240,easing:'ease-in',fill:'forwards'});
@@ -279,7 +279,7 @@ export function initializeOneDrive() {
     connecting = true; connectionPromise = task; listError = ''; info = ''; renderCloud();
     task.then(() => {
       if (started !== generation || auth !== instance) return;
-      connecting = false; void refresh('已连接 OneDrive。');
+      connecting = false; void refresh('已连接到 OneDrive。');
     }).catch(error => {
       if (started === generation && auth === instance) { connecting = false; connectFailed(error); }
     }).finally(() => { if (connectionPromise === task) connectionPromise = null; });
@@ -324,17 +324,17 @@ export function initializeOneDrive() {
     if (mutationBusy || busy) return;
     renameDraft = item.folder?newName:newName.slice(0,-(item.name.match(/\.[^.]+$/)?.[0].length||0));
     if (!item.folder && !/\.(md|markdown|mdown)$/i.test(newName)) { listError='文件名须保留 .md、.markdown 或 .mdown 扩展名。'; renderCloud(); return; }
-    mutationBusy = true; ++openGeneration; info = '正在重命名…'; listError = ''; renderCloud();
+    mutationBusy = true; ++openGeneration; info = '重命名…'; listError = ''; renderCloud();
     const started=generation, request=listGeneration, client=graph, parentId=folders.at(-1)?.id;
     try { const result=await client.rename({id:item.id,eTag:item.eTag,name:item.name,newName,parentId,folder:!!item.folder});
       if(started!==generation || client!==graph) return;
       if(binding?.id===item.id) {binding.name=result.name;binding.eTag=result.eTag;}
       if(request!==listGeneration) return;renameId='';renameDraft='';await refresh();info='已重命名。';renderCloud();
     } catch(error) {if(started===generation && request===listGeneration){listError=errorMessage(error);renderCloud();}}
-    finally {mutationBusy=false;if (info === '正在重命名…') info = '';renderCloud();}
+    finally {mutationBusy=false;if (info === '重命名…') info = '';renderCloud();}
   }
   async function deleteFile(item) {
-    if (mutationBusy || busy) return; mutationBusy = true; ++openGeneration; info = '正在移到回收站…'; listError = ''; renderCloud();
+    if (mutationBusy || busy) return; mutationBusy = true; ++openGeneration; info = '移到 OneDrive 回收站…'; listError = ''; renderCloud();
     const started = generation, request = listGeneration, client = graph;
     try { if (item.folder) await client.deleteFolder(item.id, item.eTag, item.name); else await client.deleteFile(item.id, item.eTag, item.name); if (started !== generation || client !== graph) return; if (binding?.id === item.id || item.folder && binding?.ancestors?.includes(item.id)) { binding = null; imageError = ''; status(''); } if (request !== listGeneration) return; confirmDelete = ''; await refresh(); info = '已移到 OneDrive 回收站。'; renderCloud(); }
     catch (error) { if (started === generation && request === listGeneration) { listError = errorMessage(error); renderCloud(); } }
@@ -355,7 +355,7 @@ export function initializeOneDrive() {
     try {
       await window.mdDrafts.flush();
       if (started !== generation || request !== openGeneration || client !== graph || (before ? current() !== before : window.mdEditor?.getValue() !== beforeText)) return;
-      const draftId = current(); info = '正在打开…'; listError = ''; renderCloud();
+      const draftId = current(); info = '打开云文件…'; listError = ''; renderCloud();
       const file = await client.open(item.id);
       const valid = () => started === generation && request === openGeneration && client === graph && current() === draftId;
       if (!valid()) return;
@@ -405,7 +405,7 @@ export function initializeOneDrive() {
     return 'OneDrive 操作失败，请检查连接后重试。';
   }
   async function perform(action) {
-    if (busy || mutationBusy) { status('OneDrive 操作进行中'); return; }
+    if (busy || mutationBusy) { status('OneDrive 操作进行中。'); return; }
     if (auth?.connected()) listError = '';
     busy = true; renderCloud();
     try { await action(); } catch (error) { if (error?.name !== 'AbortError') { status(errorMessage(error), true); } }
@@ -442,7 +442,7 @@ export function initializeOneDrive() {
       await window.mdDrafts.flush();
       const draftId = current(), text = window.mdEditor.getValue(), operation = generation;
       const existing = binding?.draftId === draftId ? binding : null;
-      status('正在保存到 OneDrive…');
+      status('保存到 OneDrive…');
       if (!auth?.connected() || !graph) { status(''); info = '请连接后再次保存。'; renderCloud(); return; }
       const client = graph;
       if (current() !== draftId || generation !== operation) return;
@@ -488,11 +488,11 @@ export function initializeOneDrive() {
       attachImages(binding, client);
       if (existing?.id === binding.id && existing.rootId === binding.rootId) binding.images = existing.images;
       if (sidebar?.isOpen() && sidebar.selectedView === 'cloud') await refresh();
-      if (current() === draftId && generation === operation) { status(window.mdEditor.getValue() === text ? '已保存到 OneDrive。' : 'OneDrive · 有未保存更改'); }
+      if (current() === draftId && generation === operation) { status(window.mdEditor.getValue() === text ? '已保存到 OneDrive。' : 'OneDrive 有未保存更改。'); }
     });
   }
   function syncCloudState() {
-    if (binding?.draftId === current()) status(window.mdEditor?.getValue() === binding.savedText ? 'OneDrive · 已保存' : 'OneDrive · 有未保存更改');
+    if (binding?.draftId === current()) status(window.mdEditor?.getValue() === binding.savedText ? '已保存到 OneDrive。' : 'OneDrive 有未保存更改。');
     else { imageError = ''; status(''); }
     const selected = binding?.draftId === current() ? binding.id : '';
     if (selected !== lastHighlight && cloudPane) {

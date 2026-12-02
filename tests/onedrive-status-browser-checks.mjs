@@ -15,7 +15,7 @@ try{
  await mkdir('/private/tmp/md2pdf-cloud-status',{recursive:true});
  for(const [name,base] of [['node',`http://127.0.0.1:${app.server.address().port}`],['static',`http://127.0.0.1:${staticServer.address().port}`]])for(const [width,height] of [[1440,900],[390,900],[320,900],[390,568]]){
   browser=new Chrome(findChrome(),temp);await browser.start();await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await browser.send('Page.addScriptToEvaluateOnNewDocument',{source});await browser.send('Page.navigate',{url:base+'/'});await wait('window.mdDrafts && window.mdEditor && window.mdOneDrive');
-  await evaluate('window.mdOneDrive.open()');await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('尚未配置')`);const before=await geometry();
+  await evaluate('window.mdOneDrive.open()');await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('未配置')`);const before=await geometry();
   await evaluate(`testMode='ok'; [...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='重试').click()`);
   await wait(`[...document.querySelectorAll('.md-cloud-panel-button')].some(x=>x.textContent==='连接 OneDrive'&&!x.disabled)`);
   await evaluate(`[...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
@@ -36,7 +36,7 @@ try{
     await evaluate(`mdOneDrive.open('editor')`);
     await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('云端图片加载失败')`);
     await evaluate(`mdEditor.setValue('# 云端文档')`);
-    await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览已更新'`);
+    await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览排版完成。'`);
   }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
   const tips=await evaluate(`(() => {

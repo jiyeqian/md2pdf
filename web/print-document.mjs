@@ -2,7 +2,7 @@ import { documentDownloadName, sanitizeDownloadFileName } from './editor-files.m
 let active;
 
 export async function printDocument(body, renderDocument, withGbFontFallback) {
-  if (active) throw new Error('打印窗口正在打开，请先完成或取消当前打印。');
+  if (active) throw new Error('请先完成或取消当前打印。');
   const frame = document.createElement('iframe');
   frame.title = 'PDF 打印文档';
   frame.className = 'static-print-frame';

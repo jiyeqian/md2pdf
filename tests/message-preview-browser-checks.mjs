@@ -38,12 +38,23 @@ try {
       const show = 'document.querySelector("#status button")';
       const dialog = 'document.querySelector(".md-status-details[open]")';
       const write = md => evaluate('mdEditor.setValue(' + JSON.stringify(md) + ')');
+      await evaluate('document.querySelector("#preview").style.display = "none"');
+      await write('# Waiting for visible preview');
+      await wait(show + '?.textContent === "等待显示预览区…"');
+      await evaluate(show + '.click()');
+      assert.ok(await evaluate(dialog + '.textContent.includes("预览区可见后自动排版。")'));
+      await evaluate(dialog + '.querySelector("button").click()');
+      assert.equal(await evaluate('window.__MD2PDF_PREVIEW_READY__'), false);
+      await evaluate('document.querySelector("#preview").style.display = ""');
+      await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#status").textContent === "预览排版完成。"');
+      await wait('document.querySelector("#draft-save-status").textContent === "草稿已保存到此浏览器。"');
       await write('---\nfonts:\n  body: ' + font + '\n---\n# Missing font');
-      await wait(show + '?.textContent.includes("替代字体")');
+      await wait(show + '?.textContent === "预览使用替代字体。"');
       assert.ok(await evaluate('!document.getElementById("preview").srcdoc.includes("font-fallback-warning")'));
       await evaluate(show + '.click()');
       assert.ok(await evaluate(dialog + '.textContent.includes(' + JSON.stringify(font) + ')'));
       assert.ok(await evaluate(dialog + '.querySelector("a").href.endsWith("/gb-fonts.html")'));
+      assert.ok(await evaluate(dialog + '.textContent.includes("分页和版式可能不同。")'));
       await evaluate(dialog + '.querySelector("button").click()');
 
       const surfaceRect = 'JSON.stringify(document.querySelector(".preview-surface").getBoundingClientRect())';

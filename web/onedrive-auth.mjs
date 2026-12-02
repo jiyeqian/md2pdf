@@ -1,4 +1,4 @@
-export const ONEDRIVE_UNCONFIGURED = 'OneDrive 尚未配置，请参照「配置说明」完成设置。';
+export const ONEDRIVE_UNCONFIGURED = 'OneDrive 未配置，请参照「配置说明」。';
 const scopes = ['Files.ReadWrite.AppFolder'];
 
 export async function createOneDriveAuth({ base = new URL('.', import.meta.url), fetch: request = globalThis.fetch } = {}) {

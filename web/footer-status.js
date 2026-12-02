@@ -2,11 +2,11 @@
 (() => {
   const states = new Map();
   const labels = {
-    preparing:'正在准备离线资源…', update:'发现新版本，可保存并更新', retry:'离线资源准备失败',
-    saveError:'保存失败，请重试', checkError:'检查更新失败', unsupported:'当前环境不支持离线启动',
-    checking:'正在检查更新…', latest:'已是最新版本',
+    preparing:'获取离线资源…', update:'发现新版本，可保存并更新。', retry:'离线资源获取失败。',
+    saveError:'保存失败，请重试。', checkError:'检查更新失败。', unsupported:'当前环境不支持离线启动。',
+    checking:'检查更新…', latest:'已是最新版本。',
   };
-  const actionLabels = {update:'保存并更新', retry:'重试离线准备', saveError:'重试保存', checkError:'重新检查更新'};
+  const actionLabels = {update:'保存并更新', retry:'重新获取离线资源', saveError:'重试保存', checkError:'重新检查更新'};
   const priority = {saveError:8, checking:7, checkError:6, latest:6, retry:5, update:4, preparing:2, unsupported:1};
   const levels = {preparing:'info', update:'info', retry:'warning', saveError:'error', checkError:'error', unsupported:'warning', checking:'info', latest:'success'};
   let busy = false;
@@ -147,6 +147,7 @@
   }
 
   function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, renderDetails, baseline = false, rank, run} = {}) {
+    text = window.mdMessages?.formatText?.(text) ?? text;
     const groups = slots[slot];
     const old = groups.get(group);
     const sameMessage = old && old.text === text && old.level === level && old.run === run;

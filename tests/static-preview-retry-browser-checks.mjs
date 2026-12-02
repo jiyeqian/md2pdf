@@ -34,7 +34,8 @@ try{
   const preview=await evaluate(`window.timeline.find(item=>item.name==='preview-ready'&&item.at>=window.__previewMeasureStart)`);
   assert.equal(preview.visible,true,JSON.stringify(preview));
   assert.equal(preview.intersects,true,JSON.stringify(preview));
-  await wait(`window.timeline.some(item=>item.name==='service-worker-register')&&document.querySelector('#app-resource-status button')?.textContent.includes('离线资源准备失败')`);
+  await wait(`window.timeline.some(item=>item.name==='service-worker-register')&&document.querySelector('#app-resource-status button')?.textContent.includes('离线资源获取失败。')`);
+  assert.equal(await evaluate(`document.querySelector('#app-resource-status button').title`),'重新获取离线资源');
   await evaluate(`window.__failCacheRegistration=false;document.querySelector('#app-resource-status button').click()`);
   await wait(`window.timeline.some(item=>item.name==='offline-ready')`);
   const timeline=await evaluate('window.timeline');

@@ -5,6 +5,13 @@
   const displayLevel = level => level === 'success' ? 'info' : level;
   const storageKey = 'md2pdf.message-center.v1';
   const valid = item => item && Object.hasOwn(sources, item.source || item.category) && Object.hasOwn(levels, displayLevel(item.level)) && typeof item.text === 'string' && item.text.trim();
+  function formatText(text) {
+    if (typeof text !== 'string') return '';
+    const body = text.trim().replace(/^正在\s*/, '');
+    if (!body) return '';
+    if (/(?:…+|\.{3,})[。.!！?？]*$/.test(body)) return body.replace(/(?:…+|\.{3,})[。.!！?？]*$/, '…');
+    return body.replace(/[。.!！?？]+$/, '') + '。';
+  }
   const recordId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
   function normalize(item) {
     const time = Number(item.time);
@@ -12,7 +19,8 @@
       source: item.source || item.category,
       category: item.category || item.source,
       level: item.level,
-      text: item.text,
+      text: isFontWarning(item) && item.text === '预览使用替代字体，版式可能不同。'
+        ? '预览使用替代字体。' : formatText(item.text),
       key: typeof item.key === 'string' ? item.key : '',
       time: time > 0 && Number.isFinite(new Date(time).getTime()) ? time : Date.now(),
       id: item.id || recordId(),
@@ -31,8 +39,8 @@
   let expandedId = '', expandedIndex = -1, extraHeight = 0;
   const needsStrategy = item => item.level === 'warning' || item.level === 'error';
   const knownTimes = item => item.timedCount ?? (item.recorded + Number(Boolean(item.legacyTime)));
-  const isFontWarning = item => item.source === 'preview' && item.level === 'warning' &&
-    (item.key === 'preview:fonts' || item.key.startsWith('fonts:warning:'));
+  const isFontWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' &&
+    typeof item.key === 'string' && (item.key === 'preview:fonts' || item.key.startsWith('fonts:warning:'));
   const trigger = document.querySelector('.md-messages-trigger');
   if (!trigger) return;
   const panel = document.createElement('section');
@@ -508,7 +516,7 @@
     if (item.source === 'editor') return '在编辑区底栏查看当前提示。先将草稿保存到本地，再重试原操作。';
     if (item.source === 'preview') return '回到预览区查看当前提示。先确认文档能正常排版，再重试预览或 PDF 操作。';
     if (item.source === 'templates') return '返回模板库重试当前操作。加载仍失败时，检查网络连接后重新打开模板库。';
-    if (item.key === 'retry') return '恢复网络后，点击全局底栏的离线提示重新准备资源。';
+    if (item.key === 'retry') return '恢复网络后，点击全局底栏的离线提示，重新获取离线资源。';
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
     return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
   }
@@ -769,6 +777,6 @@
     for (const replay of startup.splice(0)) replay();
     render();
   });
-  window.mdMessages = { publish, resolve, levelMeta: value => ({ label: levels[displayLevel(value)] || levels.info }), ready, open: () => trigger.click() };
+  window.mdMessages = { formatText, publish, resolve, levelMeta: value => ({ label: levels[displayLevel(value)] || levels.info }), ready, open: () => trigger.click() };
   render();
 })();

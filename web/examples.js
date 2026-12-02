@@ -23,7 +23,7 @@
   const previewChoices = new Map();
 
   function setStatus(message, error = false) {
-    listStatus.textContent = message;
+    listStatus.textContent = window.mdMessages?.formatText?.(message) ?? message;
     listStatus.dataset.error = String(error);
   }
 
@@ -297,7 +297,7 @@
     }
     card.image.hidden = false;
     if (!card.toggle.checked) { report('preview', ''); return; }
-    report('preview', '正在生成模板实时预览…');
+    report('preview', '生成模板实时预览…');
     const controller = new AbortController();
     card.controller = controller;
     try {

@@ -48,7 +48,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-orientation-toggle]').closest('.toolbar-field').nextElementSibling.querySelector('[data-preview-mode-toggle]')!==null`),true);
   const md='---\ntoc: true\n---\n# Flow fixture\n\n## First section\n\nText with $x^2$ and [jump](#last).\n\n```mermaid\ngraph LR\n A-->B\n```\n\n| Name | Value |\n| --- | --- |\n| Alpha | 1 |\n\n'+Array.from({length:70},(_,i)=>'Paragraph '+i+' unique continuous content. '.repeat(6)).join('\n\n')+'\n\n## Last section\n\nLast paragraph END_MARKER.';
   await evaluate(`mdEditor.setValue(${JSON.stringify(md)})`);
-  await wait('document.querySelector("#preview").srcdoc.includes("END_MARKER") && window.__MD2PDF_PREVIEW_READY__===true && document.querySelector("#status").textContent.includes("预览已更新")');
+  await wait('document.querySelector("#preview").srcdoc.includes("END_MARKER") && window.__MD2PDF_PREVIEW_READY__===true && document.querySelector("#status").textContent.includes("预览排版完成。")');
   let session=await frameSession();
   assert.ok(await evaluate(`document.querySelectorAll('.pagedjs_page').length>1`,session));
   await evaluate(`window.modeRequestCount=0;const original=window.fetch;window.fetch=function(...args){if(String(args[0]).includes('/api/'))window.modeRequestCount++;return original.apply(this,args)}`);
@@ -111,7 +111,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.md-preview-thumbnails iframe').length`),0);
   assert.equal(await evaluate('window.modeRequestCount'),0,'thumbnails reuse pagination without rendering requests');
   await evaluate(`document.querySelector('[data-preview-mode-toggle]').click();mdEditor.setValue(${JSON.stringify(md+'\n\nEDIT_MARKER')})`);
-  await wait('window.__MD2PDF_PREVIEW_READY__===true && document.querySelector("#status").textContent.includes("预览已更新")');
+  await wait('window.__MD2PDF_PREVIEW_READY__===true && document.querySelector("#status").textContent.includes("预览排版完成。")');
   await browser.send('Target.detachFromTarget',{sessionId:session});
   session=await frameSession();
   await wait(`document.documentElement.classList.contains('md2pdf-preview-flow')&&document.querySelector('#md2pdf-preview-flow').textContent.includes('EDIT_MARKER')`,session);

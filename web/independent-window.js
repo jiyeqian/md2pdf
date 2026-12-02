@@ -171,7 +171,7 @@
       doc.documentElement.style.cssText = root.documentElement.style.cssText;
       const shell = doc.createElement('main'); shell.className = 'workspace md-editor-workspace md-independent-workspace'; shell.id = 'independent-workspace';
       shell.style.cssText = 'padding:0;margin:0;max-width:none;';
-      shell.innerHTML = '<p class="md-independent-wait" role="status">正在准备独立窗口…</p>';
+      shell.innerHTML = '<p class="md-independent-wait" role="status">准备独立窗口…</p>';
       const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'icon-button md-independent-cancel'; cancel.textContent = '×'; cancel.setAttribute('aria-label', '退出全屏'); cancel.title = '退出全屏'; cancel.addEventListener('click', () => exit(true)); shell.append(cancel);
       doc.body.append(shell);
       const script = doc.createElement('script'); script.textContent = '(' + popupRelay.toString() + ')(' + JSON.stringify(channel) + ',' + JSON.stringify(location.origin) + ');'; doc.body.append(script);
@@ -204,7 +204,7 @@
         let snapshot = await capture();
         if (operation !== id || !validPopup()) return;
         if (!state().empty && (!snapshot || !state().ready || snapshot.revision !== state().previewRevision)) {
-          error('预览正在更新，已保留当前布局，请在更新完成后重试。'); exit(true); return;
+          error('请在预览更新后重试，当前布局已保留。'); exit(true); return;
         }
         snapshot ||= fallback();
         role = nextRole === 'editor' ? 'editor' : 'preview';
@@ -229,7 +229,7 @@
       const background = previewHidden();
       const snapshot = background && !state().ready ? backgroundSnapshot() : await capture();
       if (operation !== id || !validPopup()) return;
-      if ((!snapshot || (!state().ready && !background) || snapshot.revision !== state().previewRevision) && !state().empty) { busy = false; changed(); error('预览正在更新，请稍后交换窗口。'); return; }
+      if ((!snapshot || (!state().ready && !background) || snapshot.revision !== state().previewRevision) && !state().empty) { busy = false; changed(); error('请在预览更新后再交换窗口。'); return; }
       const next = role === 'editor' ? 'preview' : 'editor';
       const detached = next === 'editor' ? editorPanel : previewPanel;
       const local = next === 'editor' ? previewPanel : editorPanel;

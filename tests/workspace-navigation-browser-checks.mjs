@@ -89,7 +89,7 @@ try {
   assert.match(await evaluate(`document.querySelector('[data-control=type] [data-option-trigger=type]').getAttribute('aria-label')`),/^模板/);
   // Effective frontmatter type, not a template origin ID, controls the library.
   await evaluate(`mdEditor.setValue(${JSON.stringify('---\ntype: paper\n---\n# 测试')})`);
-  await wait('document.querySelector("#status").textContent === "预览已更新"');
+  await wait('document.querySelector("#status").textContent === "预览排版完成。"');
   await browser.send('Page.navigate',{url:url+'/examples'});
   await wait('document.querySelector(".example-card[aria-current=true]")');
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.example-card')).map(card=>card.dataset.id).join(',')`),'general,paper,gb,jjf,skill');

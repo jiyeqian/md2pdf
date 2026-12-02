@@ -106,7 +106,7 @@ export async function openCreateMenu(anchor) {
   position();
   const browse = menu.querySelector('a');
   if (!menu.querySelector('[data-template-id]')) {
-    browse.textContent = '正在加载模板…';
+    browse.textContent = '加载模板…';
     try {
       catalogPromise ||= appFetch('/api/examples').then(async response => {
         if (!response.ok) throw new Error('模板加载失败，请重试。');

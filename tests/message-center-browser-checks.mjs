@@ -46,6 +46,8 @@ try {
       await browser.send('Page.navigate', { url });
       await wait('window.mdMessages && window.mdStatus && window.mdEditor && window.mdDrafts && window.__MD2PDF_PREVIEW_READY__');
       await evaluate('mdMessages.ready');
+      assert.deepEqual(await evaluate(`['正在生成预览...', '检查更新失败', '已连接到 OneDrive。', '加载云文件列表….', ''].map(mdMessages.formatText)`),
+        ['生成预览…', '检查更新失败。', '已连接到 OneDrive。', '加载云文件列表…', '']);
       await evaluate(`mdEditor.setValue('# 消息中心测试');`);
       await wait(`window.__MD2PDF_PREVIEW_READY__ && document.querySelector('#preview').srcdoc.includes('消息中心测试')`);
 
@@ -246,7 +248,7 @@ try {
         !${panel}.querySelector('button[data-filter=level][data-value=success]') &&
         ${panel}.querySelector('button[data-filter=level][data-value=all]').textContent==='全部类别' &&
         ${panel}.querySelector('[data-sort=level]').textContent==='类别'`));
-      assert.ok(await evaluate(`[...${panel}.querySelectorAll('span.md-messages-summary')].some(node=>node.textContent==='简短')`));
+      assert.ok(await evaluate(`[...${panel}.querySelectorAll('span.md-messages-summary')].some(node=>node.textContent==='简短。')`));
       await evaluate(`${panel}.querySelector('[data-expand]').click()`);
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-expanded').textContent.length >= 80 && !document.querySelector('.md-status-details[open]')`));
       await evaluate(`${panel}.querySelector('[data-expand][aria-expanded=true]').click()`);
@@ -265,17 +267,17 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('×2')`));
       assert.ok(await evaluate(`${panel}.querySelectorAll('.md-messages-item').length < 40 && ${scroll}.scrollHeight > ${scroll}.clientHeight * 4`));
       await evaluate(`${scroll}.scrollTop = ${scroll}.scrollHeight`);
-      await wait(`[...${panel}.querySelectorAll('.md-messages-summary')].some(node=>node.textContent==='系统通知 0')`);
+      await wait(`[...${panel}.querySelectorAll('.md-messages-summary')].some(node=>node.textContent==='系统通知 0。')`);
       await evaluate(`${panel}.querySelector('[data-sort=text]').click()`);
       assert.equal(await evaluate(`${panel}.querySelector('[data-sort=text]').parentElement.getAttribute('aria-sort')`), 'ascending');
-      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 0'`);
+      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 0。'`);
       await evaluate(`${panel}.querySelector('[data-sort=text]').click()`);
-      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 179'`);
+      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 179。'`);
       for (const column of ['source', 'level', 'time']) {
         await evaluate(`${panel}.querySelector('[data-sort=${column}]').click()`);
         assert.notEqual(await evaluate(`${panel}.querySelector('[data-sort=${column}]').parentElement.getAttribute('aria-sort')`), 'none');
       }
-      await wait(`new Promise(resolve => { const r=indexedDB.open('md2pdf-messages'); r.onsuccess=()=>{const q=r.result.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result?.length >= 180 && q.result.some(item=>item.text==='系统通知 179' && item.count===2));}; })`);
+      await wait(`new Promise(resolve => { const r=indexedDB.open('md2pdf-messages'); r.onsuccess=()=>{const q=r.result.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result?.length >= 180 && q.result.some(item=>item.text==='系统通知 179。' && item.count===2));}; })`);
       await evaluate(`window.__messageTestBeforeReload = true`);
       await browser.send('Page.reload');
       await wait(`!window.__messageTestBeforeReload && window.mdMessages && window.mdCreateFromTemplate`);

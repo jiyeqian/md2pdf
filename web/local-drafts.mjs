@@ -61,14 +61,14 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     savedSignature = record ? signature(record) : '';
     pending = !!record && signature(snapshot()) !== savedSignature;
     syncMirror();
-    state(pending ? '正在保存草稿…' : record ? '草稿已保存到此浏览器' : '');
+    state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
   async function saveNow() {
     clearTimeout(timer);
     const data = snapshot();
     if (!active && !data.md.trim()) { pending = false; syncMirror(); state(''); return; }
-    if (active && signature(data) === savedSignature) { pending = false; syncMirror(); state('草稿已保存到此浏览器'); return; }
+    if (active && signature(data) === savedSignature) { pending = false; syncMirror(); state('草稿已保存到此浏览器。'); return; }
     try {
       const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
       adopt(saved);
@@ -84,7 +84,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     pending = active ? signature(snapshot()) !== savedSignature : !!capture().md.trim();
     syncMirror();
     if (!pending) return;
-    state('正在保存草稿…');
+    state('保存草稿到此浏览器…');
     clearTimeout(timer);
     timer = setTimeout(() => enqueue(saveNow).catch(() => {}), 350);
   }
