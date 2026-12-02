@@ -57,6 +57,8 @@ try {
         mdMessages.publish({category:'preview',level:'warning',text:'预览警告。',key:'preview'});`);
       await evaluate(`${trigger}.click()`);
       await wait(`${panel}.hidden === false`);
+      assert.equal(await evaluate('document.title'), '消息中心 · md2pdf');
+      assert.equal(await evaluate(`${panel}.querySelector('.md-messages-strip [data-filter="source"][data-value="cloud"]').textContent`), '侧边栏');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
@@ -75,7 +77,7 @@ try {
         return {complete, clipped, cleared: !summary.hasAttribute('title'), icon: ${trigger}.title};
       })()`;
       assert.deepEqual(await evaluate(checkMessageTips), {
-        complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息'
+        complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息中心'
       });
       const messagePosition = await evaluate(`(() => {
         const summary = [...${panel}.querySelectorAll('.md-messages-summary')].find(node => node.textContent === '预览警告。');

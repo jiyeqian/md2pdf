@@ -85,7 +85,7 @@
       if (link.dataset.viewLink === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    document.title = view === 'templates' ? '模板库 · md2pdf' : view === 'messages' ? '消息 · md2pdf' : 'md2pdf';
+    document.title = view === 'templates' ? '模板库 · md2pdf' : view === 'messages' ? '消息中心 · md2pdf' : 'md2pdf';
     if (view === 'messages') window.dispatchEvent(new Event('md2pdf-messages-view'));
     document.body.classList.toggle('show-template-library', view === 'templates');
     if (view === 'templates') {

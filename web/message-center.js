@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const sources = { editor: '编辑区', preview: '预览区', cloud: '云文件', templates: '模板库', system: '系统' };
+  const sources = { editor: '编辑区', preview: '预览区', cloud: '侧边栏', templates: '模板库', system: '系统' };
   const levels = { info: '信息', warning: '警告', error: '错误' };
   const displayLevel = level => level === 'success' ? 'info' : level;
   const storageKey = 'md2pdf.message-center.v1';
@@ -51,7 +51,7 @@
   panel.dataset.view = 'messages';
   panel.className = 'md-messages-panel';
   panel.hidden = true;
-  panel.setAttribute('aria-label', '消息');
+  panel.setAttribute('aria-label', '消息中心');
   panel.innerHTML = `
     <main class="md-messages-main">
       <div class="md-messages-controls">
@@ -318,7 +318,7 @@
   }
   function render() {
     dot.hidden = !items.some(item => item.unread);
-    trigger.setAttribute('aria-label', dot.hidden ? '消息' : '消息，有未读消息');
+    trigger.setAttribute('aria-label', dot.hidden ? '消息中心' : '消息中心，有未读消息');
     if (panel.hidden) return;
 
     const height = rowHeight();
