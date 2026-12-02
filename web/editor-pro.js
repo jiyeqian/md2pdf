@@ -378,6 +378,16 @@ function shiftHeadingLevels(sel, delta) {
   selectRange(mapPosition(sel.from), mapPosition(sel.to));
 }
 
+function insertLinebreak(sel) {
+  const editor = getApi();
+  const at = sel.to;
+  const reuseNewline = editor.getValue()[at] === '\n';
+  const insertion = reuseNewline ? '  ' : '  \n';
+  editor.replaceRange(at, at, insertion);
+  const cursor = at + insertion.length + Number(reuseNewline);
+  selectRange(cursor, cursor);
+}
+
 function insertPagebreak(sel) {
   const editor = getApi();
   const text = editor.getValue();
@@ -411,6 +421,7 @@ function insert(name) {
       case 'ul-dash': transformLines(sel, 'ul-dash'); break;
       case 'ol': transformLines(sel, 'ol'); break;
       case 'task-list': transformLines(sel, 'task-list'); break;
+      case 'linebreak': insertLinebreak(sel); break;
       case 'pagebreak': insertPagebreak(sel); break;
       case 'heading-up': shiftHeadingLevels(sel, -1); break;
       case 'heading-down': shiftHeadingLevels(sel, 1); break;

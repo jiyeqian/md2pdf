@@ -593,6 +593,11 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
 
 function buildJjfCover(fm, title) {
   const value = key => esc(fmStr(fm[key]));
+  const pageTitle = (key, fallback) => {
+    const text = fmStr(fm[key]).trim() || fallback;
+    return esc(text).replace(/\r?\n/g, '<br>');
+  };
+  const english = fmStr(fm['英文名称']);
   const logo = pathToFileURL(path.join(ASSETS, 'jjf-logo.svg')).href;
   const values = field => (Array.isArray(field) ? field : [field]).map(fmStr).filter(Boolean);
   const lines = field => values(field).map(text => `<div>${esc(text)}</div>`).join('');
@@ -625,16 +630,16 @@ function buildJjfCover(fm, title) {
   <div class="jjf-cover-banner">中华人民共和国国家计量技术规范</div>
   <div class="jjf-cover-code">${code}</div>
   <div class="jjf-cover-names">
-    <div class="jjf-cover-title">${esc(title)}</div>
-    <div class="jjf-cover-en">${value('英文名称')}</div>
+    <div class="jjf-cover-title">${pageTitle('封面中文标题', title)}</div>
+    <div class="jjf-cover-en">${pageTitle('封面英文标题', english)}</div>
   </div>
   <div class="jjf-cover-dates">${publishing('发布', '发布日期')}${publishing('实施', '实施日期')}</div>
   ${markedPublisher ? `<div class="jjf-cover-publisher"><span>${markedPublisher}</span><small>发布</small></div>` : ''}
 </section>
 <section class="jjf-title-sheet">
   <div class="jjf-title-top${compact ? ' jjf-title-top-compact' : ''}">
-    <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
-    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span> ${replacementText}</p>` : ''}</div></div>
+    <div class="jjf-title-labels"><div class="jjf-title-name">${pageTitle('扉页中文标题', title)}</div><div class="jjf-title-en">${pageTitle('扉页英文标题', english)}</div></div>
+    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span>${replacementText}</p>` : ''}</div></div>
   </div>
   <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}" style="--jjf-unit-count: ${organizationCount}">
     ${organizations('归口单位', fm['归口单位'])}
@@ -706,18 +711,7 @@ function finalizeJjfLayout(standard) {
     header.className = 'jjf-fixed-header';
     const leftSide = titlePage ? Boolean(page.querySelector('.jjf-authors-sheet')) : ordinal % 2 === 0;
     header.dataset.side = leftSide ? 'left' : 'right';
-    const standardText = String(standard);
-    const prefix = /^JJF\s*/i.exec(standardText);
-    if (prefix) {
-      const mark = document.createElement('strong');
-      mark.textContent = prefix[0];
-      const number = document.createElement('span');
-      number.className = 'jjf-header-number';
-      number.textContent = standardText.slice(prefix[0].length);
-      header.append(mark, number);
-    } else {
-      header.textContent = standardText;
-    }
+    header.textContent = String(standard);
     box.appendChild(header);
     if (label) {
       const footer = document.createElement('div');
@@ -1274,7 +1268,7 @@ export async function render(src, options = {}, context = {}) {
     '    deterministicIDSeed: "md2pdf",',
     '    themeVariables: {',
     '      fontFamily: v("--font-body") || "sans-serif",',
-    '      fontSize: "15px",',
+    `      fontSize: "${profile.jjfDoc ? 12 : 15}px",`,
     '      primaryColor: v("--tint"),',
     '      primaryBorderColor: v("--accent"),',
     '      primaryTextColor: v("--ink"),',
@@ -1285,7 +1279,7 @@ export async function render(src, options = {}, context = {}) {
     '      edgeLabelBackground: v("--paper")',
     '    }',
     '  });',
-    (fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
+    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
     '    .catch(function () { window.__md2pdfMermaidReady = true; });',
     '} catch (e) { window.__md2pdfMermaidReady = true; }',
     '</script>',

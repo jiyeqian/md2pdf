@@ -93,6 +93,21 @@ try {
   assert.match(tightJjf, /<section class="jjf-authors-sheet jjf-authors-sheet-tight">/);
   assert.match(tightJjf, /<div class="toc" style="--jjf-toc-line: 21\.06pt">/);
   sameHtml((await browserRender(tight, { type: 'jjf' }, { webSafe: true })).html, tightJjf, 'JJF drafter and TOC spacing');
+  const titleBreaks = jjfEdge.replace('中文名称: JJF 测试', [
+    '中文名称: JJF 测试', '英文名称: Canonical title',
+    '封面中文标题: |-', '  封面', '  两行', '封面英文标题: |-',
+    '  Cover <line>', '  second line', '扉页中文标题: |-',
+    '  扉页', '  第二行', '扉页英文标题: |-',
+    '  Title sheet', '  second line', '  third line'
+  ].join('\n'));
+  const { html: titleBreakHtml } = await render(titleBreaks, { type: 'jjf' }, { webSafe: true });
+  assert.match(titleBreakHtml, /class="jjf-cover-title">封面<br>两行<\/div>/);
+  assert.match(titleBreakHtml, /class="jjf-cover-en">Cover &lt;line&gt;<br>second line<\/div>/);
+  assert.match(titleBreakHtml, /class="jjf-title-name">扉页<br>第二行<\/div>/);
+  assert.match(titleBreakHtml, /class="jjf-title-en">Title sheet<br>second line<br>third line<\/div>/);
+  assert.match(titleBreakHtml, /class="gb-body-title">JJF 测试<\/span>/);
+  sameHtml((await browserRender(titleBreaks, { type: 'jjf' }, { webSafe: true })).html, titleBreakHtml, 'JJF cover and title sheet line breaks');
+
   const invalidJjfSpacing = tight.replace('目录行距: 21.06', '目录行距: 11');
   await assert.rejects(() => render(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);
   await assert.rejects(() => browserRender(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);

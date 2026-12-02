@@ -75,7 +75,8 @@ try {
   await evaluate(`document.querySelector('.md-quick-actions [data-action="task-list"]').click()`);
   assert.equal(await evaluate('mdEditor.getValue()'),'- [ ] One\n- [ ] Two');
   await evaluate(`mdEditor.setValue(''); document.querySelector('#md-wt-basic-format').click(); document.querySelector('#md-wt-basic-menu [aria-label="任务列表"]').click()`);
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#md-wt-basic-menu .md-wt-menu-row[aria-label=列表] button'),e=>e.getAttribute('aria-label'))`),['无序列表','有序列表','任务列表','插入分页符']);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#md-wt-basic-menu .md-wt-menu-row[aria-label=列表] button'),e=>e.getAttribute('aria-label'))`),['无序列表','有序列表','任务列表']);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#md-wt-basic-menu .md-wt-menu-row[aria-label=列表] + .md-wt-menu-row[aria-label=版面微调] button'),e=>e.getAttribute('aria-label'))`),['插入换行符','插入分页符']);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#md-wt-basic-menu .md-wt-menu-row[aria-label=缩进] button'),e=>e.getAttribute('aria-label'))`),['左缩进','右缩进','标题升级','标题降级']);
   assert.equal(await evaluate('mdEditor.getValue()'),'- [ ] ');
   assert.deepEqual(await evaluate('mdEditor.getSelection()'),{from:6,to:6,text:''});
@@ -85,6 +86,12 @@ try {
   assert.equal(await evaluate(`document.querySelector('#md-wt-basic-menu').hidden`),true);
   await evaluate(`mdEditor.runCommand('undo')`);
   assert.equal(await evaluate('mdEditor.getValue()'),'abcdef','pagebreak insertion is one undo step');
+  await evaluate(`mdEditor.setValue('abcdef');mdEditor.setSelection(1,3);document.querySelector('#md-wt-basic-format').click();document.querySelector('#md-wt-basic-menu [aria-label="插入换行符"]').click()`);
+  assert.equal(await evaluate('mdEditor.getValue()'),'abc  \ndef');
+  assert.deepEqual(await evaluate('mdEditor.getSelection()'),{from:6,to:6,text:''});
+  assert.equal(await evaluate(`document.querySelector('#md-wt-basic-menu').hidden`),true);
+  await evaluate(`mdEditor.runCommand('undo')`);
+  assert.equal(await evaluate('mdEditor.getValue()'),'abcdef','linebreak insertion is one undo step');
   const headingSource='# First\nbody\n## Second {#id}\n###### Limit\n```md\n## Code\n```';
   await evaluate(`mdEditor.setValue(${JSON.stringify(headingSource)});mdEditor.setSelection(0,mdEditor.getValue().length);document.querySelector('#md-wt-basic-format').click();document.querySelector('#md-wt-basic-menu [aria-label="标题降级"]').click()`);
   const headingExpected='## First\nbody\n### Second {#id}\n###### Limit\n```md\n## Code\n```';
