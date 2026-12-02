@@ -55,15 +55,15 @@ def main():
     historic_banner = glyphs(old, 153.535761, BANNER)
     dx = modern_banner[0][0] - historic_banner[0][0]
     dy = modern_banner[0][1] - historic_banner[0][1]
-    # Corrections measured after Chromium places the SVG on the page. Retain
-    # the source paths and positions so the adjustments can be checked separately.
+    # Corrections measured on Chromium PDF output. Fit at 1152 DPI and
+    # check the result again at 144 and 576 DPI before selecting a correction.
     data = {
-        'banner': artwork(modern_banner, [72, 110, 466, 34], [.28125, -.125, 1.00134, 1.00184]),
+        'banner': artwork(modern_banner, [72, 110, 466, 34], [.2890625, -.125, 1.0013233, 1.00184]),
         'publishers': {
             OLD: {**artwork(glyphs(old, 777.626251, OLD), [120, 741, 326, 26],
-                            [.234375, .40625, 1.00134, 1], dx, dy), 'labelLeft': 449},
+                            [.234375, .40625, 1.00134, 1.0009015], dx, dy), 'labelLeft': 449},
             MODERN: {**artwork(glyphs(modern, 760.964956, MODERN), [146, 741, 270, 26],
-                               [.015625, .78125, 1.00162, 1.0024]), 'labelLeft': 423},
+                               [.0195312, .78125, 1.001591, 1.0024]), 'labelLeft': 423},
         }
     }
     target = Path(__file__).resolve().parents[2] / 'assets' / 'jjf-cover-outlines.json'
