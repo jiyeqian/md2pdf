@@ -187,7 +187,8 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 .md-status-details p { overflow-wrap: anywhere; }
 .md-message-level-icon { display:inline-block; flex:none; margin-inline-end:.4em; }
 .md-message-level-icon[data-level="info"]::before { content:"ⓘ"; }
-.md-message-level-icon[data-level="success"]::before { content:"✓"; color:#33663f; }
+.md-message-level-icon[data-level="success"] { display:inline-grid; width:1em; height:1em; place-items:center; border:1px solid #33663f; border-radius:50%; color:#33663f; vertical-align:baseline; }
+.md-message-level-icon[data-level="success"]::before { content:"✓"; font-size:.74em; line-height:1; }
 .md-message-level-icon[data-level="warning"]::before { content:"⚠"; color:#8a6320; }
 .md-message-level-icon[data-level="error"]::before { content:"⊗"; color:#a53434; }
 #app-system-status { min-height:28px; line-height:28px; }

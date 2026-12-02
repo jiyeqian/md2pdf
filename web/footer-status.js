@@ -112,7 +112,7 @@
     doc.body.append(dialog);
     dialog.addEventListener('close', () => {
       dialog.remove();
-      if (restoreFocus && node.isConnected) node.focus();
+      if (restoreFocus) (node.isConnected ? node : entry.focusFallback)?.focus({preventScroll:true});
     }, { once: true });
     dialog.showModal();
   }
