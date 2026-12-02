@@ -213,6 +213,8 @@ try {
     const number = term.querySelector('.gb-term-number').getBoundingClientRect();
     const name = term.querySelector('.gb-term-name').getBoundingClientRect();
     const definition = term.querySelector('.gb-term-definition > p');
+    const headerNumber = root.querySelector('.jjf-header-number');
+    const headerPrefix = headerNumber.previousElementSibling;
     const tableFrames = [...root.querySelectorAll('svg[data-gb-table-rules]')].map(svg =>
       [...svg.querySelectorAll('path')].filter(path => parseFloat(path.getAttribute('stroke-width')) > .7).length
     );
@@ -233,7 +235,11 @@ try {
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
-      headerNumberTracking: pt(parseFloat(getComputedStyle(root.querySelector('.jjf-header-number')).letterSpacing)),
+      headerNumberFont: font(headerNumber),
+      headerNumberSize: pt(parseFloat(getComputedStyle(headerNumber).fontSize)),
+      headerNumberTracking: pt(parseFloat(getComputedStyle(headerNumber).letterSpacing)),
+      headerPrefixFont: font(headerPrefix),
+      headerPrefixSize: pt(parseFloat(getComputedStyle(headerPrefix).fontSize)),
       reportHasSixParagraphs: root.querySelector('.jjf-form-report').querySelectorAll(':scope > p').length === 6,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
@@ -270,7 +276,11 @@ try {
   assert.equal(typography.repeatResultRows, 3);
   assert.equal(typography.repeatHeights.length, 3);
   assert.equal(typography.denseTableAlignment, 'center');
+  assert.match(typography.headerNumberFont, /^"GB Hei"/);
+  assert.equal(typography.headerNumberSize, 10.5);
   assert.ok(Math.abs(typography.headerNumberTracking - .51) < .02);
+  assert.match(typography.headerPrefixFont, /^"JJF Latin Bold"/);
+  assert.ok(Math.abs(typography.headerPrefixSize - 10.46) < .02);
   assert.ok(typography.reportHasSixParagraphs);
   assert.ok(typography.repeatHeights.every(height => Math.abs(height - 24) < .05));
   assert.ok(Math.abs(typography.appendixTitleStep - 37.35) < .05);

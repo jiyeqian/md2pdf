@@ -90,13 +90,19 @@ test('GB 校准注释仅在代码围栏外移除，CLI 和 webSafe 一致', asyn
   assert.match(other.html, /gb-check:location/);
 });
 
-test('GB 文献填入显式章节，其他模板缺少声明时不再追加', async () => {
+test('GB 参考文献填入显式章节并排在索引前', async () => {
   const {render}=await import('../src/render.mjs');
   const md='---\ntitle: 次序\n---\n\n## 范围\n正文[^ref]。\n\n## 参考文献 {role=bibliography}\n\n## 索引 {role=index}\n\n:::gb-index G\n关键词 | 1\n:::\n\n[^ref]: 参考文件';
   const gb=await render(md,{type:'gb'});
   const main=/<main>([\s\S]*?)<\/main>/.exec(gb.html)[1];
-  assert.ok(main.indexOf('gb-references-title')<main.indexOf('gb-index-title'));
-  const normal=await render(md.replace('## 参考文献 {role=bibliography}\n\n',''),{type:'general'});
+  const references = main.indexOf('gb-references-title');
+  const index = main.indexOf('gb-index-title');
+  assert.ok(references >= 0 && index > references);
+});
+
+test('通用模板缺少参考文献声明时不自动追加文献表', async () => {
+  const {render}=await import('../src/render.mjs');
+  const normal=await render('# 次序\n\n## 范围\n\n正文[^ref]。\n\n[^ref]: 参考文件',{type:'general'});
   const body=/<main>([\s\S]*?)<\/main>/.exec(normal.html)[1];
   assert.doesNotMatch(body,/<ol class="references">/);
   assert.ok(normal.warnings.some(w=>w.includes('role=bibliography')));

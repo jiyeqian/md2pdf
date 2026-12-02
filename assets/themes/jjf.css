@@ -82,7 +82,7 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
 .jjf-author-name-short { text-align: justify; text-align-last: justify; }
 
 .jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; padding-top: 1.5pt; border-bottom: .763pt solid #000; text-align: center; font: 10.46pt/1 var(--jjf-western); }
-.jjf-header-number { letter-spacing: .51pt; }
+.jjf-header-number { font-family: "GB Hei", "SimHei", "Heiti SC", sans-serif; font-size: 10.5pt; letter-spacing: .51pt; }
 .jjf-fixed-header strong { font-family: var(--jjf-western-bold); font-weight: 400; }
 .jjf-fixed-header[data-side="left"] { left: 66.9pt; }
 .jjf-folio { position: absolute; bottom: 45pt; font: 10.5pt/1 var(--jjf-western); }
