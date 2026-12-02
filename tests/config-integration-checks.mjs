@@ -36,8 +36,9 @@ test('web resolution hands the exact parsed frontmatter to render without changi
   assert.equal(resolved.parsedFrontmatter.source, resolved.md);
   assert.equal(resolved.parsedFrontmatter.parsed.body, '# 标题\n\n正文');
   assert.equal(resolved.authorDiagnostics.length, 1);
-  const reused = await render(resolved.md, resolved.opts, { filename: resolved.filename, webSafe: true, parsedFrontmatter: resolved.parsedFrontmatter });
-  const independent = await render(resolved.md, resolved.opts, { filename: resolved.filename, webSafe: true });
+  const context = { filename: resolved.filename, webSafe: true, generatedAt: new Date('2026-01-01T00:00:00Z') };
+  const reused = await render(resolved.md, resolved.opts, { ...context, parsedFrontmatter: resolved.parsedFrontmatter });
+  const independent = await render(resolved.md, resolved.opts, context);
   assert.equal(reused.type, independent.type);
   assert.deepEqual(reused.effective, independent.effective);
   assert.equal(reused.pagedHtml, independent.pagedHtml);
