@@ -19,14 +19,13 @@ test('saved manual gutter choice overrides either viewport default', () => {
 });
 
 
-test('toolbar button fixes gutter axis and toggle position across visibility changes', () => {
-  let click, hidden = false, frame, gutterWidth = 42;
+test('footer toggle stays aligned with the open button across visibility changes', () => {
+  let click, hidden = false, frame;
   const style = {};
   const button = {style:{setProperty:(key,value) => style[key] = value}, setAttribute(){}, addEventListener(type, handler){if(type === 'click') click = handler;}};
-  const gutter = {getBoundingClientRect:() => ({left:10, width:hidden ? 0 : gutterWidth})};
   const footer = {prepend(){}, getBoundingClientRect:() => ({left:10})};
-  const openButton = {getBoundingClientRect:() => ({left:20, width:28})};
-  const panel = {style:{setProperty(){}}, querySelector:selector => selector === '.editor-footer' ? footer : selector.includes('打开 Markdown') ? openButton : gutter, classList:{toggle:(name,value) => hidden = value}};
+  const openButton = {closest:() => null, getBoundingClientRect:() => ({left:20, width:28})};
+  const panel = {querySelector:selector => selector === '.editor-footer' ? footer : selector.includes('打开 Markdown') ? openButton : null, classList:{toggle:(name,value) => hidden = value}};
   const context = vm.createContext({document:{querySelector:() => panel, createElement:() => button, addEventListener(){}}, matchMedia:() => ({matches:false, addEventListener(){}}), localStorage:{getItem:() => null, setItem(){}}, ResizeObserver:class{observe(){} unobserve(){}}, MutationObserver:class{observe(){}}, requestAnimationFrame:callback => {frame = callback; return 1;}, addEventListener(){}});
   vm.runInContext(source, context);
   frame();
@@ -36,7 +35,7 @@ test('toolbar button fixes gutter axis and toggle position across visibility cha
   assert.equal(style['--gutter-button-slot'], '48px');
   frame();
   assert.equal(style['--gutter-button-slot'], '48px');
-  gutterWidth = 50; click(); frame();
+  click(); frame();
   assert.equal(hidden, false);
   assert.equal(style['--gutter-button-slot'], '48px');
   click(); frame();
