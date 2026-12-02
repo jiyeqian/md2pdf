@@ -527,6 +527,7 @@
         const row = document.createElement('li');
         row.setAttribute('aria-posinset', String(index + 1));
         row.setAttribute('aria-setsize', String(entries.length));
+        if (index === entries.length - 1) row.classList.add('md-messages-time-last');
         row.style.top = index * rowHeight + 'px';
         row.style.height = rowHeight + 'px';
         const sequence = document.createElement('span');

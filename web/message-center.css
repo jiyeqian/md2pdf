@@ -74,7 +74,7 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 .md-messages-dialog > p { line-height:1.55; }
 .md-messages-timeline { max-height:40dvh; overflow:auto; border:1px solid #e6ecf3; border-radius:6px; }
 .md-messages-times li { position:absolute; inset-inline:0; display:grid; grid-template-columns:4ch minmax(0,1fr) auto; align-items:center; gap:6px; padding:0 8px; border-bottom:1px solid #e6ecf3; font-size:13px; font-variant-numeric:tabular-nums; }
-.md-messages-times li[aria-posinset="1"]:last-child { border-bottom:0; }
+.md-messages-times li.md-messages-time-last { border-bottom:0; }
 .md-messages-times time { white-space:nowrap; }
 .md-messages-time-number, .md-messages-time-zone { color:#607188; }
 .md-messages-time-zone { white-space:nowrap; font-size:11px; }

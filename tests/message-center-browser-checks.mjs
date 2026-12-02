@@ -157,6 +157,13 @@ try {
       assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').tagName==='BUTTON' && !document.querySelector('.md-status-details[open]')`));
       await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length===4`);
+      const frame = await evaluate(`(() => {
+        const viewport=getComputedStyle(document.querySelector('.md-messages-timeline'));
+        const sides=['Top','Right','Bottom','Left'].map(side=>viewport['border'+side+'Width']);
+        const rows=[...document.querySelectorAll('.md-messages-times li')].map(row=>getComputedStyle(row).borderBottomWidth);
+        return {sides,rows};
+      })()`);
+      assert.deepEqual(frame,{sides:['1px','1px','1px','1px'],rows:['1px','1px','1px','0px']});
       assert.ok(await evaluate(`document.querySelector('.md-messages-time-dialog[open] .template-confirm-cancel').getBoundingClientRect().height <= 30`));
       const expected = [3,2,1,0].map(index=>baseTime+index*1000+3);
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime))`),expected);
@@ -301,8 +308,10 @@ try {
       await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-count').click()`);
       await wait(`document.querySelector('.md-messages-times li')?.getAttribute('aria-setsize')==='100'`);
       assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times li').length < 30`));
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-messages-times li:last-child')).borderBottomWidth`),'1px');
       await evaluate(`document.querySelector('.md-messages-timeline').scrollTop=99999`);
       await wait(`[...document.querySelectorAll('.md-messages-time-number')].some(node=>node.textContent==='100')`);
+      assert.deepEqual(await evaluate(`['99','100'].map(position=>getComputedStyle(document.querySelector('.md-messages-times [aria-posinset="'+position+'"]')).borderBottomWidth)`),['1px','0px']);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       console.log('PASS message center tag filters, sorting, virtual scroll, recovery and small-screen layout:', name);
     } finally { await browser.stop(); }
