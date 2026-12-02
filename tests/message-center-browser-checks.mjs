@@ -111,9 +111,9 @@ try {
       await evaluate(`${panel}.querySelector('.md-messages-summary').click()`);
       const strategyDialog = await evaluate(`(() => {
         const dialog = document.querySelector('.md-status-details[open]');
-        return {title:dialog.firstElementChild.textContent,text:dialog.textContent};
+        return {hasTitle:!!dialog.querySelector('h2'),text:dialog.textContent};
       })()`);
-      assert.equal(strategyDialog.title,'处理策略');
+      assert.equal(strategyDialog.hasTitle,false);
       assert.ok(!strategyDialog.text.includes('预览警告。') && !strategyDialog.text.includes('标为已读'));
       assert.ok(await evaluate(`!${panel}.querySelector('.md-messages-item[data-unread=true]')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
@@ -245,7 +245,7 @@ try {
       assert.equal(await evaluate(`(${fontRows}).length`),1);
       assert.equal(await evaluate(`(${fontRows})[0].querySelector('.md-messages-count').textContent`),'×3');
       await evaluate(`(${fontRows})[0].querySelector('.md-messages-summary').click()`);
-      assert.ok(await evaluate(`document.querySelector('.md-status-details[open] h2')?.textContent==='处理策略' &&
+      assert.ok(await evaluate(`!document.querySelector('.md-status-details[open] h2') &&
         !document.querySelector('.md-status-details[open]').textContent.includes(${fontText}) &&
         !document.querySelector('.md-status-details[open] .md-messages-times')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Chrome, findChrome } from '../src/chrome.mjs';
 import { createApp } from '../src/server.mjs';
+import { buildStatic } from '../src/static-build.mjs';
 import { startStaticServer } from '../src/static-server.mjs';
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'md2pdf-preview-messages-'));
@@ -14,7 +15,8 @@ try {
     app.server.once('error', reject);
     app.server.listen(0, '127.0.0.1', resolve);
   });
-  staticServer = await startStaticServer({ directory:path.resolve('dist/static'), port:0 });
+  const { directory } = await buildStatic();
+  staticServer = await startStaticServer({ directory, port:0 });
   for (const [mode, server] of [['server', app.server], ['static', staticServer]]) {
     const browser = new Chrome(findChrome(), dir);
     try {
@@ -55,6 +57,7 @@ try {
       assert.equal(await evaluate(dialog + '.querySelector("p").textContent'), '未能加载字体 ' + font + '，查看字体配置说明。');
       assert.equal(await evaluate(dialog + '.querySelectorAll("p").length'), 1);
       assert.ok(await evaluate(dialog + '.querySelector("p > a.md-notice-link").href.endsWith("/gb-fonts.html")'));
+      const fontDialog = await evaluate(dialog + '.innerHTML');
       assert.ok(await evaluate(dialog + '.querySelector(".template-confirm-cancel").getBoundingClientRect().height <= 30'));
       await browser.send('Emulation.setDeviceMetricsOverride', {width:320, height:568, deviceScaleFactor:1, mobile:false});
       assert.ok(await evaluate(`(() => {
@@ -64,6 +67,15 @@ try {
       })()`));
       await browser.send('Emulation.setDeviceMetricsOverride', {width:1440, height:960, deviceScaleFactor:1, mobile:false});
       await evaluate(dialog + '.querySelector("button").click()');
+
+      await wait('document.querySelector(".preview-surface").clientHeight > 500');
+      await evaluate('mdMessages.open()');
+      await wait('document.querySelector("#md-messages-panel:not([hidden])")');
+      await evaluate(`[...document.querySelectorAll('#md-messages-panel .md-messages-summary')]
+        .find(button => button.textContent === '预览使用替代字体。').click()`);
+      assert.equal(await evaluate(dialog + '.innerHTML'), fontDialog);
+      await evaluate(dialog + '.querySelector("button").click()');
+      await evaluate('document.querySelector("#editor-link-top").click()');
 
       const surfaceRect = 'JSON.stringify(document.querySelector(".preview-surface").getBoundingClientRect())';
       const before = await evaluate(surfaceRect);
@@ -82,10 +94,31 @@ try {
       await wait('!document.querySelector(".md-status-details[open]") && mdEditor.getCursorLine() === ' + line);
       await evaluate('mdMessages.open()');
       await wait('document.querySelector("#md-messages-panel:not([hidden])")?.textContent.includes(currentMessage)');
-      await evaluate('document.querySelector("#editor-link-top").click()');
-      await wait('!document.querySelector(\'[data-view="editor"]\').hidden');
+      await evaluate(`[...document.querySelectorAll('#md-messages-panel .md-messages-summary')]
+        .find(button => button.textContent === currentMessage).click()`);
+      await wait(dialog + '?.querySelector(".config-error-jump")');
+      await evaluate(dialog + '.querySelector(".config-error-jump").click()');
+      await wait('!document.querySelector(\'[data-view="editor"]\').hidden && mdEditor.getCursorLine() === ' + line);
       await write('# Valid again');
       await wait('window.__MD2PDF_PREVIEW_READY__ && !document.querySelector("#download").disabled && !document.querySelector("#status").textContent.includes("配置无效")');
+      await evaluate(`window.originalImageAssets = mdOneDrive.imageAssets;
+        mdOneDrive.imageAssets = () => Promise.reject(new Error('模拟预览失败'));`);
+      await write('# Simulated preview failure');
+      await wait(show + '?.textContent === "预览排版失败。"');
+      await evaluate(show + '.click()');
+      assert.deepEqual(await evaluate(`[...${dialog}.querySelectorAll('p')].map(p => p.textContent)`),
+        ['预览排版失败，请检查文档后重试。']);
+      await evaluate(dialog + '.querySelector("button").click()');
+      await evaluate('mdMessages.open()');
+      const failure = `[...document.querySelectorAll('#md-messages-panel:not([hidden]) button.md-messages-summary')]
+        .find(button => button.textContent === '预览排版失败。')`;
+      await wait(failure);
+      await evaluate(`(${failure}).click()`);
+      assert.equal(await evaluate(dialog + '.querySelector("p").textContent'), '预览排版失败，请检查文档后重试。');
+      await evaluate(dialog + '.querySelector("button").click()');
+      await evaluate(`document.querySelector('#editor-link-top').click(); mdOneDrive.imageAssets = originalImageAssets;`);
+      await write('# Preview recovered after failure');
+      await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#status").textContent === "预览排版完成。"');
       if (mode === 'static') {
         await evaluate('mdDownloadPdf()');
         await wait(show + '?.textContent.includes("静态版不支持直接下载 PDF")');

@@ -28,6 +28,7 @@
       unread: item.unread === true,
       run: typeof item.run === 'string' ? item.run : '',
       resolved: item.resolved === true,
+      plainDialog: item.plainDialog === true,
       legacyTime: Number(item.legacyTime) || (item.recorded ? 0 : time),
       recorded: Number(item.recorded) || 0,
       order: Number(item.order) || time
@@ -36,6 +37,8 @@
   let lastOrder = 0;
   let items = [], previous = null, source = 'all', level = 'all', readFilter = 'all', db, initialized = false;
   const startup = [], memoryTimes = new Map();
+  // Keep document-specific details and callbacks out of persistent history.
+  const liveDialogs = new Map();
   let expandedId = '', expandedIndex = -1, extraHeight = 0;
   const needsStrategy = item => item.level === 'warning' || item.level === 'error';
   const knownTimes = item => item.timedCount ?? (item.recorded + Number(Boolean(item.legacyTime)));
@@ -267,7 +270,8 @@
               count: current.count + 1,
               recorded: current.recorded + 1,
               time: Math.max(current.time, item.time),
-              order: Math.max(current.order, item.order)
+              order: Math.max(current.order, item.order),
+              plainDialog: current.plainDialog || item.plainDialog
             });
           } else if (change.merge) {
             store.put(combine(current, item));
@@ -509,6 +513,7 @@
   new ResizeObserver(() => { if (!panel.hidden) render(); }).observe(viewport);
 
   function strategy(item) {
+    if (item.key === 'preview:layout' && item.text === '预览排版失败。') return '预览排版失败，请检查文档后重试。';
     if (item.resolved) return '系统已确认恢复。若再次出现，请查看最新消息。';
     if (isFontWarning(item)) return '点击预览底栏的字体提示查看缺失字体。安装相应字体，或在文档配置中改用可用字体，然后重新预览。';
     if (item.key === 'preview:config') return '打开编辑器，在预览底栏点击配置错误，再按详情中的行号跳到原文。修正后预览会自动更新。';
@@ -607,22 +612,14 @@
   }
   function showEntry(item, button, timelineOnly) {
     if (!window.mdStatus?.showDetails) return;
-    window.mdStatus.showDetails(button, {
-      label:timelineOnly ? '发生时间' : '处理策略',
-      hideSummary:true,
-      className:timelineOnly ? 'md-messages-time-dialog' : undefined,
-      focusFallback:viewport,
-      renderDetails(dialog) {
-        if (timelineOnly) appendTimeline(dialog, item);
-        else if (needsStrategy(item)) {
-          const heading = document.createElement('h2');
-          heading.textContent = '处理策略';
-          const advice = document.createElement('p');
-          advice.textContent = strategy(item);
-          dialog.append(heading, advice);
-        }
-      }
-    });
+    const record = item.history?.[0] || item;
+    const details = timelineOnly ? {
+      label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
+      renderDetails:dialog => appendTimeline(dialog, item)
+    } : liveDialogs.get(record.id) || {
+      text:record.plainDialog || record.source === 'cloud' ? record.text : strategy(item)
+    };
+    window.mdStatus.showDetails(button, {...details, focusFallback:viewport});
     if (item.unread) {
       const ids = new Set(item.recordIds || [item.id]);
       const changed = items.filter(record => ids.has(record.id) && record.unread);
@@ -634,7 +631,7 @@
   function publish(input, timestamp = Date.now()) {
     if (!valid(input)) return;
     if (!initialized) { startup.push(() => publish(input, timestamp)); return; }
-    const item = normalize({...input, time:timestamp, order:lastOrder = Math.max(timestamp, lastOrder + 1), legacyTime:0, recorded:1, unread:needsStrategy(input)});
+    const item = normalize({...input, plainDialog:!!input.dialog && !hasCustomDialog(input.dialog), time:timestamp, order:lastOrder = Math.max(timestamp, lastOrder + 1), legacyTime:0, recorded:1, unread:needsStrategy(input)});
     const matches = old => old.source === item.source && old.key === item.key && old.level === item.level && old.text === item.text && old.run === item.run;
     const index = item.key ? items.findIndex(old => !old.resolved && matches(old)) : -1;
     if (index >= 0) {
@@ -648,6 +645,7 @@
       const prior = items.find(old => old.resolved && matches(old));
       item.id = 'message:' + JSON.stringify([item.source, item.key, item.level, item.text, item.run, prior?.order || 0]);
     }
+    updateDialog(item, input.dialog);
     const occurrence = {id:recordId(), record:item.id, time:timestamp};
     if (!db) {
       if (!memoryTimes.has(item.id)) memoryTimes.set(item.id, []);
@@ -656,6 +654,19 @@
     items.unshift(item);
     save([item], [], {event:occurrence});
     render();
+  }
+  const hasCustomDialog = details => details?.detailsText || details?.href || details?.renderDetails;
+  function updateDialog(item, details) {
+    if (hasCustomDialog(details)) liveDialogs.set(item.id, details);
+    else liveDialogs.delete(item.id);
+  }
+  function updateDetails(input) {
+    if (!input.dialog) return;
+    if (!initialized) { startup.push(() => updateDetails(input)); return; }
+    const item = items.find(item =>
+      !item.resolved && item.source === input.category && item.key === input.key
+      && item.text === input.text && item.level === input.level && item.run === (input.run || ''));
+    if (item) updateDialog(item, input.dialog);
   }
   function resolve(category, key, scope) {
     if (!initialized) { startup.push(() => resolve(category, key, scope)); return; }
@@ -666,10 +677,14 @@
     const removed = new Set(ids);
     previous = {
       items:items.filter(item => removed.has(item.id)),
+      dialogs:new Map(ids.filter(id => liveDialogs.has(id)).map(id => [id, liveDialogs.get(id)])),
       events:[],
       fallback:new Map(ids.filter(id => memoryTimes.has(id)).map(id => [id, memoryTimes.get(id)]))
     };
-    for (const id of ids) memoryTimes.delete(id);
+    for (const id of ids) {
+      memoryTimes.delete(id);
+      liveDialogs.delete(id);
+    }
     items = items.filter(item => !removed.has(item.id));
     save([], ids, {removed:previous.events});
   }
@@ -722,6 +737,7 @@
       }
       items = [...combined.values()].sort((a, b) => b.order - a.order);
       for (const [id, times] of previous.fallback) memoryTimes.set(id, [...times, ...(memoryTimes.get(id) || [])]);
+      for (const [id, detail] of previous.dialogs) if (!liveDialogs.has(id)) liveDialogs.set(id, detail);
       save(previous.items, [], {restore:previous.events, merge:true});
       previous = null;
     }
@@ -777,6 +793,6 @@
     for (const replay of startup.splice(0)) replay();
     render();
   });
-  window.mdMessages = { formatText, publish, resolve, levelMeta: value => ({ label: levels[displayLevel(value)] || levels.info }), ready, open: () => trigger.click() };
+  window.mdMessages = { formatText, publish, updateDetails, resolve, levelMeta: value => ({ label: levels[displayLevel(value)] || levels.info }), ready, open: () => trigger.click() };
   render();
 })();

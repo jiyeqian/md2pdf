@@ -324,17 +324,22 @@ function readHandoff() {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function setStatus(message, error = false, run, detailsText) {
+function setStatus(message, error = false, run, {detailsText, hideSummary} = {}) {
   if (window.mdStatus) {
     window.mdStatus.set('preview', 'layout', message, {
-      level: error ? 'error' : 'info', baseline: true, run, detailsText
+      level: error ? 'error' : 'info', baseline: true, run, detailsText, hideSummary
     });
     return;
   }
   if (statusEl) { statusEl.textContent = message; statusEl.dataset.error = String(error); }
 }
 function setPreviewWaiting() {
-  setStatus('等待显示预览区…', false, previewRun(), '预览区可见后自动排版。');
+  setStatus('等待显示预览区…', false, previewRun(), {detailsText:'预览区可见后自动排版。'});
+}
+function setPreviewFailure(cause) {
+  const reason = typeof cause === 'string' ? (window.mdMessages?.formatText?.(cause) ?? cause) : '';
+  const detailsText = '预览排版失败，请检查文档后重试。' + (reason ? ' ' + reason : '');
+  setStatus('预览排版失败。', true, undefined, {detailsText, hideSummary:true});
 }
 function setExportStatus(message, level = 'info') {
   if (!window.mdStatus) return setStatus(message, level === 'error');
@@ -377,10 +382,13 @@ function clearConfigErrors(recovered = false) {
 function showConfigErrors(errors, hadPreview = hasPreview) {
   configErrorEpoch = documentEpoch;
   configInvalid = true;
+  const scope = diagnosticScope();
+  const currentRevision = revision;
   const issues = errors.filter(item => item && typeof item === 'object');
   const message = '配置无效 · ' + issues.length + ' 项' + (hadPreview ? ' · 显示上次成功预览' : '');
   window.mdStatus?.set('preview', 'config', message, {
-    level:'error', rank:5, run:diagnosticScope(), renderDetails(container, close) {
+    level:'error', rank:5, run:scope, renderDetails(container, close) {
+      if (scope !== diagnosticScope() || currentRevision !== revision) return;
       const doc = container.ownerDocument;
       const list = doc.createElement('ul');
       list.className = 'config-errors-list';
@@ -392,8 +400,10 @@ function showConfigErrors(errors, hadPreview = hasPreview) {
           button.className = 'config-error-jump';
           button.textContent = '第 ' + issue.line + ' 行';
           button.addEventListener('click', () => {
+            if (scope !== diagnosticScope() || currentRevision !== revision) return;
             close({ restoreFocus:false });
             if (doc !== document) window.focus();
+            if (document.querySelector('#md-messages-panel:not([hidden])')) document.querySelector('#editor-link-top')?.click();
             jumpToLine(issue.line);
           });
           row.append(button);
@@ -846,8 +856,8 @@ async function renderPreview() {
       showConfigErrors(error.configErrors, hasPreview);
       window.mdStatus?.set('preview', 'layout', '');
     } else {
-      const cloud = error.code === 'CLOUD_IMAGE_FAILED';
-      setStatus(cloud ? '预览缺少图片，请查看云文件。' : '预览排版失败，请检查文档后重试。', true);
+      if (error.code === 'CLOUD_IMAGE_FAILED') setStatus('预览缺少图片，请查看云文件。', true);
+      else setPreviewFailure();
     }
   }
 }
@@ -934,7 +944,7 @@ window.addEventListener('message', async event => {
     const resetDetails = previewResetOptions.length
       ? '已按模板重置不适用选项：' + [...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、') + '。'
       : undefined;
-    setStatus('预览排版完成。', false, previewRun(), resetDetails);
+    setStatus('预览排版完成。', false, previewRun(), {detailsText:resetDetails});
   } else if (event.data.type === 'md2pdf-content-source' && contentPosition(event.data) && ['scroll', 'activate', 'selection', 'outline'].includes(event.data.reason)) {
     document.dispatchEvent(new CustomEvent('md-preview-content-source', { detail: { from: event.data.from, to: event.data.to, ratio: event.data.ratio, reason: event.data.reason } }));
   } else if (event.data.type === 'md2pdf-source' && Number.isSafeInteger(event.data.line) && event.data.line > 0 && event.data.line <= editor.value.split('\n').length) {
@@ -945,7 +955,7 @@ window.addEventListener('message', async event => {
     finishPreviewTelemetry(false);
     clearTimeout(previewTimer);
     previewWait = null;
-    setStatus(event.data.error || '预览排版失败。', true);
+    setPreviewFailure(event.data.error);
   }
 });
 

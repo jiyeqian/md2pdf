@@ -160,9 +160,14 @@
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
-      if (!sameMessage) window.mdMessages?.publish({category, level, text, key:slot + ':' + group, run});
       const entry = {text, level, run, href, linkText, detailsText, hideSummary, renderDetails,
         rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
+      const message = {category, level, text, key:slot + ':' + group, run};
+      if (level === 'warning' || level === 'error') {
+        message.dialog = {text, href, linkText, detailsText, hideSummary, renderDetails};
+      }
+      if (sameMessage) window.mdMessages?.updateDetails?.(message);
+      else window.mdMessages?.publish(message);
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {
         if (groups.get(group) !== entry) return;
