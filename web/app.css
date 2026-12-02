@@ -172,19 +172,19 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 
 .static-print-frame{position:fixed;left:0;top:0;width:900px;height:600px;border:0;opacity:0;z-index:-1;pointer-events:none}
 
-.preview-footer #status, .editor-footer #draft-save-status, #app-system-status {
+.preview-footer #status, .editor-footer #draft-save-status, #app-system-status, #app-template-status {
   min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-:is(#status, #draft-save-status, #app-system-status) > :is(button, span) {
+:is(#status, #draft-save-status, #app-system-status, #app-template-status) > :is(button, span) {
   display: block; max-width: 100%; border: 0; background: none; padding: 0;
   color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 #app-resource-status button:not(:disabled):is(:hover, :focus-visible) > .md-status-text,
-:is(#status, #draft-save-status, #app-system-status) > button:is(:hover, :focus-visible) > .md-status-text {
+:is(#status, #draft-save-status, #app-system-status, #app-template-status) > button:is(:hover, :focus-visible) > .md-status-text {
   text-decoration: underline;
   text-underline-offset: max(2px, .2em);
 }
-:is(#status, #draft-save-status, #app-system-status) > button:focus-visible { outline-offset: -1px; }
+:is(#status, #draft-save-status, #app-system-status, #app-template-status) > button:focus-visible { outline-offset: -1px; }
 #draft-save-status[data-error="true"] { color: #a53434; }
 #status[data-level="warning"], #draft-save-status[data-level="warning"] { color: #8a6320; }
 .md-status-details { max-height:calc(100dvh - 32px); }
@@ -195,9 +195,12 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 .md-message-level-icon[data-level="success"]::before { content:"✓"; font-size:.74em; line-height:1; }
 .md-message-level-icon[data-level="warning"]::before { content:"⚠"; color:#8a6320; }
 .md-message-level-icon[data-level="error"]::before { content:"⊗"; color:#a53434; }
-#app-system-status { min-height:28px; line-height:28px; }
-#app-system-status > * { margin-inline:auto; }
-#app-system-status:empty, .app-bottom-center:has(#app-system-status:not(:empty)) :is(#app-resource-status, .privacy) { display:none; }
+:is(#app-system-status, #app-template-status) { min-height:28px; line-height:28px; }
+:is(#app-system-status, #app-template-status) > * { margin-inline:auto; }
+:is(#app-system-status, #app-template-status, #list-status):empty,
+.app-bottom-center:has(#app-system-status:not(:empty)) :is(#app-resource-status, .privacy),
+#app-template-status:not(:empty) + #list-status { display:none; }
+#app-template-status[data-level="error"] { color:#a53434; }
 
 .md-notice-link { color: #42648b; text-underline-offset: 2px; }
 

@@ -59,8 +59,8 @@
 
 // A fixed footer can show one message while preserving the state of each operation.
 (() => {
-  const slots = { editor: new Map(), preview: new Map(), system: new Map() };
-  const selectors = { editor: '#draft-save-status', preview: '#status', system: '#app-system-status' };
+  const slots = { editor: new Map(), preview: new Map(), system: new Map(), templates: new Map() };
+  const selectors = { editor: '#draft-save-status', preview: '#status', system: '#app-system-status', templates: '#app-template-status' };
   const priority = { error: 4, warning: 3, success: 2, info: 2 };
   const displayed = new WeakMap();
   function statusNode(slot) {
