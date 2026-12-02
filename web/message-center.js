@@ -1,9 +1,10 @@
 (() => {
   'use strict';
   const sources = { editor: '编辑区', preview: '预览区', cloud: '云文件', templates: '模板库', system: '系统' };
-  const levels = { info: '信息', success: '成功', warning: '警告', error: '错误' };
+  const levels = { info: '信息', warning: '警告', error: '错误' };
+  const displayLevel = level => level === 'success' ? 'info' : level;
   const storageKey = 'md2pdf.message-center.v1';
-  const valid = item => item && Object.hasOwn(sources, item.source || item.category) && Object.hasOwn(levels, item.level) && typeof item.text === 'string' && item.text.trim();
+  const valid = item => item && Object.hasOwn(sources, item.source || item.category) && Object.hasOwn(levels, displayLevel(item.level)) && typeof item.text === 'string' && item.text.trim();
   const recordId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
   function normalize(item) {
     const time = Number(item.time);
@@ -46,7 +47,7 @@
         <div class="md-messages-filters">
           <div class="md-messages-strip">
             <div class="md-messages-tags" role="group" aria-label="按来源筛选" data-filter-group="source"></div>
-            <div class="md-messages-tags" role="group" aria-label="按级别筛选" data-filter-group="level"></div>
+            <div class="md-messages-tags" role="group" aria-label="按类别筛选" data-filter-group="level"></div>
             <div class="md-messages-tags" role="group" aria-label="按阅读状态筛选" data-filter-group="reading"></div>
           </div>
           <button type="button" class="md-messages-more" aria-label="更多筛选" aria-expanded="false" aria-controls="md-messages-overflow" hidden>⋯</button>
@@ -73,7 +74,7 @@
   const empty = panel.querySelector('.md-messages-empty');
   const dot = trigger.querySelector('.md-messages-dot');
   const header = panel.querySelector('.md-messages-columns');
-  const columns = {time:'时间', source:'来源', level:'级别', text:'消息'};
+  const columns = {time:'时间', source:'来源', level:'类别', text:'消息'};
   const sourceOrder = Object.keys(sources), levelOrder = Object.keys(levels);
   const textOrder = new Intl.Collator('zh-CN', {numeric:true});
   const dateOptions = {timeZone:'Asia/Shanghai', year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false};
@@ -93,7 +94,7 @@
   const overflow = panel.querySelector('.md-messages-overflow');
   const filterGroups = [
     {name:'source', title:'来源', all:'全部来源', values:sources},
-    {name:'level', title:'级别', all:'全部级别', values:levels},
+    {name:'level', title:'类别', all:'全部类别', values:levels},
     {name:'reading', title:'阅读状态', all:'全部状态', values:{unread:'未读', read:'已读'}}
   ].map(({name, title, all, values}) => {
     const bar = strip.querySelector(`[data-filter-group="${name}"]`);
@@ -316,7 +317,7 @@
     const summaries = new Map();
     shown = [];
     for (const item of items) {
-      if ((source !== 'all' && item.source !== source) || (level !== 'all' && item.level !== level)) continue;
+      if ((source !== 'all' && item.source !== source) || (level !== 'all' && displayLevel(item.level) !== level)) continue;
       const fontWarning = isFontWarning(item);
       const autoPreview = item.source === 'preview' && item.level === 'info' && (item.run || item.key === 'preview:layout');
       if (!autoPreview && !fontWarning) { shown.push(item); continue; }
@@ -352,7 +353,7 @@
     const compare = {
       time:(a, b) => a.order - b.order,
       source:(a, b) => sourceOrder.indexOf(a.source) - sourceOrder.indexOf(b.source),
-      level:(a, b) => levelOrder.indexOf(a.level) - levelOrder.indexOf(b.level),
+      level:(a, b) => levelOrder.indexOf(displayLevel(a.level)) - levelOrder.indexOf(displayLevel(b.level)),
       text:(a, b) => textOrder.compare(a.text, b.text)
     }[sortColumn];
     shown.sort((a, b) => (ascending ? 1 : -1) * compare(a, b) || b.order - a.order);
@@ -393,15 +394,16 @@
     origin.textContent = sources[item.source];
     const label = messageCell(document.createElement('span'));
     label.className = 'md-messages-level';
-    const icon = window.mdStatus?.icon(document, item.level);
+    const category = displayLevel(item.level);
+    const icon = window.mdStatus?.icon(document, category);
     if (icon) label.append(icon);
-    label.append(levels[item.level]);
-    if (item.unread) label.setAttribute('aria-label', levels[item.level] + '，未读');
+    label.append(levels[category]);
+    if (item.unread) label.setAttribute('aria-label', levels[category] + '，未读');
     const cell = messageCell(document.createElement('div'));
     cell.className = 'md-messages-text';
     const timeCount = knownTimes(item);
     const repeated = timeCount > 1;
-    const message = needsStrategy(item) || repeated ? action(item.text, {entry:item.id}) : document.createElement('span');
+    const message = needsStrategy(item) ? action(item.text, {entry:item.id}) : document.createElement('span');
     message.className = 'md-messages-summary';
     message.textContent = item.text;
     if (message.tagName === 'SPAN') message.dataset.checkClip = item.id;
@@ -411,10 +413,10 @@
     }
     cell.append(message);
     if (repeated) {
-      const badge = document.createElement('span');
+      const badge = action('×' + timeCount, {timeline:item.id});
       badge.className = 'md-messages-count';
-      badge.textContent = '×' + timeCount;
-      message.setAttribute('aria-label', item.text + '，查看 ' + timeCount + ' 次发生时间');
+      badge.setAttribute('aria-haspopup', 'dialog');
+      badge.setAttribute('aria-label', '查看 ' + timeCount + ' 次发生时间');
       cell.append(badge);
     }
     if (item.resolved) {
@@ -497,7 +499,7 @@
 
   function strategy(item) {
     if (item.resolved) return '系统已确认恢复。若再次出现，请查看最新消息。';
-    if (item.key === 'preview:fonts') return '点击预览底栏的字体提示查看缺失字体。安装相应字体，或在文档配置中改用可用字体，然后重新预览。';
+    if (isFontWarning(item)) return '点击预览底栏的字体提示查看缺失字体。安装相应字体，或在文档配置中改用可用字体，然后重新预览。';
     if (item.key === 'preview:config') return '打开编辑器，在预览底栏点击配置错误，再按详情中的行号跳到原文。修正后预览会自动更新。';
     if (item.source === 'cloud') return '打开云文件侧栏查看当前状态。连接断开时重新连接 OneDrive，再重试原操作；本地草稿可继续编辑。';
     if (item.source === 'editor') return '在编辑区底栏查看当前提示。先将草稿保存到本地，再重试原操作。';
@@ -602,9 +604,8 @@
     error.textContent = '暂时无法读取发生时间。';
     dialog.prepend(error);
   }
-  function showEntry(item, button) {
+  function showEntry(item, button, timelineOnly) {
     if (!window.mdStatus?.showDetails) return;
-    const timelineOnly = knownTimes(item) > 1 || (item.groupedFont && item.count > 1 && knownTimes(item) > 0);
     window.mdStatus.showDetails(button, {
       text:item.text,
       label:timelineOnly ? '发生时间' : '消息详情',
@@ -674,7 +675,7 @@
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const { action:command, entry, expand, filter, value, sort, remove } = button.dataset;
+    const { action:command, entry, timeline, expand, filter, value, sort, remove } = button.dataset;
     if (remove) {
       const item = shown.find(candidate => candidate.id === remove);
       if (!item) return;
@@ -683,9 +684,9 @@
       viewport.focus({preventScroll:true});
       return;
     }
-    if (entry) {
-      const item = shown.find(candidate => candidate.id === entry);
-      if (item) showEntry(item, button);
+    if (entry || timeline) {
+      const item = shown.find(candidate => candidate.id === (entry || timeline));
+      if (item) showEntry(item, button, Boolean(timeline));
       return;
     }
     if (expand) {
@@ -775,6 +776,6 @@
     for (const replay of startup.splice(0)) replay();
     render();
   });
-  window.mdMessages = { publish, resolve, levelMeta: value => ({ label: levels[value] || levels.info }), ready, open: () => trigger.click() };
+  window.mdMessages = { publish, resolve, levelMeta: value => ({ label: levels[displayLevel(value)] || levels.info }), ready, open: () => trigger.click() };
   render();
 })();

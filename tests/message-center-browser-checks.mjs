@@ -111,7 +111,7 @@ try {
           if (${width}<=600) return bars.length===3 && rows.size===3 && fits &&
             bars.every(bar=>getComputedStyle(bar).borderInlineStartWidth==='0px') && (${width}!==240 || !more.hidden);
           return rows.size===1 && fits && strip.scrollWidth<=strip.clientWidth &&
-            (${width}!==1440 || more.hidden && visible.length===14);
+            (${width}!==1440 || more.hidden && visible.length===13);
         })()`);
       }
       const moreGap = await evaluate(`(() => {
@@ -148,10 +148,11 @@ try {
       assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').textContent==='×4' && !${panel}.textContent.includes('等待排版测试')`));
       await browser.send('Emulation.setDeviceMetricsOverride', {width:240,height:660,deviceScaleFactor:1,mobile:false});
       await wait('innerWidth===240');
-      await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
-      assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').tagName==='SPAN' && !document.querySelector('.md-status-details[open]')`));
       await evaluate(`(${row})[0].querySelector('.md-messages-summary').click()`);
+      assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').tagName==='BUTTON' && !document.querySelector('.md-status-details[open]')`));
+      await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length===4`);
+      assert.ok(await evaluate(`document.querySelector('.md-messages-time-dialog[open] .template-confirm-cancel').getBoundingClientRect().height <= 30`));
       const expected = [3,2,1,0].map(index=>baseTime+index*1000+3);
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime))`),expected);
       const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -183,6 +184,11 @@ try {
       assert.equal(await evaluate(`(${fontRows}).length`),1);
       assert.equal(await evaluate(`(${fontRows})[0].querySelector('.md-messages-count').textContent`),'×3');
       await evaluate(`(${fontRows})[0].querySelector('.md-messages-summary').click()`);
+      assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').textContent.includes('处理策略') &&
+        !document.querySelector('.md-status-details[open] .md-messages-times')`));
+      await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
+      await evaluate(`(${fontRows})[0].querySelector('.md-messages-count').click()`);
+
       await wait(`document.querySelectorAll('.md-messages-times time').length===3`);
       assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times [aria-label="已恢复"]').length===1 &&
         !document.querySelector('.md-status-details[open]').textContent.includes('处理策略') &&
@@ -192,7 +198,12 @@ try {
       await tag('source', 'system');
       await tag('level', 'info');
       await evaluate(`mdMessages.publish({category:'system',level:'info',text:'简短',key:'plain'});
+        mdMessages.publish({category:'system',level:'success',text:'旧成功分类测试',key:'success-type'});
         mdMessages.publish({category:'system',level:'info',text:'截断后展开'.repeat(16),key:'clipped'});`);
+      assert.ok(await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('旧成功分类测试')).querySelector('.md-messages-level').textContent==='信息' &&
+        !${panel}.querySelector('button[data-filter=level][data-value=success]') &&
+        ${panel}.querySelector('button[data-filter=level][data-value=all]').textContent==='全部类别' &&
+        ${panel}.querySelector('[data-sort=level]').textContent==='类别'`));
       assert.ok(await evaluate(`[...${panel}.querySelectorAll('span.md-messages-summary')].some(node=>node.textContent==='简短')`));
       await evaluate(`${panel}.querySelector('[data-expand]').click()`);
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-expanded').textContent.length >= 80 && !document.querySelector('.md-status-details[open]')`));
@@ -204,7 +215,7 @@ try {
       await tag('level', 'warning');
       await evaluate(`for(let index=0;index<180;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});
         mdMessages.publish({category:'system',level:'warning',text:'系统通知 179',key:'fixture-179'});`);
-      await evaluate(`${panel}.querySelector('.md-messages-count').closest('.md-messages-item').querySelector('.md-messages-summary').click()`);
+      await evaluate(`${panel}.querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length === 2`);
       assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime && node.nextElementSibling.textContent==='UTC+8')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
@@ -245,7 +256,7 @@ try {
       await wait(`!window.__messageTestBeforeReload && window.mdMessages?.ready && !${panel}.hidden`);
       await evaluate(`mdMessages.ready`);
       await evaluate(`mdMessages.publish({category:'system',level:'warning',text:'旧记录升级',key:'old-format'});`);
-      await evaluate(`[...${panel}.querySelectorAll('.md-messages-summary')].find(button=>button.textContent==='旧记录升级').click()`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('旧记录升级')).querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length===2 && document.querySelector('.md-status-details[open]').textContent.includes('UTC+8')`);
       assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').querySelectorAll('p').length===0 &&
         [...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('旧记录升级')).querySelector('.md-messages-count').textContent === '×2'`));
@@ -277,11 +288,11 @@ try {
       ]);
       await wait(`[...${panel}.querySelectorAll('.md-messages-item')].some(row=>row.textContent.includes('两个标签页同时记录') && row.querySelector('.md-messages-count')?.textContent === '×2')`);
       await browser.send('Target.closeTarget', {targetId});
-      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('两个标签页同时记录')).querySelector('.md-messages-summary').click()`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('两个标签页同时记录')).querySelector('.md-messages-count').click()`);
       await wait(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime)).join(',') === '${seed + 333},${seed}'`);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       await evaluate(`for(let index=0;index<100;index++) mdMessages.publish({category:'system',level:'warning',text:'长时间明细测试',key:'long-timeline'}, ${seed}+index*1000)`);
-      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-summary').click()`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-count').click()`);
       await wait(`document.querySelector('.md-messages-times li')?.getAttribute('aria-setsize')==='100'`);
       assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times li').length < 30`));
       await evaluate(`document.querySelector('.md-messages-timeline').scrollTop=99999`);
