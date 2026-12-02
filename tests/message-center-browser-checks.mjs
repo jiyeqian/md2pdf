@@ -114,6 +114,13 @@ try {
             (${width}!==1440 || more.hidden && visible.length===14);
         })()`);
       }
+      const moreGap = await evaluate(`(() => {
+        const button = ${panel}.querySelector('.md-messages-more');
+        const bar = ${panel}.querySelector('.md-messages-tags.has-more');
+        const last = [...bar.querySelectorAll('button:not([hidden])')].at(-1);
+        return {actual:button.getBoundingClientRect().left-last.getBoundingClientRect().right, expected:parseFloat(getComputedStyle(bar).columnGap)};
+      })()`);
+      assert.ok(Math.abs(moreGap.actual-moreGap.expected)<1,JSON.stringify(moreGap));
       await evaluate(`${panel}.querySelector('.md-messages-more').click()`);
       await browser.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-overflow').hidden && document.activeElement===${panel}.querySelector('.md-messages-more')`));
@@ -142,6 +149,8 @@ try {
       await browser.send('Emulation.setDeviceMetricsOverride', {width:240,height:660,deviceScaleFactor:1,mobile:false});
       await wait('innerWidth===240');
       await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
+      assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').tagName==='SPAN' && !document.querySelector('.md-status-details[open]')`));
+      await evaluate(`(${row})[0].querySelector('.md-messages-summary').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length===4`);
       const expected = [3,2,1,0].map(index=>baseTime+index*1000+3);
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime))`),expected);
@@ -162,6 +171,24 @@ try {
       assert.ok(await evaluate(`(${row}).length===0 && !${panel}.textContent.includes('等待排版测试') && !${panel}.textContent.includes('加载分页测试')`));
       await evaluate(`${panel}.querySelector('[data-action=undo]').click()`);
       await wait(`(${row})[0]?.querySelector('.md-messages-count').textContent==='×4'`);
+      const fontText = JSON.stringify('字体警告分组测试');
+      await evaluate(`
+        const font={category:'preview',level:'warning',text:${fontText},key:'preview:fonts'};
+        mdMessages.publish({...font,run:'font-first'});
+        mdMessages.resolve('preview','preview:fonts','font-first');
+        mdMessages.publish({...font,run:'font-second'});
+        mdMessages.publish({...font,run:'font-third'});
+      `);
+      const fontRows = `[...${panel}.querySelectorAll('.md-messages-item')].filter(row=>row.textContent.includes(${fontText}))`;
+      assert.equal(await evaluate(`(${fontRows}).length`),1);
+      assert.equal(await evaluate(`(${fontRows})[0].querySelector('.md-messages-count').textContent`),'×3');
+      await evaluate(`(${fontRows})[0].querySelector('.md-messages-summary').click()`);
+      await wait(`document.querySelectorAll('.md-messages-times time').length===3`);
+      assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times [aria-label="已恢复"]').length===1 &&
+        !document.querySelector('.md-status-details[open]').textContent.includes('处理策略') &&
+        (${fontRows})[0].dataset.unread==='false'`));
+      await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
+
       await tag('source', 'system');
       await tag('level', 'info');
       await evaluate(`mdMessages.publish({category:'system',level:'info',text:'简短',key:'plain'});
@@ -177,7 +204,7 @@ try {
       await tag('level', 'warning');
       await evaluate(`for(let index=0;index<180;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});
         mdMessages.publish({category:'system',level:'warning',text:'系统通知 179',key:'fixture-179'});`);
-      await evaluate(`${panel}.querySelector('.md-messages-count').click()`);
+      await evaluate(`${panel}.querySelector('.md-messages-count').closest('.md-messages-item').querySelector('.md-messages-summary').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length === 2`);
       assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime && node.nextElementSibling.textContent==='UTC+8')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
@@ -219,7 +246,9 @@ try {
       await evaluate(`mdMessages.ready`);
       await evaluate(`mdMessages.publish({category:'system',level:'warning',text:'旧记录升级',key:'old-format'});`);
       await evaluate(`[...${panel}.querySelectorAll('.md-messages-summary')].find(button=>button.textContent==='旧记录升级').click()`);
-      await wait(`document.querySelectorAll('.md-messages-times time').length===1 && document.querySelector('.md-status-details[open]').textContent.includes('旧记录 4 次，仅存最近一次')`);
+      await wait(`document.querySelectorAll('.md-messages-times time').length===2 && document.querySelector('.md-status-details[open]').textContent.includes('UTC+8')`);
+      assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').querySelectorAll('p').length===0 &&
+        [...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('旧记录升级')).querySelector('.md-messages-count').textContent === '×2'`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       const {targetId} = await browser.send('Target.createTarget', {url});
       const {sessionId} = await browser.send('Target.attachToTarget', {targetId, flatten:true});
@@ -248,11 +277,11 @@ try {
       ]);
       await wait(`[...${panel}.querySelectorAll('.md-messages-item')].some(row=>row.textContent.includes('两个标签页同时记录') && row.querySelector('.md-messages-count')?.textContent === '×2')`);
       await browser.send('Target.closeTarget', {targetId});
-      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('两个标签页同时记录')).querySelector('.md-messages-count').click()`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('两个标签页同时记录')).querySelector('.md-messages-summary').click()`);
       await wait(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime)).join(',') === '${seed + 333},${seed}'`);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       await evaluate(`for(let index=0;index<100;index++) mdMessages.publish({category:'system',level:'warning',text:'长时间明细测试',key:'long-timeline'}, ${seed}+index*1000)`);
-      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-count').click()`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-summary').click()`);
       await wait(`document.querySelector('.md-messages-times li')?.getAttribute('aria-setsize')==='100'`);
       assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times li').length < 30`));
       await evaluate(`document.querySelector('.md-messages-timeline').scrollTop=99999`);

@@ -29,6 +29,9 @@
   const startup = [], memoryTimes = new Map();
   let expandedId = '', expandedIndex = -1, extraHeight = 0;
   const needsStrategy = item => item.level === 'warning' || item.level === 'error';
+  const knownTimes = item => item.timedCount ?? (item.recorded + Number(Boolean(item.legacyTime)));
+  const isFontWarning = item => item.source === 'preview' && item.level === 'warning' &&
+    (item.key === 'preview:fonts' || item.key.startsWith('fonts:warning:'));
   const trigger = document.querySelector('.md-messages-trigger');
   if (!trigger) return;
   const panel = document.createElement('section');
@@ -127,6 +130,8 @@
   function fitFilters() {
     if (panel.hidden) return;
     more.hidden = true;
+    more.style.removeProperty('--md-messages-more-offset');
+    let anchor = strip;
     for (const {bar, buttons} of filterGroups) {
       bar.hidden = false;
       bar.classList.remove('has-more');
@@ -136,6 +141,7 @@
       const first = filterGroups.find(({bar}) => bar.scrollWidth > bar.clientWidth);
       more.hidden = !first;
       if (first) {
+        anchor = first.bar;
         first.bar.classList.add('has-more');
         more.style.setProperty('--md-messages-more-top', first.bar.offsetTop + 'px');
         for (const {bar, buttons} of filterGroups) {
@@ -160,6 +166,14 @@
       for (const {inline, menu} of buttons) menu.hidden = !inline.hidden;
     }
     if (more.hidden) closeOverflow();
+    else {
+      const previous = [...anchor.querySelectorAll('button:not([hidden])')].at(-1);
+      if (previous) {
+        const gap = parseFloat(getComputedStyle(previous.parentElement).columnGap);
+        const offset = previous.getBoundingClientRect().right + gap - more.getBoundingClientRect().left;
+        more.style.setProperty('--md-messages-more-offset', offset + 'px');
+      }
+    }
     syncFilterButtons();
   }
   more.addEventListener('click', () => {
@@ -302,31 +316,39 @@
     const summaries = new Map();
     shown = [];
     for (const item of items) {
-      if ((source !== 'all' && item.source !== source) || (level !== 'all' && item.level !== level) || (readFilter !== 'all' && item.unread !== (readFilter === 'unread'))) continue;
+      if ((source !== 'all' && item.source !== source) || (level !== 'all' && item.level !== level)) continue;
+      const fontWarning = isFontWarning(item);
       const autoPreview = item.source === 'preview' && item.level === 'info' && (item.run || item.key === 'preview:layout');
-      if (!autoPreview) { shown.push(item); continue; }
-      if (item.run && runs.has(item.run)) {
+      if (!autoPreview && !fontWarning) { shown.push(item); continue; }
+      if (autoPreview && item.run && runs.has(item.run)) {
         runs.get(item.run).recordIds.push(item.id);
         continue;
       }
 
-      const key = 'preview-summary:' + JSON.stringify([item.key, item.text]);
+      const key = fontWarning ? 'preview-font-warning:' + item.text : 'preview-summary:' + JSON.stringify([item.key, item.text]);
       let summary = summaries.get(key);
       if (!summary) {
-        summary = {...item, id:key, count:0, legacyTime:0, runTimes:[], historyIds:[], recordIds:[]};
+        summary = {...item, id:key, count:0, timedCount:0, runTimes:[], history:[], recordIds:[], groupedFont:fontWarning};
         summaries.set(key, summary);
         shown.push(summary);
       }
-      summary.count += item.run ? 1 : item.count;
+      if (fontWarning) {
+        summary.unread ||= item.unread;
+        summary.resolved &&= item.resolved;
+      }
       summary.recordIds.push(item.id);
-      if (item.run) {
+      if (autoPreview && item.run) {
         runs.set(item.run, summary);
-        summary.runTimes.push(item.time);
+        summary.count++;
+        summary.timedCount++;
+        summary.runTimes.push({time:item.time});
       } else {
-        summary.historyIds.push(item.id);
-        summary.legacyTime = Math.max(summary.legacyTime, item.legacyTime || 0);
+        summary.count += item.count;
+        summary.timedCount += knownTimes(item);
+        summary.history.push(item);
       }
     }
+    if (readFilter !== 'all') shown = shown.filter(item => item.unread === (readFilter === 'unread'));
     const compare = {
       time:(a, b) => a.order - b.order,
       source:(a, b) => sourceOrder.indexOf(a.source) - sourceOrder.indexOf(b.source),
@@ -377,7 +399,8 @@
     if (item.unread) label.setAttribute('aria-label', levels[item.level] + '，未读');
     const cell = messageCell(document.createElement('div'));
     cell.className = 'md-messages-text';
-    const repeated = item.count > 1;
+    const timeCount = knownTimes(item);
+    const repeated = timeCount > 1;
     const message = needsStrategy(item) || repeated ? action(item.text, {entry:item.id}) : document.createElement('span');
     message.className = 'md-messages-summary';
     message.textContent = item.text;
@@ -388,10 +411,10 @@
     }
     cell.append(message);
     if (repeated) {
-      const badge = action('×' + item.count, {entry:item.id});
+      const badge = document.createElement('span');
       badge.className = 'md-messages-count';
-      badge.setAttribute('aria-haspopup', 'dialog');
-      badge.setAttribute('aria-label', '查看 ' + item.count + ' 次发生时间');
+      badge.textContent = '×' + timeCount;
+      message.setAttribute('aria-label', item.text + '，查看 ' + timeCount + ' 次发生时间');
       cell.append(badge);
     }
     if (item.resolved) {
@@ -519,13 +542,22 @@
         sequence.className = 'md-messages-time-number';
         sequence.textContent = String(index + 1);
         const clock = document.createElement('time');
-        const date = new Date(entries[index]);
+        const entry = entries[index];
+        const date = new Date(entry.time);
         clock.dateTime = date.toISOString();
         clock.textContent = timelineTime.format(date);
         const zone = document.createElement('span');
         zone.className = 'md-messages-time-zone';
         zone.textContent = 'UTC+8';
         row.append(sequence, clock, zone);
+        if (entry.resolved) {
+          const recovered = window.mdStatus.icon(document, 'success');
+          recovered.title = '已恢复';
+          recovered.setAttribute('role', 'img');
+          recovered.removeAttribute('aria-hidden');
+          recovered.setAttribute('aria-label', '已恢复');
+          zone.append(recovered);
+        }
         rows.append(row);
       }
       list.replaceChildren(rows);
@@ -544,9 +576,6 @@
     paintTimes();
   }
   function appendTimeline(dialog, item) {
-    const section = document.createElement('section');
-    section.className = 'md-messages-detail-section';
-    dialog.append(section);
     const viewport = document.createElement('div');
     viewport.className = 'md-messages-timeline';
     viewport.tabIndex = 0;
@@ -555,49 +584,48 @@
     const times = document.createElement('ol');
     times.className = 'md-messages-times';
     viewport.append(times);
-    section.append(viewport);
-    void Promise.all((item.historyIds || [item.id]).map(readOccurrences)).then(histories => {
+    dialog.append(viewport);
+    const history = item.history || [item];
+    void Promise.all(history.map(async record => {
+      const entries = await readOccurrences(record.id);
+      const timestamps = record.legacyTime ? [...entries, record.legacyTime] : entries;
+      return timestamps.map(time => ({time, resolved:item.groupedFont && record.resolved}));
+    })).then(histories => {
       if (!dialog.isConnected || !dialog.open) return;
-      const entries = [...(item.runTimes || []), ...histories.flat()].sort((a, b) => b - a);
+      const entries = [...(item.runTimes || []), ...histories.flat()].sort((a, b) => b.time - a.time);
       if (entries.length) showTimeline(times, entries);
-      const missing = Math.max(0, item.count - entries.length);
-      if (missing) {
-        const legacy = document.createElement('p');
-        legacy.className = 'md-messages-detail-note';
-        legacy.textContent = '旧记录 ' + missing + ' 次，' + (item.legacyTime ? '仅存最近一次' : '无逐次时间');
-        if (item.legacyTime) {
-          const last = document.createElement('span');
-          last.textContent = timelineTime.format(new Date(item.legacyTime)) + ' UTC+8';
-          legacy.append(last);
-        }
-        section.append(legacy);
-      }
-    }).catch(() => {
-      const error = document.createElement('p');
-      error.className = 'md-messages-detail-note';
-      error.textContent = '暂时无法读取发生时间。';
-      section.append(error);
-    });
+      else appendTimelineError(dialog);
+    }).catch(() => { if (dialog.isConnected && dialog.open) appendTimelineError(dialog); });
+  }
+  function appendTimelineError(dialog) {
+    const error = document.createElement('p');
+    error.textContent = '暂时无法读取发生时间。';
+    dialog.prepend(error);
   }
   function showEntry(item, button) {
     if (!window.mdStatus?.showDetails) return;
+    const timelineOnly = knownTimes(item) > 1 || (item.groupedFont && item.count > 1 && knownTimes(item) > 0);
     window.mdStatus.showDetails(button, {
       text:item.text,
-      className:'md-messages-dialog',
+      label:timelineOnly ? '发生时间' : '消息详情',
+      hideSummary:timelineOnly,
+      className:timelineOnly ? 'md-messages-time-dialog' : 'md-messages-dialog',
       focusFallback:viewport,
       renderDetails(dialog) {
-        if (needsStrategy(item)) {
+        if (timelineOnly) appendTimeline(dialog, item);
+        else if (needsStrategy(item)) {
           const section = detailSection(dialog, '处理策略');
           const advice = document.createElement('p');
           advice.textContent = strategy(item);
           section.append(advice);
         }
-        if (item.count > 1) appendTimeline(dialog, item);
       }
     });
     if (item.unread) {
-      item.unread = false;
-      save([item], [], {fields:['unread']});
+      const ids = new Set(item.recordIds || [item.id]);
+      const changed = items.filter(record => ids.has(record.id) && record.unread);
+      for (const record of changed) record.unread = false;
+      save(changed, [], {fields:['unread']});
       render();
     }
   }

@@ -78,10 +78,12 @@
     const dialog = doc.createElement('dialog');
     dialog.className = 'template-confirm md-status-details';
     if (entry.className) dialog.classList.add(entry.className);
-    dialog.setAttribute('aria-label', '消息详情');
-    const message = doc.createElement('p');
-    message.textContent = entry.text;
-    dialog.append(message);
+    dialog.setAttribute('aria-label', entry.label || '消息详情');
+    if (!entry.hideSummary) {
+      const message = doc.createElement('p');
+      message.textContent = entry.text;
+      dialog.append(message);
+    }
     if (entry.detailsText) {
       const detail = doc.createElement('p');
       detail.textContent = entry.detailsText;
