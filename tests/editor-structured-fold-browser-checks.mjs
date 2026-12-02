@@ -15,9 +15,10 @@ try {
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.text);
   });
   await browser.send('Runtime.enable');
+  const gutterCss = await readFile(new URL('../web/editor-gutter.css', import.meta.url), 'utf8');
   const frame = await browser.send('Page.getFrameTree');
   await browser.send('Page.setDocumentContent', { frameId: frame.frameTree.frame.id,
-    html: '<!doctype html><html><body><textarea id="markdown"></textarea></body></html>' });
+    html: `<!doctype html><html><head><style>${gutterCss}</style></head><body><main class="editor-panel"><textarea id="markdown"></textarea></main></body></html>` });
   for (const file of ['editor-vendor.js', 'editor-core.js']) {
     const source = await readFile(new URL('../web/' + file, import.meta.url), 'utf8');
     const result = await browser.send('Runtime.evaluate', { expression: source });
@@ -30,6 +31,24 @@ try {
   }
   await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
   assert.equal(await evaluate('!!window.mdEditor'), true);
+  const settle = 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))';
+  const measureNumbers = () => evaluate(`document.querySelector('.cm-lineNumbers').getBoundingClientRect().width`);
+  const widths = new Map();
+  for (const lines of [1, 9, 10, 99, 100, 999, 1000, 1100]) {
+    await evaluate(`mdEditor.setValue(Array(${lines}).fill('正文').join('\\n')); ${settle}`);
+    widths.set(lines, await measureNumbers());
+  }
+  for (const [smaller, larger] of [[9, 10], [99, 100], [999, 1000]]) {
+    assert.ok(widths.get(larger) > widths.get(smaller), 'gutter grows at ' + larger);
+  }
+  for (const [first, second] of [[1, 9], [10, 99], [100, 999], [1000, 1100]]) {
+    assert.equal(widths.get(first), widths.get(second), 'only the digit count sets the width');
+  }
+  assert.ok(widths.get(1000) < 48, 'four digits fit in less than the old fixed width');
+  await evaluate(`mdEditor.goToLine(1100); ${settle}`);
+  assert.equal(await measureNumbers(), widths.get(1100));
+  assert.ok(await evaluate(`[...document.querySelectorAll('.cm-lineNumbers .cm-gutterElement')]
+    .some(row => row.textContent === '1100' && row.scrollWidth <= row.clientWidth)`));
   const source = '---\n标准号: GB/T 1\n发布单位:\n  - 单位一\n  - 单位二\n---\n\n正文\n\n' +
     '[^one]: @article{one,\n  title = {一},\n  year = {2021}\n  }\n\n' +
     '[^two]: @article{two,\n  title = {二},\n  year = {2022}\n  }\n\n末尾正文';
@@ -54,16 +73,21 @@ try {
       .find(el => Math.abs(center(el.getBoundingClientRect()) - y) < 1)?.querySelector('button');
   }; window.groupTrigger = () => triggerFor('[^one]')`);
   const layout = () => evaluate(`(() => {
-    const numbers = document.querySelector('.cm-lineNumbers').getBoundingClientRect();
+    const gutter = document.querySelector('.cm-gutters').getBoundingClientRect();
     const fold = document.querySelector('.cm-foldGutter').getBoundingClientRect();
-    return { columns: document.querySelectorAll('.cm-gutter').length, foldWidth: fold.width,
-      gap: fold.x - numbers.right, gutterWidth: document.querySelector('.cm-gutters').getBoundingClientRect().width,
-      contentX: document.querySelector('.cm-content').getBoundingClientRect().x };
+    const content = document.querySelector('.cm-content');
+    const textStart = content.getBoundingClientRect().left + parseFloat(getComputedStyle(content).paddingInlineStart);
+    const target = groupTrigger();
+    const rect = target.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return {foldWidth:fold.width, gutterWidth:gutter.width, inPadding:rect.left >= gutter.right && rect.right <= textStart,
+      hit:target.contains(document.elementFromPoint(x, y)), x, y};
   })()`);
   const closedLayout = await layout();
-  assert.equal(closedLayout.columns, 2, 'only line numbers and one folding column remain');
-  assert.ok(closedLayout.foldWidth <= 12 && closedLayout.gap < 1, 'fold control is narrow and adjacent to line numbers');
-  await evaluate(`groupTrigger().click()`);
+  assert.equal(closedLayout.foldWidth, 0, 'folding reserves no column width');
+  assert.ok(closedLayout.inPadding && closedLayout.hit, 'fold control can be clicked inside existing text padding');
+  await browser.send('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', clickCount:1, x:closedLayout.x, y:closedLayout.y});
+  await browser.send('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', clickCount:1, x:closedLayout.x, y:closedLayout.y});
   assert.equal((await snapshot()).menus, 1);
   const menuLayout = await evaluate(`(() => {
     const entry = document.querySelector('.md-fold-entry').getBoundingClientRect();
@@ -75,6 +99,15 @@ try {
   await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   assert.equal((await snapshot()).menus, 0);
   assert.equal(await evaluate(`document.activeElement === groupTrigger()`), true, 'Escape restores trigger focus');
+  await evaluate(`document.querySelector('.editor-panel').classList.add('editor-gutters-hidden'); ${settle}`);
+  const hiddenLayout = await layout();
+  assert.equal(hiddenLayout.gutterWidth, 0, 'hiding numbers leaves the full width available');
+  assert.ok(hiddenLayout.inPadding && hiddenLayout.hit, 'fold controls stay operable with numbers hidden');
+  await browser.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:hiddenLayout.x, y:hiddenLayout.y}]});
+  await browser.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+  assert.equal((await snapshot()).menus, 1, 'touch opens the folding menu without line numbers');
+  await evaluate(`document.querySelector('.editor-panel').classList.remove('editor-gutters-hidden'); ${settle}`);
+  await browser.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await evaluate(`triggerFor('发布单位:').click()`);
   assert.ok((await snapshot()).lines.includes('发布单位:…'));
   await foldLine(1);
@@ -153,7 +186,7 @@ try {
     const screenshot = await browser.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(process.env.MD2PDF_FOLD_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
-  console.log('Chromium: compact shared gutter, aligned floating choices, YAML/BibTeX folds, keyboard/outside dismissal, YAML list continuation/exit/undo and Markdown lists passed');
+  console.log('Chromium: digit-based line numbers, zero-width fold column, mouse, touch, aligned floating choices, YAML/BibTeX folds, keyboard/outside dismissal, YAML list continuation/exit/undo and Markdown lists passed');
 } finally {
   await browser.stop();
   await rm(temp, { recursive: true, force: true });

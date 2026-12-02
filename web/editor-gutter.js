@@ -21,25 +21,16 @@
   button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 12h1M5.5 16h1M12 8h6M12 12h6M12 16h6"/></svg>';
   footer.prepend(button);
   let frame = 0;
-  let observedGutter = null;
   let buttonSlot = 28;
-  const gutterResize = new ResizeObserver(scheduleAlign);
   function align() {
     frame = 0;
-    const gutter = panel.querySelector('.cm-gutters');
-    if (gutter !== observedGutter) {
-      if (observedGutter) gutterResize.unobserve(observedGutter);
-      observedGutter = gutter;
-      if (gutter) gutterResize.observe(gutter);
-    }
     const openButton = panel.querySelector('.md-wt-toolbar [aria-label="打开 Markdown"]');
     // 专注模式下打开按钮位于浮层，不能作为固定行号栏的对齐基准。
     const anchorButton = openButton?.closest('.md-focus-popup') ? panel.querySelector('.md-panel-mode') : openButton;
     const anchor = anchorButton && anchorButton.getBoundingClientRect();
     const footerRect = footer.getBoundingClientRect();
-    // 两个按钮和整栏共享顶部打开按钮的中轴，显隐不改变对齐基准。
+    // 底栏开关和顶部打开按钮共享中轴，行号宽度变化不移动开关。
     if (anchor && anchor.width) buttonSlot = Math.max(28, (anchor.left + anchor.width / 2 - footerRect.left) * 2);
-    panel.style.setProperty('--editor-gutter-width', buttonSlot + 'px');
     button.style.setProperty('--gutter-button-slot', buttonSlot + 'px');
   }
   function scheduleAlign() {
@@ -48,7 +39,7 @@
   function apply() {
     panel.classList.toggle('editor-gutters-hidden', !visible);
     button.setAttribute('aria-pressed', String(visible));
-    const label = visible ? '隐藏行号与折叠栏' : '显示行号与折叠栏';
+    const label = visible ? '隐藏行号' : '显示行号';
     button.setAttribute('aria-label', label);
     button.title = label;
     if (global.mdEditor && global.mdEditor.requestMeasure) global.mdEditor.requestMeasure();

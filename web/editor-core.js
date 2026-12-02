@@ -613,13 +613,19 @@
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#233e60' },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: '#bcd6f2' },
       '.cm-foldPlaceholder': { backgroundColor: '#eef2f8', border: '1px solid #dbe4f0', color: '#42648b', padding: '0 6px', borderRadius: '4px' },
-      '.cm-lineNumbers .cm-gutterElement': { padding: '0 1px 0 3px', minWidth: '0' },
-      '.cm-foldGutter .cm-gutterElement': {
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center', width: '12px', boxSizing: 'border-box'
-      },
+      // CodeMirror sizes line numbers by the document's longest line number.
+      '.cm-lineNumbers .cm-gutterElement': { padding: '0 2px 0 3px', minWidth: '0', fontVariantNumeric: 'tabular-nums' },
+      '.cm-foldGutter': { width: '0', overflow: 'visible' },
+      '.cm-foldGutter .cm-gutterElement': { position: 'relative' },
       '.md-fold-trigger, .md-fold-menu button': { border: 'none', background: 'transparent', color: '#42648b', cursor: 'pointer',
         padding: '0 1px', margin: '0', font: 'inherit', lineHeight: 'inherit' },
-      '.md-fold-trigger': { display: 'flex', alignItems: 'center', justifyContent: 'center', width: '12px', height: '1.8em', padding: '0' },
+      // Place the folding target in the content's existing 20px start padding.
+      '.md-fold-trigger': {
+        position: 'absolute', insetInlineStart: '2px', insetBlockStart: '0',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        width: '16px', height: '1.8em', padding: '0', borderRadius: '3px'
+      },
+      '.md-fold-trigger:hover, .md-fold-trigger:focus-visible': { backgroundColor: '#eef2f8' },
       '.md-fold-menu': { position: 'absolute', zIndex: '210', display: 'flex', gap: '2px', padding: '2px',
         backgroundColor: '#fff', border: '1px solid #dbe4f0', borderRadius: '4px',
         boxShadow: '0 2px 5px #233e6014', transform: 'translateY(-50%)', animation: 'md-fold-slide 90ms ease-out' },
