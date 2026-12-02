@@ -136,4 +136,5 @@
 .md-cloud-message-details:hover, .md-cloud-message-details:focus-visible { text-decoration:underline; }
 
 .md-cloud-panel-status .md-message-level-icon { flex:none; margin-inline-start:6px; }
+.md-cloud-panel-status .md-message-level-icon + :is(.md-sidebar-empty, .md-cloud-panel-error) { padding-inline-start:3px; }
 .md-cloud-panel-status .md-sidebar-empty,.md-cloud-panel-status .md-cloud-panel-error { flex:1; width:auto; }

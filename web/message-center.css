@@ -35,7 +35,7 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 .md-messages-columns button::after { content:attr(data-direction); margin-inline-start:3px; }
 .md-messages-summary { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .md-messages-item[data-unread="true"] .md-messages-text button { font-weight:600; color:#233e60; }
-.md-messages-columns button:is(:hover,:focus-visible), .md-messages-text button:is(:hover,:focus-visible) { color:#264f83; text-decoration:underline; }
+.md-messages-columns button:is(:hover,:focus-visible), .md-messages-text button.md-messages-summary:is(:hover,:focus-visible) { color:#264f83; text-decoration:underline; }
 .md-messages-viewport:focus-visible { box-shadow:inset 0 0 0 2px #6f93bc !important; }
 .md-messages-empty { position:absolute; inset-inline:0; margin:0; padding:24px; text-align:center; color:#63758d; }
 @media(max-width:600px) {
@@ -50,7 +50,8 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 }
 
 .md-messages-text .md-messages-count { flex:none; padding:2px 3px; border-radius:4px; color:#526b88; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.md-messages-text .md-messages-count:is(:hover,:focus-visible) { background:#e1ecf7; }
+.md-messages-text .md-messages-count:hover { background:#e1ecf7; }
+.md-messages-text .md-messages-count:focus-visible { outline:1px solid #6f93bc !important; outline-offset:1px; }
 .md-messages-expanded { box-sizing:border-box; margin:0; padding:8px 14px; border-bottom:1px solid #edf0f4; background:#f7f9fc; white-space:pre-wrap; overflow-wrap:anywhere; }
 .md-messages-measure { position:absolute; inset-inline-start:0; visibility:hidden; pointer-events:none; }
 
@@ -103,7 +104,7 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 .md-messages-time-dialog { width:min(280px,calc(100vw - 20px)); padding:12px; }
 .md-messages-time-dialog .md-messages-times { position:relative; list-style:none; margin:0; padding:0; }
 .md-messages-time-dialog .template-confirm-actions { margin-top:8px; }
-.md-messages-time-zone .md-message-level-icon { margin-inline-start:4px; margin-inline-end:0; }
+.md-messages-time-zone .md-message-level-icon { margin-inline-start:2px; margin-inline-end:0; }
 @media(max-width:260px) {
   .md-messages-time-dialog { width:calc(100vw - 12px); padding:8px; }
 }

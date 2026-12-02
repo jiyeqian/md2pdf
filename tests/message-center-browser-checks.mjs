@@ -182,6 +182,24 @@ try {
       const row = `[...${panel}.querySelectorAll('.md-messages-item')].filter(node=>node.textContent.includes('完成排版测试'))`;
       assert.equal(await evaluate(`(${row}).length`),1);
       assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').textContent==='×4' && !${panel}.textContent.includes('等待排版测试')`));
+      const badge = `(${row})[0].querySelector('.md-messages-count')`;
+      const badgePosition = await evaluate(`(() => {
+        const {left, top, width, height} = ${badge}.getBoundingClientRect();
+        return {x:left + width / 2, y:top + height / 2};
+      })()`);
+      await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...badgePosition});
+      assert.ok(await evaluate(`(() => {
+        const style = getComputedStyle(${badge});
+        return ${badge}.matches(':hover') && style.textDecorationLine === 'none' && style.backgroundColor === 'rgb(225, 236, 247)';
+      })()`));
+      await browser.send('DOM.enable');
+      await browser.send('CSS.enable');
+      await browser.send('DOM.getDocument');
+      const remoteBadge = await browser.send('Runtime.evaluate', {expression:badge});
+      const {nodeId} = await browser.send('DOM.requestNode', {objectId:remoteBadge.result.objectId});
+      await browser.send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses:['focus-visible']});
+      assert.equal(await evaluate(`getComputedStyle(${badge}).outlineWidth`), '1px');
+      await browser.send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses:[]});
       await browser.send('Emulation.setDeviceMetricsOverride', {width:240,height:660,deviceScaleFactor:1,mobile:false});
       await wait('innerWidth===240');
       await evaluate(`(${row})[0].querySelector('.md-messages-summary').click()`);

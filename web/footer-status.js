@@ -6,7 +6,7 @@
     saveError:'保存失败，请重试。', checkError:'检查更新失败。', unsupported:'当前环境不支持离线启动。',
     checking:'检查更新…', latest:'已是最新版本。',
   };
-  const actionLabels = {update:'保存并更新', retry:'重新获取离线资源', saveError:'重试保存', checkError:'重新检查更新'};
+  const actionLabels = {update:'保存并更新', retry:'点击重试', saveError:'重试保存', checkError:'重新检查更新'};
   const priority = {saveError:8, checking:7, checkError:6, latest:6, retry:5, update:4, preparing:2, unsupported:1};
   const levels = {preparing:'info', update:'info', retry:'warning', saveError:'error', checkError:'error', unsupported:'warning', checking:'info', latest:'success'};
   let busy = false;
@@ -26,7 +26,9 @@
     }
     const icon = window.mdStatus.icon(document, levels[current.state]);
     control.dataset.level = levels[current.state];
-    const text = document.createElement('span');text.textContent=labels[current.state];
+    const text = document.createElement('span');
+    text.className = 'md-status-text';
+    text.textContent = labels[current.state];
     control.append(icon,text);node.append(control);
     if (current.action) control.addEventListener('click',async()=>{
       if(busy)return;
@@ -135,7 +137,10 @@
     const hasDetails = entry.href || entry.renderDetails || entry.detailsText || entry.level === 'error' || entry.level === 'warning' || entry.text.length > 25;
     const control = doc.createElement(hasDetails ? 'button' : 'span');
     window.mdOverflowTip?.(control, {text: () => entry.text});
-    control.append(icon(doc, entry.level), entry.text);
+    const text = doc.createElement('span');
+    text.className = 'md-status-text';
+    text.textContent = entry.text;
+    control.append(icon(doc, entry.level), text);
     if (hasDetails) {
       control.type = 'button';
       control.setAttribute('aria-haspopup', 'dialog');
