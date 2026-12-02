@@ -77,6 +77,7 @@
     const doc = node.ownerDocument;
     const dialog = doc.createElement('dialog');
     dialog.className = 'template-confirm md-status-details';
+    if (entry.className) dialog.classList.add(entry.className);
     dialog.setAttribute('aria-label', '消息详情');
     const message = doc.createElement('p');
     message.textContent = entry.text;

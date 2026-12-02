@@ -57,9 +57,21 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
-      const tag = (filter, value) => evaluate(`${panel}.querySelector('button[data-filter=${filter}][data-value=${value}]').click()`);
+      const tag = (filter, value) => evaluate(`(() => {
+        const page = ${panel};
+        const selector = 'button[data-filter=${filter}][data-value=${value}]:not([hidden])';
+        const inline = page.querySelector('.md-messages-strip ' + selector);
+        if (inline) { inline.click(); return; }
+        const more = page.querySelector('.md-messages-more');
+        if (more.getAttribute('aria-expanded') === 'false') more.click();
+        page.querySelector('.md-messages-overflow ' + selector).click();
+        more.click();
+      })()`);
       await tag('source', 'editor');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && !${panel}.textContent.includes('预览警告。')`));
+      await tag('source', 'editor');
+      assert.ok(await evaluate(`${panel}.textContent.includes('预览警告。')`));
+      await tag('source', 'editor');
       await tag('level', 'warning');
       assert.ok(await evaluate(`!${panel}.querySelector('.md-messages-empty').hidden`));
       await tag('source', 'all');
@@ -68,11 +80,12 @@ try {
       assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').textContent.includes('处理策略') && !document.querySelector('.md-status-details[open]').textContent.includes('标为已读')`));
       assert.ok(await evaluate(`!${panel}.querySelector('.md-messages-item[data-unread=true]')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
-      await evaluate(`${panel}.querySelector('[data-read-filter=unread]').click()`);
+      await tag('reading', 'unread');
       assert.ok(await evaluate(`!${panel}.querySelector('.md-messages-empty').hidden`));
-      await evaluate(`${panel}.querySelector('[data-read-filter=read]').click()`);
+      await tag('reading', 'read');
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-item')?.textContent.includes('预览警告。')`));
-      await evaluate(`${panel}.querySelector('[data-read-filter=read]').click(); ${panel}.querySelector('[data-action=read]').click()`);
+      await tag('reading', 'all');
+      await evaluate(`${panel}.querySelector('[data-action=read]').click()`);
       assert.equal(await evaluate(`${trigger}.querySelector('.md-messages-dot').hidden`), true);
       await evaluate(`document.querySelector('#editor-link-top').click()`);
       await wait(`${panel}.hidden`);
@@ -84,6 +97,18 @@ try {
         return {overflow:document.documentElement.scrollWidth > innerWidth, width:content.width, viewport:innerWidth, bottom:footer.bottom, height:innerHeight, order:footer.top>=content.bottom};
       })()`);
       assert.ok(!geometry.overflow && geometry.width === geometry.viewport && geometry.order && geometry.bottom <= geometry.height + 1, JSON.stringify(geometry));
+      await wait(`!${panel}.querySelector('.md-messages-more').hidden`);
+      const narrow = await evaluate(`(() => {
+        const buttons = [...${panel}.querySelectorAll('.md-messages-strip button:not([hidden]), .md-messages-more')];
+        const row = buttons.map(button => button.getBoundingClientRect());
+        return row.length > 1 && row.every(rect=>rect.top===row[0].top && rect.right<=innerWidth);
+      })()`);
+      assert.equal(narrow, true, 'visible filters and overflow stay on one row');
+      await evaluate(`${panel}.querySelector('.md-messages-more').click()`);
+      const readingLabels = await evaluate(`[...${panel}.querySelectorAll('.md-messages-overflow button[data-filter=reading]:not([hidden])')].map(button=>button.textContent)`);
+      assert.deepEqual(readingLabels, ['全部','未读','已读']);
+      await browser.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+      assert.ok(await evaluate(`${panel}.querySelector('.md-messages-overflow').hidden && document.activeElement===${panel}.querySelector('.md-messages-more')`));
       await evaluate(`${panel}.querySelector('[data-action=clear]').click();${panel}.querySelector('[data-action=undo]').click()`);
       await tag('level', 'all');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。')`), 'clear can be undone');
@@ -107,7 +132,7 @@ try {
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-expanded').textContent.length >= 80 && !document.querySelector('.md-status-details[open]')`));
       await evaluate(`${panel}.querySelector('[data-expand][aria-expanded=true]').click()`);
       assert.equal(await evaluate(`!!${panel}.querySelector('.md-messages-expanded')`),false);
-      assert.ok(await evaluate(`${panel}.querySelector('[data-read-filter=unread]').textContent==='未读' &&
+      assert.ok(await evaluate(`${panel}.querySelector('button[data-filter=reading][data-value=unread]').textContent==='未读' &&
         ${panel}.querySelector('[data-action=read]').textContent==='已读全部' &&
         ${panel}.querySelector('[data-action=clear]').textContent==='清空消息'`));
       await tag('level', 'warning');
@@ -115,7 +140,7 @@ try {
         mdMessages.publish({category:'system',level:'warning',text:'系统通知 179',key:'fixture-179'});`);
       await evaluate(`${panel}.querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length === 2`);
-      assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime)`));
+      assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime && node.children.length===2)`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       const scroll = `${panel}.querySelector('.md-messages-viewport')`;
       assert.ok(await evaluate(`${panel}.textContent.includes('×2')`));

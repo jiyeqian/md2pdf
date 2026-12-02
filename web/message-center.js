@@ -41,12 +41,13 @@
     <main class="md-messages-main">
       <div class="md-messages-controls">
         <div class="md-messages-filters">
-          <div class="md-messages-tags" role="group" aria-label="按来源筛选" data-filter="source"></div>
-          <div class="md-messages-tags" role="group" aria-label="按级别筛选" data-filter="level"></div>
-          <div class="md-messages-tags md-messages-reading" role="group" aria-label="按阅读状态筛选">
-            <button type="button" data-read-filter="unread" aria-pressed="false">未读</button>
-            <button type="button" data-read-filter="read" aria-pressed="false">已读</button>
+          <div class="md-messages-strip">
+            <div class="md-messages-tags" role="group" aria-label="按来源筛选" data-filter-group="source"></div>
+            <div class="md-messages-tags" role="group" aria-label="按级别筛选" data-filter-group="level"></div>
+            <div class="md-messages-tags" role="group" aria-label="按阅读状态筛选" data-filter-group="reading"></div>
           </div>
+          <button type="button" class="md-messages-more" aria-label="更多筛选" aria-expanded="false" aria-controls="md-messages-overflow" hidden>⋯</button>
+          <div id="md-messages-overflow" class="md-messages-overflow" role="group" aria-label="更多筛选" hidden></div>
         </div>
         <div class="md-messages-actions">
           <button type="button" data-action="read">已读全部</button>
@@ -74,7 +75,8 @@
   const textOrder = new Intl.Collator('zh-CN', {numeric:true});
   const dateOptions = {year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false};
   const dates = new Intl.DateTimeFormat('zh-CN', dateOptions);
-  const preciseDates = new Intl.DateTimeFormat('zh-CN', {...dateOptions, fractionalSecondDigits:3});
+  const timelineDate = new Intl.DateTimeFormat('zh-CN', {year:'numeric', month:'2-digit', day:'2-digit'});
+  const timelineClock = new Intl.DateTimeFormat('zh-CN', {hour:'2-digit', minute:'2-digit', second:'2-digit', fractionalSecondDigits:3, hourCycle:'h23'});
   let sortColumn = 'time', ascending = false, shown = [], renderFrame = 0;
   let firstRendered = -1, lastRendered = -1;
   function action(label, data) {
@@ -84,14 +86,84 @@
     Object.assign(button.dataset, data);
     return button;
   }
-  for (const [filter, values] of [['source', sources], ['level', levels]]) {
-    const group = panel.querySelector(`[data-filter="${filter}"]`);
-    for (const [value, label] of [['all', filter === 'source' ? '全部来源' : '全部级别'], ...Object.entries(values)]) {
-      const button = action(label, {filter, value});
-      button.setAttribute('aria-pressed', String(value === 'all'));
-      group.append(button);
-    }
+  const strip = panel.querySelector('.md-messages-strip');
+  const more = panel.querySelector('.md-messages-more');
+  const overflow = panel.querySelector('.md-messages-overflow');
+  const filterGroups = [
+    {name:'source', title:'来源', all:'全部来源', values:sources},
+    {name:'level', title:'级别', all:'全部级别', values:levels},
+    {name:'reading', title:'阅读状态', all:'全部', values:{unread:'未读', read:'已读'}}
+  ].map(({name, title, all, values}) => {
+    const bar = strip.querySelector(`[data-filter-group="${name}"]`);
+    const section = document.createElement('section');
+    const caption = document.createElement('p');
+    caption.textContent = title;
+    const choices = document.createElement('div');
+    choices.className = 'md-messages-tags';
+    section.append(caption, choices);
+    overflow.append(section);
+    const buttons = [['all', all], ...Object.entries(values)].map(([value, label]) => {
+      const inline = action(label, {filter:name, value});
+      const menu = action(label, {filter:name, value});
+      bar.append(inline);
+      choices.append(menu);
+      return {inline, menu};
+    });
+    return {bar, section, buttons};
+  });
+  function closeOverflow({focus = false} = {}) {
+    overflow.hidden = true;
+    more.setAttribute('aria-expanded', 'false');
+    if (focus && !more.hidden) more.focus();
   }
+  function syncFilterButtons() {
+    const current = {source, level, reading:readFilter};
+    for (const button of panel.querySelectorAll('button[data-filter]')) {
+      button.setAttribute('aria-pressed', String(current[button.dataset.filter] === button.dataset.value));
+    }
+    more.classList.toggle('has-filter', filterGroups.some(({buttons}) =>
+      buttons.some(({inline}) => inline.hidden && inline.dataset.value !== 'all' && inline.getAttribute('aria-pressed') === 'true')));
+  }
+  function fitFilters() {
+    if (panel.hidden) return;
+    more.hidden = true;
+    for (const {bar, buttons} of filterGroups) {
+      bar.hidden = false;
+      for (const {inline} of buttons) inline.hidden = false;
+    }
+    if (strip.scrollWidth > strip.clientWidth) {
+      more.hidden = false;
+      for (const {bar, buttons} of [...filterGroups].reverse()) {
+        for (const {inline} of [...buttons].reverse()) {
+          if (strip.scrollWidth <= strip.clientWidth) break;
+          inline.hidden = true;
+          if (buttons.every(button => button.inline.hidden)) bar.hidden = true;
+        }
+      }
+    }
+    for (const {section, buttons} of filterGroups) {
+      section.hidden = buttons.every(({inline}) => !inline.hidden);
+      for (const {inline, menu} of buttons) menu.hidden = !inline.hidden;
+    }
+    if (more.hidden) closeOverflow();
+    syncFilterButtons();
+  }
+  more.addEventListener('click', () => {
+    if (!overflow.hidden) { closeOverflow(); return; }
+    overflow.hidden = false;
+    more.setAttribute('aria-expanded', 'true');
+    overflow.querySelector('section:not([hidden]) button:not([hidden])')?.focus();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!overflow.hidden && !overflow.contains(event.target) && !more.contains(event.target)) closeOverflow();
+  });
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || overflow.hidden) return;
+    event.preventDefault();
+    closeOverflow({focus:true});
+  });
+  new ResizeObserver(fitFilters).observe(panel.querySelector('.md-messages-filters'));
+  syncFilterButtons();
   for (const [key, label] of Object.entries(columns)) {
     const cell = document.createElement('div');
     cell.setAttribute('role', 'columnheader');
@@ -373,54 +445,89 @@
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
     return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
   }
+  function detailSection(dialog, label, count) {
+    const section = document.createElement('section');
+    section.className = 'md-messages-detail-section';
+    const heading = document.createElement('header');
+    const title = document.createElement('h3');
+    title.textContent = label;
+    heading.append(title);
+    if (count) {
+      const total = document.createElement('span');
+      total.className = 'md-messages-detail-total';
+      total.textContent = count;
+      heading.append(total);
+    }
+    section.append(heading);
+    dialog.append(section);
+    return section;
+  }
+  function appendTimeline(dialog, item) {
+    const section = detailSection(dialog, '发生时间', '共 ' + item.count + ' 次');
+    const times = document.createElement('ol');
+    times.className = 'md-messages-times';
+    times.hidden = true;
+    section.append(times);
+    void readOccurrences(item.id).then(entries => {
+      if (!dialog.isConnected) return;
+      for (const time of [...entries].sort((a, b) => b - a)) {
+        const row = document.createElement('li');
+        const clock = document.createElement('time');
+        const date = new Date(time);
+        clock.dateTime = date.toISOString();
+        const day = document.createElement('span');
+        day.textContent = timelineDate.format(date);
+        const preciseTime = document.createElement('span');
+        preciseTime.textContent = timelineClock.format(date);
+        clock.append(day, preciseTime);
+        row.append(clock);
+        times.append(row);
+      }
+      times.hidden = !entries.length;
+      const missing = Math.max(0, item.count - entries.length);
+      if (missing) {
+        const legacy = document.createElement('p');
+        legacy.className = 'md-messages-detail-note';
+        legacy.textContent = '另有 ' + missing + ' 次没有逐次时间记录。';
+        if (item.legacyTime) {
+          const last = document.createElement('span');
+          last.textContent = '旧记录最近一次 ' + dates.format(new Date(item.legacyTime));
+          legacy.append(last);
+        }
+        section.append(legacy);
+      }
+    }).catch(() => {
+      const error = document.createElement('p');
+      error.className = 'md-messages-detail-note';
+      error.textContent = '暂时无法读取发生时间。';
+      section.append(error);
+    });
+  }
   function showEntry(item, button) {
     if (!window.mdStatus?.showDetails) return;
     window.mdStatus.showDetails(button, {
       text:item.text,
+      className:'md-messages-dialog',
       focusFallback:viewport,
       renderDetails(dialog) {
         if (needsStrategy(item)) {
+          const section = detailSection(dialog, '处理策略');
           const advice = document.createElement('p');
-          advice.textContent = '处理策略：' + strategy(item);
-          dialog.append(advice);
+          advice.textContent = strategy(item);
+          section.append(advice);
         }
         if (item.steps?.length > 1) {
+          const section = detailSection(dialog, '操作步骤', '共 ' + item.steps.length + ' 步');
           const steps = document.createElement('ol');
+          steps.className = 'md-messages-steps';
           for (const step of [...item.steps].reverse()) {
             const row = document.createElement('li');
             row.textContent = step.text + (step.count > 1 ? ' ×' + step.count : '');
             steps.append(row);
           }
-          dialog.append(steps);
+          section.append(steps);
         }
-        if (item.count > 1 && !item.steps) {
-          const summary = document.createElement('p');
-          summary.textContent = '累计 ' + item.count + ' 次，最近一次 ' + dates.format(new Date(item.time));
-          const times = document.createElement('ol');
-          times.className = 'md-messages-times';
-          dialog.append(summary, times);
-          void readOccurrences(item.id).then(entries => {
-            if (!dialog.isConnected) return;
-            for (const time of [...entries].sort((a, b) => b - a)) {
-              const row = document.createElement('li');
-              const clock = document.createElement('time');
-              clock.dateTime = new Date(time).toISOString();
-              clock.textContent = preciseDates.format(new Date(time));
-              row.append(clock);
-              times.append(row);
-            }
-            const missing = Math.max(0, item.count - entries.length);
-            if (missing) {
-              const legacy = document.createElement('p');
-              legacy.textContent = '另有 ' + missing + ' 次没有逐次时间记录。' + (item.legacyTime ? '这部分最近一次为 ' + dates.format(new Date(item.legacyTime)) + '。' : '');
-              times.after(legacy);
-            }
-            times.hidden = !entries.length;
-          }).catch(() => {
-            times.replaceChildren();
-            times.textContent = '暂时无法读取发生时间。';
-          });
-        }
+        if (item.count > 1 && !item.steps) appendTimeline(dialog, item);
       }
     });
     if (item.unread) {
@@ -463,7 +570,7 @@
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const { action:command, entry, expand, filter, value, sort, readFilter:reading } = button.dataset;
+    const { action:command, entry, expand, filter, value, sort } = button.dataset;
     if (entry) {
       const item = shown.find(candidate => candidate.id === entry);
       if (item) showEntry(item, button);
@@ -478,17 +585,14 @@
       return;
     }
     if (filter) {
-      if (filter === 'source') source = value;
-      else level = value;
-      for (const tag of button.parentElement.children) tag.setAttribute('aria-pressed', String(tag === button));
+      if (filter === 'source') source = source === value ? 'all' : value;
+      else if (filter === 'level') level = level === value ? 'all' : value;
+      else readFilter = readFilter === value ? 'all' : value;
+      syncFilterButtons();
     }
     if (sort) {
       ascending = sort === sortColumn ? !ascending : sort !== 'time';
       sortColumn = sort;
-    }
-    if (reading) {
-      readFilter = readFilter === reading ? 'all' : reading;
-      for (const state of button.parentElement.children) state.setAttribute('aria-pressed', String(state.dataset.readFilter === readFilter));
     }
     if (command === 'read') {
       const changed = items.filter(item => item.unread);
@@ -512,13 +616,13 @@
       save(previous.items, [], {restore:previous.events, merge:true});
       previous = null;
     }
-    if (filter || sort || reading || command === 'clear') {
+    if (filter || sort || command === 'clear') {
       viewport.scrollTop = 0;
       expandedId = '';
     }
     render();
   });
-  window.addEventListener('md2pdf-messages-view', () => { render(); viewport.focus({preventScroll:true}); });
+  window.addEventListener('md2pdf-messages-view', () => { closeOverflow(); fitFilters(); render(); viewport.focus({preventScroll:true}); });
   let migrate = true;
   const ready = new Promise(resolve => {
     try {
