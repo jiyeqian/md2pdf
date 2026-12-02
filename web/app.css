@@ -196,3 +196,10 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 #app-system-status:empty, .app-bottom-center:has(#app-system-status:not(:empty)) :is(#app-resource-status, .privacy) { display:none; }
 
 .md-notice-link { color: #42648b; text-underline-offset: 2px; }
+
+a:any-link:is(:hover, :focus-visible),
+:where(.analytics-settings, .md-pro-diag-link, .md-cloud-message-details,
+  .md-messages-columns button, .md-messages-text button, #app-resource-status button,
+  :is(#status, #draft-save-status, #app-system-status) > button):is(:hover, :focus-visible) {
+  text-underline-offset: max(2px, .2em);
+}

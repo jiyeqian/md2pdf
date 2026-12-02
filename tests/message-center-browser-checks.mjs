@@ -75,6 +75,18 @@ try {
       assert.deepEqual(await evaluate(checkMessageTips), {
         complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息'
       });
+      const messagePosition = await evaluate(`(() => {
+        const summary = [...${panel}.querySelectorAll('.md-messages-summary')].find(node => node.textContent === '预览警告。');
+        const {left, top, width, height} = summary.getBoundingClientRect();
+        return {x: left + Math.min(10, width / 2), y: top + height / 2};
+      })()`);
+      await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...messagePosition});
+      assert.ok(await evaluate(`(() => {
+        const hovered = ${panel}.querySelector('.md-messages-summary:hover');
+        if (!hovered) return false;
+        const style = getComputedStyle(hovered);
+        return style.textDecorationLine === 'underline' && parseFloat(style.textUnderlineOffset) >= 2;
+      })()`));
       const tag = (filter, value) => evaluate(`(() => {
         const page = ${panel};
         const selector = 'button[data-filter=${filter}][data-value=${value}]:not([hidden])';
