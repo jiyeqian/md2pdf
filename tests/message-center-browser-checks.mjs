@@ -42,6 +42,7 @@ try {
       const wait = expression => condition(evaluate, expression);
       const url = 'http://127.0.0.1:' + port;
       await browser.send('Emulation.setDeviceMetricsOverride', { width:1440, height:960, deviceScaleFactor:1, mobile:false });
+      await browser.send('Emulation.setTimezoneOverride', {timezoneId:'America/Los_Angeles'});
       await browser.send('Page.navigate', { url });
       await wait('window.mdMessages && window.mdStatus && window.mdEditor && window.mdDrafts && window.__MD2PDF_PREVIEW_READY__');
       await evaluate('mdMessages.ready');
@@ -98,12 +99,20 @@ try {
       })()`);
       assert.ok(!geometry.overflow && geometry.width === geometry.viewport && geometry.order && geometry.bottom <= geometry.height + 1, JSON.stringify(geometry));
       await wait(`!${panel}.querySelector('.md-messages-more').hidden`);
-      const narrow = await evaluate(`(() => {
-        const buttons = [...${panel}.querySelectorAll('.md-messages-strip button:not([hidden]), .md-messages-more')];
-        const row = buttons.map(button => button.getBoundingClientRect());
-        return row.length > 1 && row.every(rect=>rect.top===row[0].top && rect.right<=innerWidth);
-      })()`);
-      assert.equal(narrow, true, 'visible filters and overflow stay on one row');
+      for (const width of [447, 640, 760, 900, 1440, 320]) {
+        await browser.send('Emulation.setDeviceMetricsOverride', {width,height:660,deviceScaleFactor:1,mobile:false});
+        await wait(`innerWidth===${width}`);
+        await wait(`(() => {
+          const strip = ${panel}.querySelector('.md-messages-strip');
+          const more = ${panel}.querySelector('.md-messages-more');
+          const visible = [...strip.querySelectorAll('button')].filter(button=>button.getClientRects().length);
+          if (!more.hidden) visible.push(more);
+          const bounds = visible.map(button=>button.getBoundingClientRect());
+          return bounds.length>1 && strip.scrollWidth<=strip.clientWidth &&
+            bounds.every(rect=>Math.abs(rect.top-bounds[0].top)<1 && rect.right<=innerWidth) &&
+            (${width}===1440 ? more.hidden && bounds.length===14 : ${width}!==320 || !more.hidden);
+        })()`);
+      }
       await evaluate(`${panel}.querySelector('.md-messages-more').click()`);
       const readingLabels = await evaluate(`[...${panel}.querySelectorAll('.md-messages-overflow button[data-filter=reading]:not([hidden])')].map(button=>button.textContent)`);
       assert.deepEqual(readingLabels, ['全部','未读','已读']);
@@ -112,15 +121,28 @@ try {
       await evaluate(`${panel}.querySelector('[data-action=clear]').click();${panel}.querySelector('[data-action=undo]').click()`);
       await tag('level', 'all');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。')`), 'clear can be undone');
-      await evaluate(`mdMessages.publish({category:'preview',level:'info',text:'等待排版测试',key:'stage',run:'run-fixture'});
-        mdMessages.publish({category:'preview',level:'info',text:'完成排版测试',key:'stage',run:'run-fixture'});
+      const baseTime = Date.now();
+      await evaluate(`
+        for (let index=0;index<4;index++) {
+          for (const [step,text] of ['等待排版测试','开始排版测试','加载分页测试','完成排版测试'].entries()) {
+            mdMessages.publish({category:'preview',level:'info',text,key:'stage',run:'run-fixture-'+index}, ${baseTime}+index*1000+step);
+          }
+        }
         mdMessages.publish({category:'preview',level:'error',text:'配置故障测试',key:'related',run:'old'});
         mdMessages.publish({category:'preview',level:'error',text:'配置故障测试',key:'related',run:'current'});
         mdMessages.resolve('preview','related','current');`);
       assert.equal(await evaluate(`${panel}.querySelectorAll('.md-messages-item[data-unread=true]').length`), 2);
-      assert.ok(await evaluate(`${panel}.querySelector('.md-messages-count') && ${panel}.querySelector('.md-messages-item small').textContent === '已恢复'`));
-      await evaluate(`[...${panel}.querySelectorAll('[data-entry]')].find(button=>button.textContent==='完成排版测试').click()`);
-      assert.ok(await evaluate(`[...document.querySelectorAll('.md-status-details[open] li')].map(node=>node.textContent).join('|') === '等待排版测试|完成排版测试'`));
+      assert.ok(await evaluate(`${panel}.querySelector('.md-messages-item small').textContent === '已恢复'`));
+      const row = `[...${panel}.querySelectorAll('.md-messages-item')].filter(node=>node.textContent.includes('完成排版测试'))`;
+      assert.equal(await evaluate(`(${row}).length`),1);
+      assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').textContent==='×4' && !${panel}.textContent.includes('等待排版测试')`));
+      await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
+      await wait(`document.querySelectorAll('.md-messages-times time').length===4`);
+      const expected = [3,2,1,0].map(index=>baseTime+index*1000+3);
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime))`),expected);
+      const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time span:last-child')].map(node=>node.textContent)`),expected.map(time=>clock.format(new Date(time))));
+      assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').textContent.includes('北京时间') && !document.querySelector('.md-status-details[open]').textContent.includes('操作步骤')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
 
       await tag('source', 'system');
@@ -180,7 +202,7 @@ try {
       await evaluate(`mdMessages.ready`);
       await evaluate(`mdMessages.publish({category:'system',level:'warning',text:'旧记录升级',key:'old-format'});`);
       await evaluate(`[...${panel}.querySelectorAll('.md-messages-summary')].find(button=>button.textContent==='旧记录升级').click()`);
-      await wait(`document.querySelectorAll('.md-messages-times time').length===1 && document.querySelector('.md-status-details[open]').textContent.includes('另有 4 次没有逐次时间记录')`);
+      await wait(`document.querySelectorAll('.md-messages-times time').length===1 && document.querySelector('.md-status-details[open]').textContent.includes('旧记录 4 次，仅存最近一次')`);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       const {targetId} = await browser.send('Target.createTarget', {url});
       const {sessionId} = await browser.send('Target.attachToTarget', {targetId, flatten:true});

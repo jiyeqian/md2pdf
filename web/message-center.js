@@ -73,10 +73,10 @@
   const columns = {time:'时间', source:'来源', level:'级别', text:'消息'};
   const sourceOrder = Object.keys(sources), levelOrder = Object.keys(levels);
   const textOrder = new Intl.Collator('zh-CN', {numeric:true});
-  const dateOptions = {year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false};
+  const dateOptions = {timeZone:'Asia/Shanghai', year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false};
   const dates = new Intl.DateTimeFormat('zh-CN', dateOptions);
-  const timelineDate = new Intl.DateTimeFormat('zh-CN', {year:'numeric', month:'2-digit', day:'2-digit'});
-  const timelineClock = new Intl.DateTimeFormat('zh-CN', {hour:'2-digit', minute:'2-digit', second:'2-digit', fractionalSecondDigits:3, hourCycle:'h23'});
+  const timelineDate = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit'});
+  const timelineClock = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
   let sortColumn = 'time', ascending = false, shown = [], renderFrame = 0;
   let firstRendered = -1, lastRendered = -1;
   function action(label, data) {
@@ -279,20 +279,29 @@
     const anchorIndex = indexAt(viewport.scrollTop, height);
     const anchor = viewport.scrollTop > 0 ? shown[anchorIndex]?.id : '';
     const offset = viewport.scrollTop - rowOffset(anchorIndex, height);
-    const runs = new Map();
+    const runs = new Set();
+    const summaries = new Map();
     shown = [];
     for (const item of items) {
       if ((source !== 'all' && item.source !== source) || (level !== 'all' && item.level !== level) || (readFilter !== 'all' && item.unread !== (readFilter === 'unread'))) continue;
-      if (!item.run || item.level !== 'info') {
-        shown.push(item);
-        continue;
+      const autoPreview = item.source === 'preview' && item.level === 'info' && (item.run || item.key === 'preview:layout');
+      if (!autoPreview) { shown.push(item); continue; }
+      if (item.run && runs.has(item.run)) continue;
+      if (item.run) runs.add(item.run);
+
+      const key = 'preview-summary:' + JSON.stringify([item.key, item.text]);
+      let summary = summaries.get(key);
+      if (!summary) {
+        summary = {...item, id:key, count:0, legacyTime:0, runTimes:[], historyIds:[]};
+        summaries.set(key, summary);
+        shown.push(summary);
       }
-      if (!runs.has(item.run)) {
-        const row = {...item, id:'run:' + item.run, steps:[]};
-        shown.push(row);
-        runs.set(item.run, row);
+      summary.count += item.run ? 1 : item.count;
+      if (item.run) summary.runTimes.push(item.time);
+      else {
+        summary.historyIds.push(item.id);
+        summary.legacyTime = Math.max(summary.legacyTime, item.legacyTime || 0);
       }
-      runs.get(item.run).steps.push(item);
     }
     const compare = {
       time:(a, b) => a.order - b.order,
@@ -344,9 +353,8 @@
     if (item.unread) label.setAttribute('aria-label', levels[item.level] + '，未读');
     const cell = messageCell(document.createElement('div'));
     cell.className = 'md-messages-text';
-    const steps = item.steps?.length > 1;
     const repeated = item.count > 1;
-    const message = needsStrategy(item) || steps || repeated ? action(item.text, {entry:item.id}) : document.createElement('span');
+    const message = needsStrategy(item) || repeated ? action(item.text, {entry:item.id}) : document.createElement('span');
     message.className = 'md-messages-summary';
     message.textContent = item.text;
     if (message.tagName === 'SPAN') message.dataset.checkClip = item.id;
@@ -355,11 +363,11 @@
       message.setAttribute('aria-haspopup', 'dialog');
     }
     cell.append(message);
-    if (steps || repeated) {
-      const badge = action(steps ? item.steps.length + ' 步' : '×' + item.count, {entry:item.id});
+    if (repeated) {
+      const badge = action('×' + item.count, {entry:item.id});
       badge.className = 'md-messages-count';
       badge.setAttribute('aria-haspopup', 'dialog');
-      badge.setAttribute('aria-label', steps ? '查看 ' + item.steps.length + ' 个步骤' : '查看 ' + item.count + ' 次发生时间');
+      badge.setAttribute('aria-label', '查看 ' + item.count + ' 次发生时间');
       cell.append(badge);
     }
     if (item.resolved) {
@@ -445,30 +453,25 @@
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
     return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
   }
-  function detailSection(dialog, label, count) {
+  function detailSection(dialog, label) {
     const section = document.createElement('section');
     section.className = 'md-messages-detail-section';
     const heading = document.createElement('header');
     const title = document.createElement('h3');
     title.textContent = label;
     heading.append(title);
-    if (count) {
-      const total = document.createElement('span');
-      total.className = 'md-messages-detail-total';
-      total.textContent = count;
-      heading.append(total);
-    }
     section.append(heading);
     dialog.append(section);
     return section;
   }
   function appendTimeline(dialog, item) {
-    const section = detailSection(dialog, '发生时间', '共 ' + item.count + ' 次');
+    const section = detailSection(dialog, '北京时间');
     const times = document.createElement('ol');
     times.className = 'md-messages-times';
     times.hidden = true;
     section.append(times);
-    void readOccurrences(item.id).then(entries => {
+    void Promise.all((item.historyIds || [item.id]).map(readOccurrences)).then(histories => {
+      const entries = [...(item.runTimes || []), ...histories.flat()];
       if (!dialog.isConnected) return;
       for (const time of [...entries].sort((a, b) => b - a)) {
         const row = document.createElement('li');
@@ -488,10 +491,10 @@
       if (missing) {
         const legacy = document.createElement('p');
         legacy.className = 'md-messages-detail-note';
-        legacy.textContent = '另有 ' + missing + ' 次没有逐次时间记录。';
+        legacy.textContent = '旧记录 ' + missing + ' 次，' + (item.legacyTime ? '仅存最近一次' : '无逐次时间');
         if (item.legacyTime) {
           const last = document.createElement('span');
-          last.textContent = '旧记录最近一次 ' + dates.format(new Date(item.legacyTime));
+          last.textContent = dates.format(new Date(item.legacyTime));
           legacy.append(last);
         }
         section.append(legacy);
@@ -516,18 +519,7 @@
           advice.textContent = strategy(item);
           section.append(advice);
         }
-        if (item.steps?.length > 1) {
-          const section = detailSection(dialog, '操作步骤', '共 ' + item.steps.length + ' 步');
-          const steps = document.createElement('ol');
-          steps.className = 'md-messages-steps';
-          for (const step of [...item.steps].reverse()) {
-            const row = document.createElement('li');
-            row.textContent = step.text + (step.count > 1 ? ' ×' + step.count : '');
-            steps.append(row);
-          }
-          section.append(steps);
-        }
-        if (item.count > 1 && !item.steps) appendTimeline(dialog, item);
+        if (item.count > 1) appendTimeline(dialog, item);
       }
     });
     if (item.unread) {
