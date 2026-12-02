@@ -118,6 +118,7 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var ICONS = {
     toolbarPanel: [{ d: 'M4 5h12M4 10h12M4 15h12' }, { d: 'M7 3.5v3M13 8.5v3M8.5 13.5v3' }],
+    lineBreak: [{ d: 'M3 5h14v6a3 3 0 0 1-3 3H4m4-4-4 4 4 4' }],
     pageBreak: [{ d: 'M4 2h12v5H4zM4 13h12v5H4zM2 10h3m3 0h2m3 0h2m3 0h1' }],
     taskList: [{ d: 'M8 5h10M8 11h10M8 17h10M2 5l1.5 1.5L6 3M2 11h3v3H2zM2 17h3v3H2z' }],
     headingUp: [{ d: 'M2 4v12M9 4v12M2 10h7M13 8l3-4 3 4M16 4v12' }],
@@ -277,7 +278,7 @@
     { icon: 'redo', label: '重做', action: 'redo', command: 'redo' },
     { icon: 'find', label: '查找与替换', action: 'find', command: 'toggleSearch' }
   ];
-  // 第一级只保留一个「基础格式」入口，展开第二级面板（标题 / 强调 / 列表 / 行内）。
+  // 第一级只保留一个「基础格式」入口，展开第二级面板（标题 / 强调 / 列表 / 版面微调 / 缩进 / 行内）。
   var BASIC_GROUPS = [
     { label: '标题', items: [
       { icon: 'heading1', label: '一级标题', action: 'h1', insert: 'h1' },
@@ -293,7 +294,10 @@
     { label: '列表', items: [
       { icon: 'listDash', label: '无序列表', action: 'ul-dash', insert: 'ul-dash' },
       { icon: 'listOl', label: '有序列表', action: 'ol', insert: 'ol' },
-      { icon: 'taskList', label: '任务列表', insert: 'task-list' },
+      { icon: 'taskList', label: '任务列表', insert: 'task-list' }
+    ] },
+    { label: '版面微调', items: [
+      { icon: 'lineBreak', label: '插入换行符', insert: 'linebreak' },
       { icon: 'pageBreak', label: '插入分页符', insert: 'pagebreak' }
     ] },
     { label: '缩进', items: [

@@ -591,8 +591,23 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
   ].filter(Boolean).join('\n');
 }
 
-function buildJjfCover(fm, title) {
+function jjfCoverArtwork(artwork, text) {
+  const [left, top, width, height] = artwork.box;
+  const [dx, dy, scaleX, scaleY] = artwork.fit;
+  const paths = artwork.glyphs.map(([x, y, d]) => `<path transform="translate(${x} ${y})" d="${d}"/>`).join('');
+  return `<div class="jjf-cover-artwork" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt">
+    <svg viewBox="${artwork.box.join(' ')}" style="transform:translate(${dx}pt,${dy}pt) scale(${scaleX},${scaleY})" aria-hidden="true">${paths}</svg>
+    <span class="jjf-cover-ink-text">${esc(text)}</span>
+  </div>`;
+}
+
+function buildJjfCover(fm, title, coverOutlines) {
   const value = key => esc(fmStr(fm[key]));
+  const pageTitle = (key, fallback) => {
+    const text = fmStr(fm[key]).trim() || fallback;
+    return esc(text).replace(/\r?\n/g, '<br>');
+  };
+  const english = fmStr(fm['英文名称']);
   const logo = pathToFileURL(path.join(ASSETS, 'jjf-logo.svg')).href;
   const values = field => (Array.isArray(field) ? field : [field]).map(fmStr).filter(Boolean);
   const lines = field => values(field).map(text => `<div>${esc(text)}</div>`).join('');
@@ -619,22 +634,26 @@ function buildJjfCover(fm, title) {
   const participantCount = values(fm['参加起草单位']).length;
   const separateOrganizations = participantCount > 0;
   const organizationCount = values(fm['归口单位']).length + values(principalOrganizations).length + participantCount;
-  const markedPublisher = value('发布单位') || value('发布机构');
+  const markedPublisher = fmStr(fm['发布单位'] || fm['发布机构']).trim();
+  const publisherOutline = Object.hasOwn(coverOutlines.publishers, markedPublisher) ? coverOutlines.publishers[markedPublisher] : null;
+  const publisher = publisherOutline
+    ? `<div class="jjf-cover-publisher jjf-cover-publisher-vector">${jjfCoverArtwork(publisherOutline, markedPublisher)}<small style="left:${publisherOutline.labelLeft}pt">发布</small></div>`
+    : markedPublisher ? `<div class="jjf-cover-publisher"><span class="jjf-cover-publisher-name">${[...markedPublisher].map(glyph => `<span>${esc(glyph)}</span>`).join('')}</span><small>发布</small></div>` : '';
   return `<section class="jjf-cover">
   <img class="jjf-logo" src="${logo}" alt="JJF">
-  <div class="jjf-cover-banner">中华人民共和国国家计量技术规范</div>
+  <div class="jjf-cover-banner">${jjfCoverArtwork(coverOutlines.banner, "中华人民共和国国家计量技术规范")}</div>
   <div class="jjf-cover-code">${code}</div>
   <div class="jjf-cover-names">
-    <div class="jjf-cover-title">${esc(title)}</div>
-    <div class="jjf-cover-en">${value('英文名称')}</div>
+    <div class="jjf-cover-title">${pageTitle('封面中文标题', title)}</div>
+    <div class="jjf-cover-en">${pageTitle('封面英文标题', english)}</div>
   </div>
   <div class="jjf-cover-dates">${publishing('发布', '发布日期')}${publishing('实施', '实施日期')}</div>
-  ${markedPublisher ? `<div class="jjf-cover-publisher"><span>${markedPublisher}</span><small>发布</small></div>` : ''}
+  ${publisher}
 </section>
 <section class="jjf-title-sheet">
   <div class="jjf-title-top${compact ? ' jjf-title-top-compact' : ''}">
-    <div class="jjf-title-labels"><div class="jjf-title-name">${esc(title)}</div><div class="jjf-title-en">${value('英文名称')}</div></div>
-    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span> ${replacementText}</p>` : ''}</div></div>
+    <div class="jjf-title-labels"><div class="jjf-title-name">${pageTitle('扉页中文标题', title)}</div><div class="jjf-title-en">${pageTitle('扉页英文标题', english)}</div></div>
+    <div class="jjf-title-code">${jjfTitleFrame(compact)}<div class="jjf-title-code-text"><div>${code}</div>${replacement ? `<p><span class="jjf-replaced-label">代替</span>${replacementText}</p>` : ''}</div></div>
   </div>
   <dl class="jjf-title-meta${separateOrganizations ? ' jjf-title-meta-participating' : ''}" style="--jjf-unit-count: ${organizationCount}">
     ${organizations('归口单位', fm['归口单位'])}
@@ -706,18 +725,7 @@ function finalizeJjfLayout(standard) {
     header.className = 'jjf-fixed-header';
     const leftSide = titlePage ? Boolean(page.querySelector('.jjf-authors-sheet')) : ordinal % 2 === 0;
     header.dataset.side = leftSide ? 'left' : 'right';
-    const standardText = String(standard);
-    const prefix = /^JJF\s*/i.exec(standardText);
-    if (prefix) {
-      const mark = document.createElement('strong');
-      mark.textContent = prefix[0];
-      const number = document.createElement('span');
-      number.className = 'jjf-header-number';
-      number.textContent = standardText.slice(prefix[0].length);
-      header.append(mark, number);
-    } else {
-      header.textContent = standardText;
-    }
+    header.textContent = String(standard);
     box.appendChild(header);
     if (label) {
       const footer = document.createElement('div');
@@ -1228,7 +1236,7 @@ export async function render(src, options = {}, context = {}) {
   // Author affiliations remain structured metadata; summaries live in Markdown.
   const authorsHtml = profile.paperHeader ? paperAuthorsHtml(fm, esc) : '';
   const sourceCover = fm.gb_source_cover === true || fm.gb_source_cover === 'true';
-  const coverHtml = profile.jjfDoc && eff.gbCover !== false ? buildJjfCover(fm, title) : profile.gbDoc && eff.gbCover !== false && !sourceCover ? buildCover(fm, title, eff.gbDefaults !== false, await readFile(path.join(ASSETS, 'gb-cover-banner.svg'), 'utf8'), JSON.parse(await readFile(path.join(ASSETS, 'gb-issuer-outlines.json'), 'utf8'))) : '';
+  const coverHtml = profile.jjfDoc && eff.gbCover !== false ? buildJjfCover(fm, title, JSON.parse(await readFile(path.join(ASSETS, 'jjf-cover-outlines.json'), 'utf8'))) : profile.gbDoc && eff.gbCover !== false && !sourceCover ? buildCover(fm, title, eff.gbDefaults !== false, await readFile(path.join(ASSETS, 'gb-cover-banner.svg'), 'utf8'), JSON.parse(await readFile(path.join(ASSETS, 'gb-issuer-outlines.json'), 'utf8'))) : '';
   if (profile.gbDoc && sourceCover) {
     // Unsectioned source evidence uses the body page without a generated cover.
     const header = stdno ? '@top-right { content: ' + cssString(stdno) + '; font: 10.5pt/1 var(--font-head); }' : '';
@@ -1274,7 +1282,7 @@ export async function render(src, options = {}, context = {}) {
     '    deterministicIDSeed: "md2pdf",',
     '    themeVariables: {',
     '      fontFamily: v("--font-body") || "sans-serif",',
-    '      fontSize: "15px",',
+    `      fontSize: "${profile.jjfDoc ? 12 : 15}px",`,
     '      primaryColor: v("--tint"),',
     '      primaryBorderColor: v("--accent"),',
     '      primaryTextColor: v("--ink"),',
@@ -1285,7 +1293,7 @@ export async function render(src, options = {}, context = {}) {
     '      edgeLabelBackground: v("--paper")',
     '    }',
     '  });',
-    (fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
+    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
     '    .catch(function () { window.__md2pdfMermaidReady = true; });',
     '} catch (e) { window.__md2pdfMermaidReady = true; }',
     '</script>',

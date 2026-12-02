@@ -11,7 +11,6 @@ export const GB_FONT_CHECKS = [
 export const JJF_FONT_CHECKS = [
   ...GB_FONT_CHECKS.slice(0, 3).map(([font, sample, label]) => [font, sample, label, 'custom']),
   ['9pt "JJF Fang"', '条文注', '方正仿宋_GBK', 'custom'],
-  ['14pt "JJF Latin Bold"', 'JJF', 'Times New Roman Bold', 'custom'],
   ['12pt "JJF Latin"', '123', 'Times New Roman', 'custom'],
 ];
 

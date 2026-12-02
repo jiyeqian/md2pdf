@@ -2,6 +2,16 @@
 标准号: JJF 9527—2026
 中文名称: 教学用数字电压指示器校准规范
 英文名称: Calibration Specification for Demonstration Digital Voltage Indicators Used in Laboratory Teaching and Measurement Practice
+封面英文标题: |-
+  Calibration Specification for Demonstration Digital Voltage
+  Indicators Used in Laboratory Teaching and Measurement Practice
+扉页中文标题: |-
+  教学用数字电压指示器
+  校准规范
+扉页英文标题: |-
+  Calibration Specification for Demonstration
+  Digital Voltage Indicators Used in Laboratory
+  Teaching and Measurement Practice
 全部代替标准: JJF 9527—2021
 发布日期: 2026-06-11
 实施日期: 2026-12-11

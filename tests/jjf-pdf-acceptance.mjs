@@ -38,7 +38,13 @@ async function checkTemplateEntry(url) {
       if (await evaluate(condition)) return;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    assert.fail(label);
+    const state = await evaluate(`JSON.stringify({
+      ready: window.__MD2PDF_PREVIEW_READY__,
+      status: document.querySelector('.preview-footer')?.textContent,
+      iframe: document.querySelector('#preview')?.srcdoc?.length,
+      visibility: document.querySelector('#preview')?.getBoundingClientRect().toJSON()
+    })`);
+    assert.fail(label + ' ' + state);
   };
   const navigation = await chrome.send('Page.navigate', { url });
   assert.equal(navigation.errorText, undefined);
@@ -56,6 +62,7 @@ async function checkTemplateEntry(url) {
   await waitFor(`Boolean(${card}?.querySelector('.template-card-snapshot')?.naturalWidth)`, 'JJF card and cover image loaded');
   await evaluate(`window.mdConfirmTemplate=async()=>true;${card}.querySelector('[data-create-template]').click()`);
   await waitFor(`window.mdEffectiveTemplateType === 'jjf' && !document.querySelector('[data-view=editor]').hidden && window.mdEditor.getValue().includes('JJF')`, 'JJF document opened in editor');
+  await evaluate('document.querySelector("#preview").scrollIntoView({ block: "center" })');
   await waitFor(`window.__MD2PDF_PREVIEW_READY__ && /jjf-cover/.test(document.querySelector('#preview').srcdoc)`, 'JJF preview laid out');
 }
 
@@ -213,8 +220,44 @@ try {
     const number = term.querySelector('.gb-term-number').getBoundingClientRect();
     const name = term.querySelector('.gb-term-name').getBoundingClientRect();
     const definition = term.querySelector('.gb-term-definition > p');
-    const headerNumber = root.querySelector('.jjf-header-number');
-    const headerPrefix = headerNumber.previousElementSibling;
+    const fontMatrix = Object.fromEntries([
+      ['coverBanner', '.jjf-cover-banner'], ['coverTitle', '.jjf-cover-title'],
+      ['coverEnglish', '.jjf-cover-en'], ['coverCode', '.jjf-cover-code'],
+      ['coverDates', '.jjf-cover-dates time'], ['publisher', '.jjf-cover-publisher'],
+      ['publishLabel', '.jjf-cover-publisher small'], ['title', '.jjf-title-name'],
+      ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text'],
+      ['titleLabel', '.jjf-title-meta dt'], ['titleValue', '.jjf-title-meta dd'],
+      ['draftLabel', '.jjf-author-label'], ['draftValue', '.jjf-author-name'],
+      ['tocTitle', '.toc-title'], ['tocRow', '.toc li'], ['intro', 'main h2.front'],
+      ['bodyTitle', '.gb-body-title'], ['header', '.jjf-fixed-header'],
+      ['clause', 'main > section p'], ['chapter', '.gb-first-heading'],
+      ['figureCaption', 'figure.fig > figcaption'], ['figureNote', '.gb-figure-note'],
+      ['figureText', 'figure.fig .mermaid .nodeLabel'],
+      ['tableCell', 'main td'], ['tableCaption', 'table caption'], ['note', 'main .gb-note:not(.gb-figure-note, .gb-unlabelled)'],
+      ['footnote', '.pagedjs_footnote_area .gb-footnote'], ['appendix', 'h2.appendix']
+    ].map(([key,selector]) => {
+      const element = root.querySelector(selector);
+      const style = getComputedStyle(element);
+      return [key, [style.fontFamily, pt(parseFloat(style.fontSize))]];
+    }));
+    const titleLines = Object.fromEntries([
+      ['cover', '.jjf-cover-en'], ['title', '.jjf-title-en']
+    ].map(([key,selector]) => [key, [...root.querySelector(selector).childNodes].filter(node => node.nodeType === 3).map(node => {
+      const range = document.createRange();
+      range.selectNode(node);
+      return { text: node.textContent, rows: range.getClientRects().length };
+    })]));
+    const coverGlyphs = ['.jjf-cover-banner', '.jjf-cover-publisher-vector'].map(selector =>
+      root.querySelectorAll(selector + ' svg path').length
+    );
+    const diagramLabels = [...root.querySelectorAll('figure.fig .mermaid .nodeLabel')].filter(label => label.textContent.trim()).map(label => {
+      const lineHeight = pt(parseFloat(getComputedStyle(label).lineHeight));
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      const frame = label.closest('foreignObject')?.getBoundingClientRect();
+      return { lineHeight, top: frame ? pt(text.top - frame.top) : null };
+    });
     const tableFrames = [...root.querySelectorAll('svg[data-gb-table-rules]')].map(svg =>
       [...svg.querySelectorAll('path')].filter(path => parseFloat(path.getAttribute('stroke-width')) > .7).length
     );
@@ -235,11 +278,7 @@ try {
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
-      headerNumberFont: font(headerNumber),
-      headerNumberSize: pt(parseFloat(getComputedStyle(headerNumber).fontSize)),
-      headerNumberTracking: pt(parseFloat(getComputedStyle(headerNumber).letterSpacing)),
-      headerPrefixFont: font(headerPrefix),
-      headerPrefixSize: pt(parseFloat(getComputedStyle(headerPrefix).fontSize)),
+      fontMatrix, titleLines, coverGlyphs, diagramLabels,
       reportHasSixParagraphs: root.querySelector('.jjf-form-report').querySelectorAll(':scope > p').length === 6,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
@@ -276,11 +315,30 @@ try {
   assert.equal(typography.repeatResultRows, 3);
   assert.equal(typography.repeatHeights.length, 3);
   assert.equal(typography.denseTableAlignment, 'center');
-  assert.match(typography.headerNumberFont, /^"GB Hei"/);
-  assert.equal(typography.headerNumberSize, 10.5);
-  assert.ok(Math.abs(typography.headerNumberTracking - .51) < .02);
-  assert.match(typography.headerPrefixFont, /^"JJF Latin Bold"/);
-  assert.ok(Math.abs(typography.headerPrefixSize - 10.46) < .02);
+  const fontGroups = [
+    ['GB Cover', 26, 'coverBanner'], ['GB Cover', 18, 'publisher'],
+    ['GB Hei', 26, 'coverTitle'], ['GB Hei', 22, 'title tocTitle intro'],
+    ['GB Hei', 16, 'bodyTitle'], ['GB Hei', 14, 'coverEnglish coverCode coverDates publishLabel titleEnglish titleCode titleLabel draftLabel appendix'],
+    ['GB Hei', 12, 'chapter'], ['GB Hei', 10.5, 'header tableCaption'],
+    ['GB Song', 14, 'titleValue draftValue'], ['GB Song', 12, 'tocRow clause'],
+    ['GB Song', 10.5, 'figureCaption tableCell'], ['GB Song', 9, 'figureNote figureText'],
+    ['JJF Fang', 10.5, 'note'], ['JJF Fang', 9, 'footnote']
+  ];
+  for (const [family, size, keys] of fontGroups) {
+    for (const key of keys.split(' ')) {
+      const [actualFamily, actualSize] = typography.fontMatrix[key];
+      assert.ok(actualFamily.includes(family), key + ': ' + actualFamily);
+      assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
+    }
+  }
+  assert.deepEqual(typography.coverGlyphs, [15, 12], 'cover artwork contains one path per character');
+  assert.equal(typography.diagramLabels.length, 3);
+  assert.ok(typography.diagramLabels.every(label => Math.abs(label.lineHeight - 12.15) < .03 && Number.isFinite(label.top) && label.top >= 0),
+    '9 pt diagram labels fit within their SVG containers: ' + JSON.stringify(typography.diagramLabels));
+  assert.equal(typography.titleLines.cover.length, 2);
+  assert.equal(typography.titleLines.title.length, 3);
+  for (const lines of Object.values(typography.titleLines)) assert.ok(lines.every(line => line.rows === 1), JSON.stringify(lines));
+  assert.equal(typography.titleLines.cover.map(line => line.text).join(' '), typography.titleLines.title.map(line => line.text).join(' '));
   assert.ok(typography.reportHasSixParagraphs);
   assert.ok(typography.repeatHeights.every(height => Math.abs(height - 24) < .05));
   assert.ok(Math.abs(typography.appendixTitleStep - 37.35) < .05);
@@ -447,7 +505,7 @@ body:
   if (strictFonts) {
     assert.equal(screenTables.pages, 22);
     assert.equal(printTables.pages, 22);
-    assert.deepEqual(screenTables.records.map(rows => rows.at(-1)), ['R023', 'R051', 'R064']);
+    assert.deepEqual(screenTables.records.map(rows => rows.at(-1)), ['R023', 'R050', 'R064']);
   }
 
   await chrome.send('Network.setBlockedURLs', { urls: [] });

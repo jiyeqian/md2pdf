@@ -50,6 +50,16 @@ test('explicit bibliography participates in chapter pagination',async()=>{
  assert.match(result.html,/<h2 data-chapter[^>]*>[^<]*参考文献/);
 });
 
+test('hard line breaks and page breaks work on all templates in CLI and web modes',async()=>{
+ for (const type of ['general','paper','skill','gb','jjf']) {
+  for (const webSafe of [false,true]) {
+   const result=await render('# Title\n\nA  \nB\nC\n\n<!-- pagebreak -->\n\nD',{type},{webSafe});
+   assert.match(result.html,/<p[^>]*>A<br>B\nC<\/p>/,type);
+   assert.match(result.html,/<div class="md2pdf-pagebreak" aria-hidden="true"><\/div>/,type);
+  }
+ }
+});
+
 test('standalone pagebreak is shared by CLI and web while code and inline examples stay literal',async()=>{
  const count=html=>(html.match(/<div class="md2pdf-pagebreak" aria-hidden="true"><\/div>/g)||[]).length;
  for(const webSafe of [false,true]){

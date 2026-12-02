@@ -1,16 +1,14 @@
 /* Common geometry of the 2024–2025 calibration specifications. Measurements
    are from the A4 sheet in PDF points, before browser display zoom. */
 @font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
-@font-face { font-family: "JJF Latin Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
 @font-face { font-family: "JJF Fang"; src: local("FZFSK--GBK1-0"), local("方正仿宋_GBK"), local("方正仿宋_GBK Regular"); font-style: normal; font-weight: 400; }
 :root {
   --font-body: "GB Song", "SimSun", "Songti SC", serif;
-  --font-head: "JJF Latin Bold", "GB Hei", "SimHei", "Heiti SC", sans-serif;
+  --font-head: "GB Hei", "SimHei", "Heiti SC", sans-serif;
   --font-title: "GB Cover", "SimSun", "Songti SC", serif;
   --jjf-western: "JJF Latin", "Times New Roman", serif;
-  --jjf-western-bold: "JJF Latin Bold", "Times New Roman", serif;
 }
-body { font-size: 11.96pt; line-height: 18.05pt; }
+body { font-size: 12pt; line-height: 18.05pt; }
 @page jjf-cover { margin: 0; }
 @page jjf-title { margin: 95.54pt 67.2pt 54pt 70.89pt; }
 @page gb-body { margin-bottom: 22mm; }
@@ -30,37 +28,46 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
   transform: translate(-.46pt, -.12pt) scaleX(.999);
   transform-origin: top left;
 }
-.jjf-cover-banner { position: absolute; top: 116.5pt; left: 71.77pt; width: 466.36pt; font: 26.95pt/1 var(--font-title); white-space: nowrap; transform: scaleX(1.135); }
-.jjf-cover-code { position: absolute; top: 167.7pt; left: 385.5pt; font: 13.95pt/1 var(--jjf-western-bold); letter-spacing: .13pt; }
+/* The measured paths use A4 page coordinates in points. Preserve text for search and copy. */
+.jjf-cover-artwork { position: absolute; font: inherit; white-space: nowrap; }
+.jjf-cover-artwork svg { display: block; width: 100%; height: 100%; }
+.jjf-cover-ink-text { position: absolute; inset: 0; color: rgba(0,0,0,.001); font: inherit; }
+.jjf-cover-banner { font: 26pt/34pt var(--font-title); }
+.jjf-cover-code { position: absolute; top: 167.7pt; left: 385.5pt; font: 14pt/1 var(--font-head); letter-spacing: .13pt; }
 .jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 71.27pt; width: 466.36pt; border-top: .763pt solid #000; }
 .jjf-cover::before { top: 207.05pt; }
 .jjf-cover::after { top: 720.73pt; }
 .jjf-cover-names { position: absolute; top: 312.5pt; left: 71.27pt; width: 466.36pt; }
-.jjf-cover-title { font: 27.32pt/32.67pt var(--font-head); text-wrap: balance; }
-.jjf-cover-en { max-width: 410pt; margin: 21pt auto 0; font: 13.95pt/19.1pt var(--jjf-western-bold); text-wrap: balance; }
-.jjf-cover-dates { position: absolute; top: 699.7pt; left: 96pt; width: 414.2pt; display: flex; justify-content: space-between; font: 13.95pt/1 var(--font-head); }
-.jjf-cover-dates time { font-family: var(--jjf-western); letter-spacing: .31pt; }
-.jjf-cover-publisher { position: absolute; top: 744.7pt; left: 74.9pt; width: 466.36pt; font: 17.95pt/24pt var(--font-title); letter-spacing: 8pt; }
-.jjf-cover-publisher small { margin-left: 11pt; font: 13.95pt/1 var(--font-head); letter-spacing: 6pt; }
+.jjf-cover-title { font: 26pt/32.67pt var(--font-head); text-wrap: balance; }
+.jjf-cover-en { max-width: 455pt; margin: 21pt auto 0; font: 14pt/19.1pt var(--font-head); text-wrap: balance; }
+.jjf-cover-dates { position: absolute; top: 699.7pt; left: 96pt; width: 414.2pt; display: flex; justify-content: space-between; font: 14pt/1 var(--font-head); }
+.jjf-cover-dates time { letter-spacing: .31pt; }
+.jjf-cover-publisher { position: absolute; top: 745.4pt; left: 74.9pt; width: 466.36pt; font: 18pt/24pt var(--font-title); }
+.jjf-cover-publisher-name { display: inline-flex; gap: 8.55pt; white-space: pre; }
+.jjf-cover-publisher-name > span { display: inline-block; transform: scale(1.09,.95); }
+.jjf-cover-publisher small { margin-left: 11pt; font: 14pt/1 var(--font-head); letter-spacing: 6pt; }
+.jjf-cover-publisher-vector { inset: 0; width: auto; pointer-events: none; }
+.jjf-cover-publisher-vector :is(.jjf-cover-ink-text, small) { pointer-events: auto; }
+.jjf-cover-publisher-vector small { position: absolute; top: 748.5pt; margin: 0; }
 
-.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 13.95pt/28.14pt var(--font-body); }
+.jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 14pt/28.14pt var(--font-body); }
 .jjf-title-sheet { height: 688pt; }
 .jjf-title-top { position: relative; height: 168.1pt; border-bottom: .763pt solid #000; }
 .jjf-title-labels { position: absolute; top: 1pt; left: 0; width: 312.5pt; height: 147pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
-.jjf-title-name { font: 20.8pt/31.4pt var(--font-head); text-wrap: balance; transform: translateY(10.4pt); }
-.jjf-title-en { max-width: 270pt; margin: 11pt auto 0; font: 13.95pt/28.11pt var(--jjf-western-bold); white-space: pre-line; text-wrap: balance; }
+.jjf-title-name { font: 22pt/31.4pt var(--font-head); text-wrap: balance; transform: translateY(10.4pt); }
+.jjf-title-en { max-width: 310pt; margin: 11pt auto 0; font: 14pt/28.11pt var(--font-head); white-space: pre-line; text-wrap: balance; }
 .jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; min-height: 62.56pt; display: grid; place-items: center; text-align: center; padding: 4pt 5pt; }
 .jjf-title-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-.jjf-title-code-text { position: relative; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font: 13.95pt/19.96pt var(--jjf-western-bold); letter-spacing: .36pt; }
-.jjf-title-code-text p { margin: 0; font: inherit; letter-spacing: .08pt; text-align: center; }
-.jjf-title-code-text .jjf-replaced-label { font: 13.95pt var(--font-body); letter-spacing: 0; white-space: nowrap; }
+.jjf-title-code-text { position: relative; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font: 14pt/19.96pt var(--font-head); letter-spacing: .36pt; }
+.jjf-title-code-text p { margin: 0; font: inherit; letter-spacing: -.25pt; text-align: center; }
+.jjf-title-code-text .jjf-replaced-label { font: 14pt var(--font-body); letter-spacing: 0; white-space: nowrap; }
 .jjf-replaced-number { white-space: nowrap; }
 .jjf-title-top-compact .jjf-title-code { width: 124.78pt; }
 .jjf-title-top-compact .jjf-title-labels { width: 324pt; }
 /* Center the nominal unit rows. A continuation line adds 20 pt within its own row. */
 .jjf-title-meta { position: absolute; top: calc(423.6pt - var(--jjf-unit-count, 0) * 14.07pt); left: 56.2pt; right: 21pt; display: grid; grid-template-columns: 69.76pt minmax(0, 1fr); margin: 0; }
-.jjf-title-meta-participating { grid-template-columns: 97.67pt minmax(0, 1fr); }
-.jjf-title-meta dt { display: flex; justify-content: space-between; font-family: var(--font-head); }
+.jjf-title-meta-participating { grid-template-columns: 98.5pt minmax(0, 1fr); }
+.jjf-title-meta dt { display: flex; justify-content: space-between; font-family: var(--font-head); white-space: nowrap; }
 .jjf-title-meta-participating dt:first-child span { flex: 1; text-align: justify; text-align-last: justify; }
 .jjf-title-meta dd { margin: 0; }
 .jjf-title-meta dd > div { line-height: 19.96pt; padding-block: 4.09pt; }
@@ -81,9 +88,7 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
 .jjf-author-name { display: inline-block; min-width: 42pt; }
 .jjf-author-name-short { text-align: justify; text-align-last: justify; }
 
-.jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; padding-top: 1.5pt; border-bottom: .763pt solid #000; text-align: center; font: 10.46pt/1 var(--jjf-western); }
-.jjf-header-number { font-family: "GB Hei", "SimHei", "Heiti SC", sans-serif; font-size: 10.5pt; letter-spacing: .51pt; }
-.jjf-fixed-header strong { font-family: var(--jjf-western-bold); font-weight: 400; }
+.jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; padding-top: 1.5pt; border-bottom: .763pt solid #000; text-align: center; font: 10.5pt/1 var(--font-head); letter-spacing: .51pt; }
 .jjf-fixed-header[data-side="left"] { left: 66.9pt; }
 .jjf-folio { position: absolute; bottom: 45pt; font: 10.5pt/1 var(--jjf-western); }
 .jjf-folio[data-side="left"] { left: 24mm; }
@@ -92,9 +97,9 @@ body { font-size: 11.96pt; line-height: 18.05pt; }
 .pagedjs_pages a[data-jjf-note]::after { content: attr(data-jjf-note) !important; }
 .toc, main > section.gb-toc-section { break-before: page; }
 main > section:has(> .gb-body-heading) { break-before: page; }
-h2 { font-size: 11.96pt; }
+h2 { font-size: 12pt; }
 .toc { --jjf-toc-line: 18.05pt; }
-.toc li, .toc li.toc-level-0:not(.toc-float) { font-size: 11.96pt; line-height: var(--jjf-toc-line); padding: 0; }
+.toc li, .toc li.toc-level-0:not(.toc-float) { font-size: 12pt; line-height: var(--jjf-toc-line); padding: 0; }
 .toc li a { line-height: inherit; }
 .toc li a .toc-dots { line-height: 1; }
 .toc li.toc-level-1 > a, .toc li.toc-level-2 > a { margin-left: 0; }
@@ -102,17 +107,18 @@ h2 { font-size: 11.96pt; }
 .toc li.toc-level-1 .jjf-toc-number { min-width: 30.5pt; }
 .toc li.toc-level-2 .jjf-toc-number { min-width: 42.5pt; }
 .toc .jjf-toc-appendix { display: inline-block; min-width: 48pt; }
-.toc li a::after { width: 23pt; margin-left: 0; text-align: center; font: 11.96pt/1 var(--jjf-western); }
+.toc li a::after { width: 23pt; margin-left: 0; text-align: center; font: 12pt/1 var(--jjf-western); }
 main > section { margin-bottom: 0; }
 main h2:not(.front, .appendix, .back, .body-start) { margin: 9pt 0; line-height: 18.05pt; }
 .gb-body-heading { margin-bottom: 9.25pt; }
 main h2.body-start { line-height: 18.05pt; }
-main :is(h3, h4, h5, h6) { margin: 0; font: 11.96pt/18.05pt "JJF Latin", var(--font-body); color: #000; }
-.toc-title, h2.front { font-size: 20.8pt; letter-spacing: 2em; text-indent: 2em; }
+main :is(h3, h4, h5, h6) { margin: 0; font: 12pt/18.05pt "JJF Latin", var(--font-body); color: #000; }
+.toc-title, main h2.toc-title, h2.front { font-size: 22pt; letter-spacing: 2em; text-indent: 2em; }
 .toc-title, h2.front { transform: translateY(2.1pt); }
-table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.46pt; }
+table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.5pt; }
+main table p { font-size: 10.5pt; }
 main table { margin-block: 1.1pt 5pt; }
-table caption { padding-bottom: 1.1pt; }
+table caption { font: 10.5pt/1.62 var(--font-head); padding-bottom: 1.1pt; }
 main p.jjf-table-group-title { font: 10.5pt/18.05pt var(--font-head); text-indent: 0; text-align: center; break-after: avoid; }
 /* The official recording forms fit on A4 by wrapping
    labels inside cells. Leave ordinary Markdown table headers unchanged. */
@@ -145,11 +151,11 @@ table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) > tr.g
   column-gap: 15.5pt;
   break-inside: avoid;
   break-after: avoid;
-  font: 11.96pt/18.05pt "JJF Latin", var(--font-body);
+  font: 12pt/18.05pt "JJF Latin", var(--font-body);
 }
 .jjf-term-heading > div { font: inherit; text-indent: 0; }
 .jjf-term-heading .gb-term-number { white-space: nowrap; }
-.gb-term-definition, .gb-term-definition > .gb-unlabelled { font: 11.96pt/18.05pt "JJF Latin", var(--font-body); }
+.gb-term-definition, .gb-term-definition > .gb-unlabelled { font: 12pt/18.05pt "JJF Latin", var(--font-body); }
 .gb-term-definition > .gb-note:not(.gb-unlabelled) { line-height: 16.5pt; }
 main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
   display: block;
@@ -157,13 +163,18 @@ main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
   text-indent: 2em;
 }
 figure.fig { margin-bottom: 0; }
+figure.fig svg .nodeLabel, figure.fig svg .nodeLabel p,
+figure.fig svg .edgeLabel, figure.fig svg .edgeLabel p {
+  font: 9pt/1.35 var(--font-body) !important;
+}
 figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
-.gb-figure-note .gb-label { font-family: var(--font-body); }
 .gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }
 .gb-note .gb-label { font-family: inherit; }
+.gb-figure-note, .gb-figure-footnote { font: 9pt/16.5pt var(--font-body); }
+.gb-figure-note .gb-label, .gb-figure-footnote .gb-label { font-family: inherit; }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
-.gb-table-note { font: 10.46pt/16.9pt "JJF Fang", var(--font-body); }
+.gb-table-note { font: 10.5pt/16.9pt "JJF Fang", var(--font-body); }
 .gb-table-note .gb-label { font-family: inherit; }
 main .gb-table-note[data-gb-note-align="left"] > p {
   display: block;
@@ -174,15 +185,15 @@ main .gb-equation.jjf-split-equation { display: block; break-inside: auto; }
 .jjf-split-equation .gb-equation-formula { font-size: .9em; }
 .jjf-split-equation .gb-equation-formula, .jjf-split-equation .gb-equation-legend-title { break-after: avoid; }
 .gb-equation-leader { display: none; }
-main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 11.96pt/18.05pt var(--font-body); }
+main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font: 12pt/18.05pt var(--font-body); }
 main .gb-equation table.gb-equation-legend tbody td.gb-equation-dash { padding-right: 0; }
 main mjx-container[display="true"] { margin-block: .35em !important; }
 main .gb-equation-formula mjx-container[display="true"] { margin-block: .26em !important; }
-.gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); }
+.gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); font-size: 9pt; }
 .pagedjs_footnote_content { border-top: 0 !important; }
 
 .toc:has(+ main > section:first-child > .gb-body-heading) { break-after: page; }
-h2.appendix { margin: 0 0 17.24pt; padding-top: 2.4pt; text-align: left; font: 13.95pt/18.05pt var(--font-head); }
+h2.appendix { margin: 0 0 17.24pt; padding-top: 2.4pt; text-align: left; font: 14pt/18.05pt var(--font-head); }
 .gb-appendix-title { margin-top: 19.3pt; text-align: center; }
 main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
 main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
@@ -194,18 +205,18 @@ h2[data-gb-role="additional"] { text-align: left; letter-spacing: 0; font: 12pt/
 main .jjf-form p { text-indent: 0; }
 .jjf-form-report { position: relative; height: 606.5pt; font: 9.6pt/16.6pt var(--font-body); }
 main .jjf-form-report > p { position: absolute; margin: 0; }
-main .jjf-form-report > p:first-child { top: 108.85pt; width: 100%; text-align: center; font: 13.95pt/19pt var(--font-head); }
+main .jjf-form-report > p:first-child { top: 108.85pt; width: 100%; text-align: center; font: 14pt/19pt var(--font-head); }
 main .jjf-form-report > p:nth-child(2) { top: 128.25pt; width: 100%; text-align: right; white-space: pre-wrap; }
 main .jjf-form-report > p:nth-child(3) { top: 244.5pt; left: 100pt; }
 main .jjf-form-report > p:nth-child(4) { top: 545.57pt; left: 130pt; }
 main .jjf-form-report > p:nth-child(5) { top: 526.8pt; left: 50%; white-space: pre-wrap; }
 main .jjf-form-report > p:last-child { top: 598.25pt; line-height: 10pt; }
 .jjf-form-instructions { padding-top: 55.6pt; }
-main .jjf-form-instructions > p:first-child { font: 13.95pt/19pt var(--font-head); text-align: center; }
+main .jjf-form-instructions > p:first-child { font: 14pt/19pt var(--font-head); text-align: center; }
 main .jjf-form-instructions > p:not(:first-child) { margin-left: 23.9pt; line-height: 16.5pt; }
 main .jjf-form-instructions > p:nth-child(2) { margin-top: 3.3pt; }
 .jjf-form-certificate { position: relative; height: 56pt; }
-main .jjf-form-certificate > p:first-child { padding-top: 9.45pt; text-align: center; font: 11.96pt/18.05pt var(--font-head); }
+main .jjf-form-certificate > p:first-child { padding-top: 9.45pt; text-align: center; font: 12pt/18.05pt var(--font-head); }
 main .jjf-form-certificate > p:not(:first-child) { position: absolute; top: 36.6pt; text-indent: 2em; }
 main .jjf-form-certificate > p:nth-child(3) { left: 47%; }
 main .jjf-form-certificate + table + p { text-align: center; text-indent: 0; margin-top: 14.1pt; }
