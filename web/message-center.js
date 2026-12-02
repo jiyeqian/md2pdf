@@ -509,17 +509,6 @@
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
     return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
   }
-  function detailSection(dialog, label) {
-    const section = document.createElement('section');
-    section.className = 'md-messages-detail-section';
-    const heading = document.createElement('header');
-    const title = document.createElement('h3');
-    title.textContent = label;
-    heading.append(title);
-    section.append(heading);
-    dialog.append(section);
-    return section;
-  }
   function showTimeline(list, entries) {
     const rowHeight = 27;
     const viewport = list.parentElement;
@@ -607,18 +596,18 @@
   function showEntry(item, button, timelineOnly) {
     if (!window.mdStatus?.showDetails) return;
     window.mdStatus.showDetails(button, {
-      text:item.text,
-      label:timelineOnly ? '发生时间' : '消息详情',
-      hideSummary:timelineOnly,
+      label:timelineOnly ? '发生时间' : '处理策略',
+      hideSummary:true,
       className:timelineOnly ? 'md-messages-time-dialog' : 'md-messages-dialog',
       focusFallback:viewport,
       renderDetails(dialog) {
         if (timelineOnly) appendTimeline(dialog, item);
         else if (needsStrategy(item)) {
-          const section = detailSection(dialog, '处理策略');
+          const heading = document.createElement('h2');
+          heading.textContent = '处理策略';
           const advice = document.createElement('p');
           advice.textContent = strategy(item);
-          section.append(advice);
+          dialog.append(heading, advice);
         }
       }
     });

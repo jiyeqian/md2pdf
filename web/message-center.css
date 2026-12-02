@@ -70,13 +70,9 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
   .md-messages-strip .md-messages-tags + .md-messages-tags { padding-inline-start:8px; border-inline-start:1px solid #dbe2ed; }
 }
 .md-messages-dialog { width:min(440px,calc(100vw - 24px)); padding:18px; }
-.md-messages-dialog > p:first-child { margin:0 0 12px; font-size:15px; font-weight:600; line-height:1.45; color:#233e60; }
-.md-messages-dialog .md-messages-detail-section { padding:8px 0; border-top:1px solid #e6ecf3; }
-.md-messages-detail-section header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px; }
-.md-messages-detail-section h3 { margin:0; color:#385675; font-size:13px; }
-.md-messages-dialog .md-messages-detail-section p { margin:0; line-height:1.55; }
+.md-messages-dialog > h2 { margin:0 0 8px; font-size:15px; font-weight:600; line-height:1.45; color:#233e60; }
+.md-messages-dialog > p { line-height:1.55; }
 .md-messages-timeline { max-height:40dvh; overflow:auto; border:1px solid #e6ecf3; border-radius:6px; }
-.md-messages-detail-section .md-messages-times { position:relative; list-style:none; margin:0; padding:0; }
 .md-messages-times li { position:absolute; inset-inline:0; display:grid; grid-template-columns:4ch minmax(0,1fr) auto; align-items:center; gap:6px; padding:0 8px; border-bottom:1px solid #e6ecf3; font-size:13px; font-variant-numeric:tabular-nums; }
 .md-messages-times li[aria-posinset="1"]:last-child { border-bottom:0; }
 .md-messages-times time { white-space:nowrap; }
