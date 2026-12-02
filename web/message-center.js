@@ -52,7 +52,7 @@
         <div class="md-messages-actions">
           <button type="button" data-action="read">已读全部</button>
           <button type="button" data-action="clear">清空消息</button>
-          <button type="button" data-action="undo" hidden>撤销清空</button>
+          <button type="button" data-action="undo" hidden>撤销删除</button>
         </div>
       </div>
       <div class="md-messages-table" role="table" aria-label="消息列表">
@@ -75,8 +75,7 @@
   const textOrder = new Intl.Collator('zh-CN', {numeric:true});
   const dateOptions = {timeZone:'Asia/Shanghai', year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false};
   const dates = new Intl.DateTimeFormat('zh-CN', dateOptions);
-  const timelineDate = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit'});
-  const timelineClock = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
+  const timelineTime = new Intl.DateTimeFormat('zh-CN', {...dateOptions, month:'2-digit', day:'2-digit'});
   let sortColumn = 'time', ascending = false, shown = [], renderFrame = 0;
   let firstRendered = -1, lastRendered = -1;
   function action(label, data) {
@@ -92,7 +91,7 @@
   const filterGroups = [
     {name:'source', title:'来源', all:'全部来源', values:sources},
     {name:'level', title:'级别', all:'全部级别', values:levels},
-    {name:'reading', title:'阅读状态', all:'全部', values:{unread:'未读', read:'已读'}}
+    {name:'reading', title:'阅读状态', all:'全部状态', values:{unread:'未读', read:'已读'}}
   ].map(({name, title, all, values}) => {
     const bar = strip.querySelector(`[data-filter-group="${name}"]`);
     const section = document.createElement('section');
@@ -124,14 +123,29 @@
     more.classList.toggle('has-filter', filterGroups.some(({buttons}) =>
       buttons.some(({inline}) => inline.hidden && inline.dataset.value !== 'all' && inline.getAttribute('aria-pressed') === 'true')));
   }
+  const narrowFilters = matchMedia('(max-width:600px)');
   function fitFilters() {
     if (panel.hidden) return;
     more.hidden = true;
     for (const {bar, buttons} of filterGroups) {
       bar.hidden = false;
+      bar.classList.remove('has-more');
       for (const {inline} of buttons) inline.hidden = false;
     }
-    if (strip.scrollWidth > strip.clientWidth) {
+    if (narrowFilters.matches) {
+      const first = filterGroups.find(({bar}) => bar.scrollWidth > bar.clientWidth);
+      more.hidden = !first;
+      if (first) {
+        first.bar.classList.add('has-more');
+        more.style.setProperty('--md-messages-more-top', first.bar.offsetTop + 'px');
+        for (const {bar, buttons} of filterGroups) {
+          for (const {inline} of [...buttons].reverse()) {
+            if (bar.scrollWidth <= bar.clientWidth) break;
+            inline.hidden = true;
+          }
+        }
+      }
+    } else if (strip.scrollWidth > strip.clientWidth) {
       more.hidden = false;
       for (const {bar, buttons} of [...filterGroups].reverse()) {
         for (const {inline} of [...buttons].reverse()) {
@@ -162,6 +176,7 @@
     event.preventDefault();
     closeOverflow({focus:true});
   });
+  narrowFilters.addEventListener('change', fitFilters);
   new ResizeObserver(fitFilters).observe(panel.querySelector('.md-messages-filters'));
   syncFilterButtons();
   for (const [key, label] of Object.entries(columns)) {
@@ -170,6 +185,10 @@
     cell.append(action(label, {sort:key}));
     header.append(cell);
   }
+  const actionHeader = document.createElement('div');
+  actionHeader.setAttribute('role', 'columnheader');
+  actionHeader.setAttribute('aria-label', '操作');
+  header.append(actionHeader);
   let pending = Promise.resolve();
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('md2pdf-message-history') : null;
   function combine(current, earlier) {
@@ -279,26 +298,31 @@
     const anchorIndex = indexAt(viewport.scrollTop, height);
     const anchor = viewport.scrollTop > 0 ? shown[anchorIndex]?.id : '';
     const offset = viewport.scrollTop - rowOffset(anchorIndex, height);
-    const runs = new Set();
+    const runs = new Map();
     const summaries = new Map();
     shown = [];
     for (const item of items) {
       if ((source !== 'all' && item.source !== source) || (level !== 'all' && item.level !== level) || (readFilter !== 'all' && item.unread !== (readFilter === 'unread'))) continue;
       const autoPreview = item.source === 'preview' && item.level === 'info' && (item.run || item.key === 'preview:layout');
       if (!autoPreview) { shown.push(item); continue; }
-      if (item.run && runs.has(item.run)) continue;
-      if (item.run) runs.add(item.run);
+      if (item.run && runs.has(item.run)) {
+        runs.get(item.run).recordIds.push(item.id);
+        continue;
+      }
 
       const key = 'preview-summary:' + JSON.stringify([item.key, item.text]);
       let summary = summaries.get(key);
       if (!summary) {
-        summary = {...item, id:key, count:0, legacyTime:0, runTimes:[], historyIds:[]};
+        summary = {...item, id:key, count:0, legacyTime:0, runTimes:[], historyIds:[], recordIds:[]};
         summaries.set(key, summary);
         shown.push(summary);
       }
       summary.count += item.run ? 1 : item.count;
-      if (item.run) summary.runTimes.push(item.time);
-      else {
+      summary.recordIds.push(item.id);
+      if (item.run) {
+        runs.set(item.run, summary);
+        summary.runTimes.push(item.time);
+      } else {
         summary.historyIds.push(item.id);
         summary.legacyTime = Math.max(summary.legacyTime, item.legacyTime || 0);
       }
@@ -375,7 +399,14 @@
       recovered.textContent = '已恢复';
       cell.append(recovered);
     }
-    row.append(time, origin, label, cell);
+    const actions = messageCell(document.createElement('div'));
+    actions.className = 'md-messages-row-actions';
+    const remove = action('×', {remove:item.id});
+    remove.className = 'md-messages-remove';
+    remove.title = '删除此条消息';
+    remove.setAttribute('aria-label', '删除此条消息');
+    actions.append(remove);
+    row.append(time, origin, label, cell, actions);
     return row;
   }
   function rowOffset(index, height) {
@@ -464,29 +495,71 @@
     dialog.append(section);
     return section;
   }
+  function showTimeline(list, entries) {
+    const rowHeight = 27;
+    const viewport = list.parentElement;
+    list.style.height = entries.length * rowHeight + 'px';
+    viewport.hidden = false;
+    let lastStart = -1, lastEnd = -1;
+    function paintTimes() {
+      const top = viewport.scrollTop;
+      const start = Math.max(0, Math.floor(top / rowHeight) - 3);
+      const end = Math.min(entries.length, Math.ceil((top + viewport.clientHeight) / rowHeight) + 3);
+      if (start === lastStart && end === lastEnd) return;
+      lastStart = start;
+      lastEnd = end;
+      const rows = document.createDocumentFragment();
+      for (let index = start; index < end; index++) {
+        const row = document.createElement('li');
+        row.setAttribute('aria-posinset', String(index + 1));
+        row.setAttribute('aria-setsize', String(entries.length));
+        row.style.top = index * rowHeight + 'px';
+        row.style.height = rowHeight + 'px';
+        const sequence = document.createElement('span');
+        sequence.className = 'md-messages-time-number';
+        sequence.textContent = String(index + 1);
+        const clock = document.createElement('time');
+        const date = new Date(entries[index]);
+        clock.dateTime = date.toISOString();
+        clock.textContent = timelineTime.format(date);
+        const zone = document.createElement('span');
+        zone.className = 'md-messages-time-zone';
+        zone.textContent = 'UTC+8';
+        row.append(sequence, clock, zone);
+        rows.append(row);
+      }
+      list.replaceChildren(rows);
+    }
+    let frame = 0;
+    viewport.addEventListener('scroll', () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; paintTimes(); });
+    }, {passive:true});
+    const resize = new ResizeObserver(paintTimes);
+    resize.observe(viewport);
+    viewport.closest('dialog').addEventListener('close', () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    }, {once:true});
+    paintTimes();
+  }
   function appendTimeline(dialog, item) {
-    const section = detailSection(dialog, '北京时间');
+    const section = document.createElement('section');
+    section.className = 'md-messages-detail-section';
+    dialog.append(section);
+    const viewport = document.createElement('div');
+    viewport.className = 'md-messages-timeline';
+    viewport.tabIndex = 0;
+    viewport.hidden = true;
+    viewport.setAttribute('aria-label', '逐次发生时间，北京时间');
     const times = document.createElement('ol');
     times.className = 'md-messages-times';
-    times.hidden = true;
-    section.append(times);
+    viewport.append(times);
+    section.append(viewport);
     void Promise.all((item.historyIds || [item.id]).map(readOccurrences)).then(histories => {
-      const entries = [...(item.runTimes || []), ...histories.flat()];
-      if (!dialog.isConnected) return;
-      for (const time of [...entries].sort((a, b) => b - a)) {
-        const row = document.createElement('li');
-        const clock = document.createElement('time');
-        const date = new Date(time);
-        clock.dateTime = date.toISOString();
-        const day = document.createElement('span');
-        day.textContent = timelineDate.format(date);
-        const preciseTime = document.createElement('span');
-        preciseTime.textContent = timelineClock.format(date);
-        clock.append(day, preciseTime);
-        row.append(clock);
-        times.append(row);
-      }
-      times.hidden = !entries.length;
+      if (!dialog.isConnected || !dialog.open) return;
+      const entries = [...(item.runTimes || []), ...histories.flat()].sort((a, b) => b - a);
+      if (entries.length) showTimeline(times, entries);
       const missing = Math.max(0, item.count - entries.length);
       if (missing) {
         const legacy = document.createElement('p');
@@ -494,7 +567,7 @@
         legacy.textContent = '旧记录 ' + missing + ' 次，' + (item.legacyTime ? '仅存最近一次' : '无逐次时间');
         if (item.legacyTime) {
           const last = document.createElement('span');
-          last.textContent = dates.format(new Date(item.legacyTime));
+          last.textContent = timelineTime.format(new Date(item.legacyTime)) + ' UTC+8';
           legacy.append(last);
         }
         section.append(legacy);
@@ -559,10 +632,29 @@
     const item = items.find(item => item.source === category && item.key === key && (!scope || item.run === scope) && !item.resolved && ['warning', 'error'].includes(item.level));
     if (item) { item.resolved = true; save([item], [], {fields:['resolved']}); render(); }
   }
+  function removeMessages(ids) {
+    const removed = new Set(ids);
+    previous = {
+      items:items.filter(item => removed.has(item.id)),
+      events:[],
+      fallback:new Map(ids.filter(id => memoryTimes.has(id)).map(id => [id, memoryTimes.get(id)]))
+    };
+    for (const id of ids) memoryTimes.delete(id);
+    items = items.filter(item => !removed.has(item.id));
+    save([], ids, {removed:previous.events});
+  }
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const { action:command, entry, expand, filter, value, sort } = button.dataset;
+    const { action:command, entry, expand, filter, value, sort, remove } = button.dataset;
+    if (remove) {
+      const item = shown.find(candidate => candidate.id === remove);
+      if (!item) return;
+      removeMessages(item.recordIds || [item.id]);
+      render();
+      viewport.focus({preventScroll:true});
+      return;
+    }
     if (entry) {
       const item = shown.find(candidate => candidate.id === entry);
       if (item) showEntry(item, button);
@@ -591,12 +683,7 @@
       changed.forEach(item => { item.unread = false; });
       save(changed, [], {fields:['unread']});
     }
-    if (command === 'clear') {
-      previous = {items, events:[], fallback:new Map(memoryTimes)};
-      memoryTimes.clear();
-      items = [];
-      save([], previous.items.map(item => item.id), {removed:previous.events});
-    }
+    if (command === 'clear') removeMessages(items.map(item => item.id));
     if (command === 'undo' && previous) {
       const combined = new Map(items.map(item => [item.id, item]));
       for (const item of previous.items) {

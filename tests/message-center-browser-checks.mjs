@@ -98,26 +98,29 @@ try {
         return {overflow:document.documentElement.scrollWidth > innerWidth, width:content.width, viewport:innerWidth, bottom:footer.bottom, height:innerHeight, order:footer.top>=content.bottom};
       })()`);
       assert.ok(!geometry.overflow && geometry.width === geometry.viewport && geometry.order && geometry.bottom <= geometry.height + 1, JSON.stringify(geometry));
-      await wait(`!${panel}.querySelector('.md-messages-more').hidden`);
-      for (const width of [447, 640, 760, 900, 1440, 320]) {
+      for (const width of [447, 640, 760, 900, 1440, 320, 240]) {
         await browser.send('Emulation.setDeviceMetricsOverride', {width,height:660,deviceScaleFactor:1,mobile:false});
         await wait(`innerWidth===${width}`);
         await wait(`(() => {
           const strip = ${panel}.querySelector('.md-messages-strip');
           const more = ${panel}.querySelector('.md-messages-more');
+          const bars = [...strip.querySelectorAll('[data-filter-group]:not([hidden])')];
           const visible = [...strip.querySelectorAll('button')].filter(button=>button.getClientRects().length);
-          if (!more.hidden) visible.push(more);
-          const bounds = visible.map(button=>button.getBoundingClientRect());
-          return bounds.length>1 && strip.scrollWidth<=strip.clientWidth &&
-            bounds.every(rect=>Math.abs(rect.top-bounds[0].top)<1 && rect.right<=innerWidth) &&
-            (${width}===1440 ? more.hidden && bounds.length===14 : ${width}!==320 || !more.hidden);
+          const rows = new Set(visible.map(button=>Math.round(button.getBoundingClientRect().top)));
+          const fits = bars.every(bar=>bar.scrollWidth<=bar.clientWidth);
+          if (${width}<=600) return bars.length===3 && rows.size===3 && fits &&
+            bars.every(bar=>getComputedStyle(bar).borderInlineStartWidth==='0px') && (${width}!==240 || !more.hidden);
+          return rows.size===1 && fits && strip.scrollWidth<=strip.clientWidth &&
+            (${width}!==1440 || more.hidden && visible.length===14);
         })()`);
       }
       await evaluate(`${panel}.querySelector('.md-messages-more').click()`);
-      const readingLabels = await evaluate(`[...${panel}.querySelectorAll('.md-messages-overflow button[data-filter=reading]:not([hidden])')].map(button=>button.textContent)`);
-      assert.deepEqual(readingLabels, ['全部','未读','已读']);
       await browser.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
       assert.ok(await evaluate(`${panel}.querySelector('.md-messages-overflow').hidden && document.activeElement===${panel}.querySelector('.md-messages-more')`));
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:320,height:660,deviceScaleFactor:1,mobile:false});
+      await wait('innerWidth===320');
+      const readingLabels = await evaluate(`[...${panel}.querySelectorAll('.md-messages-strip button[data-filter=reading]')].map(button=>button.textContent)`);
+      assert.deepEqual(readingLabels, ['全部状态','未读','已读']);
       await evaluate(`${panel}.querySelector('[data-action=clear]').click();${panel}.querySelector('[data-action=undo]').click()`);
       await tag('level', 'all');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。')`), 'clear can be undone');
@@ -136,15 +139,29 @@ try {
       const row = `[...${panel}.querySelectorAll('.md-messages-item')].filter(node=>node.textContent.includes('完成排版测试'))`;
       assert.equal(await evaluate(`(${row}).length`),1);
       assert.ok(await evaluate(`(${row})[0].querySelector('.md-messages-count').textContent==='×4' && !${panel}.textContent.includes('等待排版测试')`));
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:240,height:660,deviceScaleFactor:1,mobile:false});
+      await wait('innerWidth===240');
       await evaluate(`(${row})[0].querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length===4`);
       const expected = [3,2,1,0].map(index=>baseTime+index*1000+3);
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime))`),expected);
       const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time span:last-child')].map(node=>node.textContent)`),expected.map(time=>clock.format(new Date(time))));
-      assert.ok(await evaluate(`document.querySelector('.md-status-details[open]').textContent.includes('北京时间') && !document.querySelector('.md-status-details[open]').textContent.includes('操作步骤')`));
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(node=>node.textContent.split(' ').at(-1))`),expected.map(time=>clock.format(new Date(time))));
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-messages-time-number')].map(node=>node.textContent)`),['1','2','3','4']);
+      assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-time-zone')].every(node=>node.textContent==='UTC+8')`));
+      const timelineGeometry = await evaluate(`[...document.querySelectorAll('.md-messages-times time')].map(clock=>({
+        text:clock.textContent, needed:clock.scrollWidth, width:clock.clientWidth,
+        right:clock.getBoundingClientRect().right, zoneLeft:clock.nextElementSibling.getBoundingClientRect().left
+      }))`);
+      assert.ok(timelineGeometry.every(clock=>clock.needed<=clock.width && clock.right<clock.zoneLeft),JSON.stringify(timelineGeometry));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
 
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:320,height:660,deviceScaleFactor:1,mobile:false});
+      await wait('innerWidth===320');
+      await evaluate(`(${row})[0].querySelector('.md-messages-remove').click()`);
+      assert.ok(await evaluate(`(${row}).length===0 && !${panel}.textContent.includes('等待排版测试') && !${panel}.textContent.includes('加载分页测试')`));
+      await evaluate(`${panel}.querySelector('[data-action=undo]').click()`);
+      await wait(`(${row})[0]?.querySelector('.md-messages-count').textContent==='×4'`);
       await tag('source', 'system');
       await tag('level', 'info');
       await evaluate(`mdMessages.publish({category:'system',level:'info',text:'简短',key:'plain'});
@@ -162,7 +179,7 @@ try {
         mdMessages.publish({category:'system',level:'warning',text:'系统通知 179',key:'fixture-179'});`);
       await evaluate(`${panel}.querySelector('.md-messages-count').click()`);
       await wait(`document.querySelectorAll('.md-messages-times time').length === 2`);
-      assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime && node.children.length===2)`));
+      assert.ok(await evaluate(`[...document.querySelectorAll('.md-messages-times time')].every(node=>node.dateTime && node.nextElementSibling.textContent==='UTC+8')`));
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       const scroll = `${panel}.querySelector('.md-messages-viewport')`;
       assert.ok(await evaluate(`${panel}.textContent.includes('×2')`));
@@ -233,6 +250,13 @@ try {
       await browser.send('Target.closeTarget', {targetId});
       await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('两个标签页同时记录')).querySelector('.md-messages-count').click()`);
       await wait(`[...document.querySelectorAll('.md-messages-times time')].map(node=>Date.parse(node.dateTime)).join(',') === '${seed + 333},${seed}'`);
+      await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
+      await evaluate(`for(let index=0;index<100;index++) mdMessages.publish({category:'system',level:'warning',text:'长时间明细测试',key:'long-timeline'}, ${seed}+index*1000)`);
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-item')].find(row=>row.textContent.includes('长时间明细测试')).querySelector('.md-messages-count').click()`);
+      await wait(`document.querySelector('.md-messages-times li')?.getAttribute('aria-setsize')==='100'`);
+      assert.ok(await evaluate(`document.querySelectorAll('.md-messages-times li').length < 30`));
+      await evaluate(`document.querySelector('.md-messages-timeline').scrollTop=99999`);
+      await wait(`[...document.querySelectorAll('.md-messages-time-number')].some(node=>node.textContent==='100')`);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
       console.log('PASS message center tag filters, sorting, virtual scroll, recovery and small-screen layout:', name);
     } finally { await browser.stop(); }
