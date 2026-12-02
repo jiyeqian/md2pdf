@@ -49,10 +49,15 @@ try {
       await evaluate(`${trigger}.click()`);
       await wait(`${panel}.hidden === false`);
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
-      await evaluate(`const filter=${panel}.querySelector('[data-filter=source]');filter.value='editor';filter.dispatchEvent(new Event('change'));`);
+      assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true] .md-messages-unread')?.textContent === '未读'`));
+      assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
+      const tag = (filter, value) => evaluate(`${panel}.querySelector('button[data-filter=${filter}][data-value=${value}]').click()`);
+      await tag('source', 'editor');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && !${panel}.textContent.includes('预览警告。')`));
-      await evaluate(`const levelFilter=${panel}.querySelector('[data-filter=level]');levelFilter.value='warning';levelFilter.dispatchEvent(new Event('change'));`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('暂无消息')`));
+      await tag('level', 'warning');
+      assert.ok(await evaluate(`!${panel}.querySelector('.md-messages-empty').hidden`));
+      await tag('source', 'all');
+      assert.ok(await evaluate(`${panel}.querySelector('.md-messages-item').textContent.includes('预览警告。')`));
       await evaluate(`${panel}.querySelector('[data-action=read]').click()`);
       assert.equal(await evaluate(`${trigger}.querySelector('.md-messages-dot').hidden`), true);
       await evaluate(`document.querySelector('#editor-link-top').click()`);
@@ -60,29 +65,55 @@ try {
       await browser.send('Emulation.setDeviceMetricsOverride', { width:320, height:660, deviceScaleFactor:1, mobile:false });
       await evaluate(`${trigger}.click()`);
       await wait(`${panel}.hidden === false`);
-      assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'message center fits on a narrow screen');
+      const geometry = await evaluate(`(() => {
+        const content = ${panel}.getBoundingClientRect(), footer = document.querySelector('.app-bottom').getBoundingClientRect();
+        return {overflow:document.documentElement.scrollWidth > innerWidth, width:content.width, viewport:innerWidth, bottom:footer.bottom, height:innerHeight, order:footer.top>=content.bottom};
+      })()`);
+      assert.ok(!geometry.overflow && geometry.width === geometry.viewport && geometry.order && geometry.bottom <= geometry.height + 1, JSON.stringify(geometry));
       await evaluate(`${panel}.querySelector('[data-action=clear]').click();${panel}.querySelector('[data-action=undo]').click()`);
-      await evaluate(`for (const filter of ${panel}.querySelectorAll('select')) { filter.value='all'; filter.dispatchEvent(new Event('change')); }`);
+      await tag('level', 'all');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。')`), 'clear can be undone');
-      await evaluate(`for(let index=0;index<55;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});
-        mdMessages.publish({category:'system',level:'warning',text:'系统通知 54',key:'fixture-54'});`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('发生 2 次')`));
-      assert.equal(await evaluate(`${panel}.querySelectorAll('.md-messages-item').length`), 30);
-      await evaluate(`${panel}.querySelector('[data-action=more]').click()`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 0')`), 'more than 50 entries retained');
-      await wait(`new Promise(resolve => { const r=indexedDB.open('md2pdf-messages'); r.onsuccess=()=>{const q=r.result.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result?.length >= 57 && q.result.some(item=>item.text==='系统通知 54' && item.count===2));}; })`);
+      await evaluate(`mdMessages.publish({category:'preview',level:'info',text:'等待排版测试',key:'stage',run:'run-fixture'});
+        mdMessages.publish({category:'preview',level:'info',text:'完成排版测试',key:'stage',run:'run-fixture'});
+        mdMessages.publish({category:'preview',level:'error',text:'配置故障测试',key:'related',run:'old'});
+        mdMessages.publish({category:'preview',level:'error',text:'配置故障测试',key:'related',run:'current'});
+        mdMessages.resolve('preview','related','current');`);
+      assert.equal(await evaluate(`${panel}.querySelectorAll('.md-messages-item[data-unread=true]').length`), 2);
+      assert.equal(await evaluate(`${panel}.querySelectorAll('.md-messages-item small').length >= 2`), true);
+      await evaluate(`[...${panel}.querySelectorAll('[data-entry]')].find(button=>button.textContent==='完成排版测试').click()`);
+      assert.ok(await evaluate(`[...document.querySelectorAll('.md-status-details[open] li')].map(node=>node.textContent).join('|') === '等待排版测试|完成排版测试'`));
+      await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
+
+      await tag('source', 'system');
+      await tag('level', 'warning');
+      await evaluate(`for(let index=0;index<180;index++) mdMessages.publish({category:'system',level:'warning',text:'系统通知 '+index,key:'fixture-'+index});
+        mdMessages.publish({category:'system',level:'warning',text:'系统通知 179',key:'fixture-179'});`);
+      const scroll = `${panel}.querySelector('.md-messages-viewport')`;
+      assert.ok(await evaluate(`${panel}.textContent.includes('×2')`));
+      assert.ok(await evaluate(`${panel}.querySelectorAll('.md-messages-item').length < 40 && ${scroll}.scrollHeight > ${scroll}.clientHeight * 4`));
+      await evaluate(`${scroll}.scrollTop = ${scroll}.scrollHeight`);
+      await wait(`${panel}.querySelector('[title="系统通知 0"]')`);
+      await evaluate(`${panel}.querySelector('[data-sort=text]').click()`);
+      assert.equal(await evaluate(`${panel}.querySelector('[data-sort=text]').parentElement.getAttribute('aria-sort')`), 'ascending');
+      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 0'`);
+      await evaluate(`${panel}.querySelector('[data-sort=text]').click()`);
+      await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 179'`);
+      for (const column of ['source', 'level', 'time']) {
+        await evaluate(`${panel}.querySelector('[data-sort=${column}]').click()`);
+        assert.notEqual(await evaluate(`${panel}.querySelector('[data-sort=${column}]').parentElement.getAttribute('aria-sort')`), 'none');
+      }
+      await wait(`new Promise(resolve => { const r=indexedDB.open('md2pdf-messages'); r.onsuccess=()=>{const q=r.result.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result?.length >= 180 && q.result.some(item=>item.text==='系统通知 179' && item.count===2));}; })`);
       await evaluate(`window.__messageTestBeforeReload = true`);
       await browser.send('Page.reload');
       await wait(`!window.__messageTestBeforeReload && window.mdMessages && window.mdCreateFromTemplate`);
       await evaluate(`mdMessages.ready`);
-      await wait(`${panel}.hidden === false`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 54') && ${panel}.textContent.includes('发生 2 次')`), await evaluate(`${panel}.textContent.slice(0,500)`));
-      await evaluate(`document.querySelector('#examples-link-top').click();`);
+      await wait(`${panel}.hidden === false && ${panel}.textContent.includes('系统通知 179') && ${panel}.textContent.includes('×2')`);
+      await evaluate(`document.querySelector('#examples-link-top').click()`);
       await wait(`document.querySelector('.template-library-page')?.hidden === false`);
       await evaluate(`${trigger}.click()`);
       await wait(`${panel}?.hidden === false`);
-      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 54')`), 'template view shares the current history');
-      console.log('PASS message center history, filtering, focus and small-screen layout:', name);
+      assert.ok(await evaluate(`${panel}.textContent.includes('系统通知 179')`), 'template view shares the current history');
+      console.log('PASS message center tag filters, sorting, virtual scroll, recovery and small-screen layout:', name);
     } finally { await browser.stop(); }
   }
 } finally {

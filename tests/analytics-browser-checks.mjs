@@ -102,7 +102,7 @@ try {
   assert.ok(Math.abs(footer[1].center-(await evaluate('innerWidth'))/2)<2, 'notice geometrically centered');
   await evaluate('window.mdFooterStatus.set("acceptance","update",()=>{window.analyticsUpdateClicked=true})');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".privacy")).display'), 'none');
-  assert.equal(await evaluate('document.querySelector("#app-resource-status").textContent'), '↻保存并更新');
+  assert.equal(await evaluate('document.querySelector("#app-resource-status").textContent'), '发现新版本，可保存并更新');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#app-resource-status button")).color'), footer[0].color);
   await evaluate('document.querySelector("#app-resource-status button").click()');
   await wait('window.analyticsUpdateClicked===true');

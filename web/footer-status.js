@@ -2,10 +2,11 @@
 (() => {
   const states = new Map();
   const labels = {
-    preparing:'准备离线资源…', update:'保存并更新', retry:'重试离线准备',
-    saveError:'保存失败请重试', checkError:'检查更新失败，点击重试', unsupported:'不支持离线启动',
+    preparing:'正在准备离线资源…', update:'发现新版本，可保存并更新', retry:'离线资源准备失败',
+    saveError:'保存失败，请重试', checkError:'检查更新失败', unsupported:'当前环境不支持离线启动',
     checking:'正在检查更新…', latest:'已是最新版本',
   };
+  const actionLabels = {update:'保存并更新', retry:'重试离线准备', saveError:'重试保存', checkError:'重新检查更新'};
   const priority = {saveError:8, checking:7, checkError:6, latest:6, retry:5, update:4, preparing:2, unsupported:1};
   const levels = {preparing:'info', update:'info', retry:'warning', saveError:'error', checkError:'error', unsupported:'warning', checking:'info', latest:'success'};
   let busy = false;
@@ -18,7 +19,11 @@
     if(center)center.title=[...states.values()].some(entry=>entry.state==='unsupported')?labels.unsupported:'';
     if (!current) return;
     const control = document.createElement(current.action ? 'button' : 'span');
-    if (current.action) {control.type='button';control.disabled=busy;}
+    if (current.action) {
+      control.type = 'button';
+      control.disabled = busy;
+      if (actionLabels[current.state]) control.title = actionLabels[current.state];
+    }
     const icon = window.mdStatus.icon(document, levels[current.state]);
     control.dataset.level = levels[current.state];
     const text = document.createElement('span');text.textContent=labels[current.state];
@@ -138,16 +143,16 @@
     node.append(control);
   }
 
-  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, renderDetails, baseline = false, rank} = {}) {
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, renderDetails, baseline = false, rank, run} = {}) {
     const groups = slots[slot];
     const old = groups.get(group);
-    const sameMessage = old && old.text === text && old.level === level;
+    const sameMessage = old && old.text === text && old.level === level && old.run === run;
     if (sameMessage && old.href === href && old.detailsText === detailsText && !renderDetails) return;
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
-      if (!sameMessage) window.mdMessages?.publish({category, level, text, key:slot + ':' + group});
-      const entry = {text, level, href, linkText, detailsText, renderDetails,
+      if (!sameMessage) window.mdMessages?.publish({category, level, text, key:slot + ':' + group, run});
+      const entry = {text, level, run, href, linkText, detailsText, renderDetails,
         rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {

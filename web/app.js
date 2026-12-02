@@ -152,6 +152,12 @@ let previewClock = window;
 let pendingPreview = false;
 let controller;
 let revision = 0;
+const previewRunSession = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const previewRun = () => `${previewRunSession}:${revision}`;
+let documentEpoch = 0;
+const diagnosticScope = () => previewRunSession + ':doc:' + documentEpoch;
+let configErrorEpoch = null;
+let fontWarningEpoch = null;
 let downloading = false;
 let initialized = false;
 let previewTimer;
@@ -184,9 +190,9 @@ function updatePreviewVisibility(force = false) {
   previewWait.visible = visible;
   postPreview({ type: 'md2pdf-visibility', revision: previewRevision, visible });
   if (visible) {
-    setStatus('正在加载公式、图表与分页…');
+    setStatus('正在加载公式、图表与分页…', false, previewRun());
   } else {
-    setStatus('预览已生成，滚动到预览区域后继续排版。');
+    setStatus('预览已生成，滚动到预览区域后继续排版。', false, previewRun());
   }
 }
 
@@ -209,7 +215,7 @@ function armPreviewWait(current) {
   budget.setVisible(visible, Date.now());
   previewWait.visible = visible;
   postPreview({ type: 'md2pdf-visibility', revision: current, visible });
-  if (!visible) setStatus('预览已生成，滚动到预览区域后继续排版。');
+  if (!visible) setStatus('预览已生成，滚动到预览区域后继续排版。', false, previewRun());
   previewTimer = setTimeout(tick, 1000);
 }
 
@@ -270,6 +276,7 @@ function captureDraft() {
   return { md: editor.value, opts: readFormOptions(), templateId: window.currentTemplateId || '', previewType: renderedTemplateType };
 }
 function applyDraft(record) {
+  documentEpoch++;
   applyDraftStatusReset();
   applyingDraft = true;
   try {
@@ -317,10 +324,10 @@ function readHandoff() {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function setStatus(message, error = false) {
+function setStatus(message, error = false, run) {
   if (window.mdStatus) {
     window.mdStatus.set('preview', 'layout', message, {
-      level: error ? 'error' : 'info', baseline: true
+      level: error ? 'error' : 'info', baseline: true, run
     });
     return;
   }
@@ -334,9 +341,14 @@ function reportDocument(message, error = false) {
   const level = error ? 'error' : 'success';
   window.mdStatus?.set('editor', 'document', message, {level, category:'templates'});
 }
-function reportPreviewFonts(fonts = []) {
+function reportPreviewFonts(fonts = [], confirmed = false) {
+  if (fonts.length) fontWarningEpoch = documentEpoch;
+  else if (confirmed && fontWarningEpoch === documentEpoch) {
+    window.mdMessages?.resolve('preview', 'preview:fonts', diagnosticScope());
+    fontWarningEpoch = null;
+  }
   window.mdStatus?.set('preview', 'fonts', fonts.length ? '预览使用替代字体，版式可能不同。' : '', {
-    level:'warning', baseline:true,
+    level:'warning', baseline:true, run:diagnosticScope(),
     detailsText:fonts.length ? '未能加载字体：' + fonts.join('、') + '。' : '',
     href:'./gb-fonts.html', linkText:'字体配置说明'
   });
@@ -349,18 +361,23 @@ function jumpToLine(line) {
   if (api && typeof api.focus === 'function') { try { api.focus(); } catch { /* 忽略 */ } }
 }
 
-function clearConfigErrors() {
+function clearConfigErrors(recovered = false) {
+  if (recovered && configErrorEpoch === documentEpoch) {
+    window.mdMessages?.resolve('preview', 'preview:config', diagnosticScope());
+    configErrorEpoch = null;
+  }
   configInvalid = false;
   window.mdStatus?.set('preview', 'config', '');
   updateCount();
 }
 
 function showConfigErrors(errors, hadPreview = hasPreview) {
+  configErrorEpoch = documentEpoch;
   configInvalid = true;
   const issues = errors.filter(item => item && typeof item === 'object');
   const message = '配置无效 · ' + issues.length + ' 项' + (hadPreview ? ' · 显示上次成功预览' : '');
   window.mdStatus?.set('preview', 'config', message, {
-    level:'error', rank:5, renderDetails(container, close) {
+    level:'error', rank:5, run:diagnosticScope(), renderDetails(container, close) {
       const doc = container.ownerDocument;
       const list = doc.createElement('ul');
       list.className = 'config-errors-list';
@@ -743,7 +760,7 @@ function schedulePreview() {
   clearTimeout(previewTimer);
   controller?.abort();
   updateCount();
-  setStatus('等待更新…');
+  setStatus('等待更新…', false, previewRun());
   // The controller stays in the main page, while typing may be in its popup.
   previewClock = window.mdWorkspaceHosts?.activeDocument()?.defaultView || window;
   timer = previewClock.setTimeout(renderPreview, 450);
@@ -774,7 +791,7 @@ async function renderPreview() {
   previewTelemetry = { revision: current, started: Date.now(),
     length: size < 1000 ? 'lt1k' : size < 10000 ? '1kto10k' : size < 50000 ? '10kto50k' : 'gte50k',
     template: form.elements.type.value || 'general' };
-  setStatus('正在生成预览…');
+  setStatus('正在生成预览…', false, previewRun());
   try {
     const explicit = form.elements.type.value;
     if (explicit && policyDoc && policyDoc.policy && policyDoc.policy[explicit]) {
@@ -802,7 +819,7 @@ async function renderPreview() {
     if (emptyPreview) emptyPreview.hidden = true;
     // 成功渲染：清除上次的配置错误提示并恢复导出按钮（修正后自动恢复）。
     hasPreview = true;
-    clearConfigErrors();
+    clearConfigErrors(true);
     try {
       const doc = new DOMParser().parseFromString(result.html, 'text/html');
       const map = JSON.parse(doc.querySelector('script[data-md2pdf-content-map]')?.textContent || '[]');
@@ -814,7 +831,7 @@ async function renderPreview() {
     window.__MD2PDF_PREVIEW_READY__ = false;
     preview.srcdoc = injectRevision(result.html, current);
     saveDraft();
-    setStatus('正在加载公式、图表与分页…');
+    setStatus('正在加载公式、图表与分页…', false, previewRun());
     armPreviewWait(current);
   } catch (error) {
     if (previewFormatRestore?.revision === current) { previewFormatRestore = null; clearPreviewFormatCover(); }
@@ -900,7 +917,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data.type === 'md2pdf-ready') {
-    reportPreviewFonts(Array.isArray(event.data.fonts) ? event.data.fonts.filter(font => typeof font === 'string') : []);
+    reportPreviewFonts(Array.isArray(event.data.fonts) ? event.data.fonts.filter(font => typeof font === 'string') : [], Array.isArray(event.data.fonts));
     sendPreviewMode();
     window.__MD2PDF_PREVIEW_READY__ = true;
     window.dispatchEvent(new Event('md-preview-ready'));
@@ -911,7 +928,7 @@ window.addEventListener('message', async event => {
     finishPreviewTelemetry(true);
     clearTimeout(previewTimer);
     previewWait = null;
-    setStatus(previewResetOptions.length ? `预览已更新 · 已按模板重置不适用选项：${[...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、')}` : '预览已更新');
+    setStatus(previewResetOptions.length ? `预览已更新 · 已按模板重置不适用选项：${[...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、')}` : '预览已更新', false, previewRun());
   } else if (event.data.type === 'md2pdf-content-source' && contentPosition(event.data) && ['scroll', 'activate', 'selection', 'outline'].includes(event.data.reason)) {
     document.dispatchEvent(new CustomEvent('md-preview-content-source', { detail: { from: event.data.from, to: event.data.to, ratio: event.data.ratio, reason: event.data.reason } }));
   } else if (event.data.type === 'md2pdf-source' && Number.isSafeInteger(event.data.line) && event.data.line > 0 && event.data.line <= editor.value.split('\n').length) {
