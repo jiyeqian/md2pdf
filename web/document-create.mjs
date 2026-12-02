@@ -120,7 +120,8 @@ export async function openCreateMenu(anchor) {
         item.type = 'button';
         item.dataset.templateId = id;
         item.textContent = name;
-        item.title = meta.title || name;
+        if (meta.title && meta.title !== name) item.title = meta.title;
+        else window.mdOverflowTip?.(item);
         item.addEventListener('click', async () => {
           const buttons = [...menu.querySelectorAll('button')];
           buttons.forEach(button => { button.disabled = true; });

@@ -134,7 +134,7 @@
     const doc = node.ownerDocument;
     const hasDetails = entry.href || entry.renderDetails || entry.detailsText || entry.level === 'error' || entry.level === 'warning' || entry.text.length > 25;
     const control = doc.createElement(hasDetails ? 'button' : 'span');
-    control.title = entry.text;
+    window.mdOverflowTip?.(control, {text: () => entry.text});
     control.append(icon(doc, entry.level), entry.text);
     if (hasDetails) {
       control.type = 'button';

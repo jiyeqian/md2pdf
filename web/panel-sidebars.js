@@ -122,7 +122,8 @@
       const label = document.createElement('div'); label.className = 'md-outline-label';
       const disclosure = document.createElement('button'); disclosure.type = 'button'; disclosure.className = 'md-outline-disclosure'; disclosure.style.visibility = 'hidden'; disclosure.textContent = '⌄';
       disclosure.setAttribute('aria-label', '折叠或展开：' + item.text);
-      const button = document.createElement('button'); button.type = 'button'; button.dataset.outlineIndex = String(index); button.textContent = item.text; button.title = item.text;
+      const button = document.createElement('button'); button.type = 'button'; button.dataset.outlineIndex = String(index); button.textContent = item.text;
+      window.mdOverflowTip?.(button);
       button.addEventListener('click', () => { send({ type: 'md2pdf-outline-locate', index }); select(index); });
       label.append(disclosure, button); row.append(label); parent.container.append(row);
       const children = document.createElement('div'); children.className = 'md-outline-children'; row.append(children);

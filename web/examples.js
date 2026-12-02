@@ -57,7 +57,7 @@
       card.dataset.currentTemplate = String(example.current);
       const badge = card.querySelector('.type-badge');
       badge.classList.toggle('is-current', example.current);
-      badge.title = example.current ? `当前模板：${example.title || example.id}` : (example.title || example.id);
+      updateBadgeTip(badge, example);
     }
   }
 
@@ -152,6 +152,13 @@
   });
   if (!window.__MD2PDF_STATIC_BASE__ && location.pathname !== '/') history.replaceState({ ...(history.state || {}), md2pdfView: 'templates' }, '', '/');
 
+  function updateBadgeTip(badge, example) {
+    const fullTitle = example.title || example.id;
+    if (example.current) badge.title = `当前模板：${fullTitle}`;
+    else if (fullTitle !== badge.textContent) badge.title = fullTitle;
+    else badge.removeAttribute('title');
+  }
+
   function createCard(example) {
     const item = document.createElement('li');
     item.className = 'example-card';
@@ -167,14 +174,14 @@
     badge.className = 'type-badge';
     const templateName = shortTemplateNames[example.id] || Array.from(example.title || example.id).slice(0, 4).join('');
     badge.textContent = templateName;
-    badge.title = example.current ? `当前模板：${example.title || example.id}` : (example.title || example.id);
+    updateBadgeTip(badge, example);
     if (example.current) badge.classList.add('is-current');
     const title = document.createElement('h3');
     title.textContent = example.title || example.id;
-    title.title = title.textContent;
+    window.mdOverflowTip?.(title);
     const summary = document.createElement('p');
     summary.textContent = example.description || '';
-    summary.title = summary.textContent;
+    window.mdOverflowTip?.(summary);
     copy.append(title, summary);
 
     const create = document.createElement('button');

@@ -85,7 +85,7 @@ export function initializeOneDrive() {
     const message = (text, error = false, parent = cloudPane) => {
       if (!text) return;
       const p = doc.createElement('p'); p.className = error ? 'md-cloud-panel-error' : 'md-sidebar-empty';
-      p.setAttribute('role', error ? 'alert' : 'status'); p.textContent = text; p.title = text;
+      p.setAttribute('role', error ? 'alert' : 'status'); p.textContent = text;
       if (error && text === ONEDRIVE_UNCONFIGURED) {
         const link = doc.createElement('a'); link.href = new URL('onedrive-setup.html', import.meta.url).href;
         link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '配置说明';
@@ -99,6 +99,7 @@ export function initializeOneDrive() {
         detail.addEventListener('click', () => window.mdStatus.showDetails(detail, text));
         p.replaceChildren(detail);
       }
+      window.mdOverflowTip?.(p.firstElementChild?.matches('button') ? p.firstElementChild : p);
       const icon = window.mdStatus?.icon?.(doc, noticeLevel(text, error));
       if (icon) parent.append(icon);
       parent.append(p);
@@ -115,10 +116,19 @@ export function initializeOneDrive() {
       return;
     }
     cloudPane.classList.remove('is-disconnected');
-    const account = doc.createElement('p'); account.className = 'md-cloud-panel-account'; account.title = auth.account() || 'Microsoft 账户';
+    const account = doc.createElement('p'); account.className = 'md-cloud-panel-account';
+    const username = auth.account() || 'Microsoft 账户';
     const prefix = doc.createElement('span'); prefix.className = 'md-cloud-account-prefix'; prefix.textContent = 'OneDrive 帐户 '; account.append(prefix);
-    const at = account.title.lastIndexOf('@');
-    if (at > 0) { const first = doc.createElement('span'); first.className = 'md-cloud-account-name'; first.textContent = account.title.slice(0, at); const domain = doc.createElement('span'); domain.textContent = account.title.slice(at); account.append(first, domain); } else account.append(doc.createTextNode(account.title));
+    const at = username.lastIndexOf('@');
+    if (at > 0) {
+      const first = doc.createElement('span'); first.className = 'md-cloud-account-name'; first.textContent = username.slice(0, at);
+      const domain = doc.createElement('span'); domain.textContent = username.slice(at);
+      account.append(first, domain);
+      window.mdOverflowTip?.(account, {target: first, text: () => username});
+    } else {
+      account.append(doc.createTextNode(username));
+      window.mdOverflowTip?.(account, {text: () => username});
+    }
     const actions = doc.createElement('div'); actions.className = 'md-cloud-panel-actions'; cloudPane.append(actions);
     const action = (label, path, fn, disabled = false) => { const button = doc.createElement('button'); button.type = 'button'; button.className = 'icon-button md-cloud-icon-button'; addTooltip(button, label); button.setAttribute('aria-label', label); button.disabled = disabled; button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; button.addEventListener('click', fn); actions.append(button); };
     action('刷新', 'M20 7v5h-5 M4 17v-5h5 M5 9a7 7 0 0 1 12-3l3 3 M19 15a7 7 0 0 1-12 3l-3-3', () => { void refresh('云文件列表已刷新。'); });
@@ -126,11 +136,26 @@ export function initializeOneDrive() {
     action('新建文件夹', 'M3 6h7l2 2h9v11H3z M12 10v7 M8.5 13.5h7', () => { if (!mutationBusy && !busy) { creatingFolder = true; renderCloud(); } }, mutationBusy || busy);
     action('断开', 'M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10', () => { void logout(); });
     if (folders.length) {
-      const nav = doc.createElement('nav'); nav.className = 'md-cloud-breadcrumb'; nav.setAttribute('aria-label', '云文件路径'); nav.dataset.nested = String(folders.length > 1); nav.title = ['我的文件', 'Apps', 'md2pdf', ...folders.slice(1).map(folder => folder.name)].join(' > '); cloudPane.append(nav);
+      const nav = doc.createElement('nav'); nav.className = 'md-cloud-breadcrumb'; nav.setAttribute('aria-label', '云文件路径'); nav.dataset.nested = String(folders.length > 1); cloudPane.append(nav);
       for (const label of ['我的文件','Apps']) { const part=doc.createElement('span'); part.className=label==='Apps'?'md-cloud-prefix-apps':'md-cloud-prefix-home'; part.textContent=label; const separator=doc.createElement('span'); separator.className='md-cloud-separator'; separator.textContent=' › '; nav.append(part,separator); }
-      const crumb = (index, container) => { const part=doc.createElement('button'); part.type='button'; part.className='md-cloud-crumb'; part.textContent=index===0?'md2pdf':folders[index].name; part.title=part.textContent; part.addEventListener('click',()=>{folders=folders.slice(0,index+1);items=[];nextLink='';renameId='';void refresh();});container.append(part); };
+      const crumb = (index, container) => {
+        const part = doc.createElement('button');
+        part.type = 'button'; part.className = 'md-cloud-crumb';
+        part.textContent = index === 0 ? 'md2pdf' : folders[index].name;
+        if (index === 0) {
+          const prefixes = [...nav.querySelectorAll('.md-cloud-prefix-home, .md-cloud-prefix-apps')];
+          window.mdOverflowTip?.(part, {
+            shortened: () => prefixes.some(prefix => !prefix.getClientRects().length),
+            text: () => '我的文件 › Apps › md2pdf'
+          });
+        } else window.mdOverflowTip?.(part);
+        part.addEventListener('click', () => {
+          folders = folders.slice(0, index + 1); items = []; nextLink = ''; renameId = ''; void refresh();
+        });
+        container.append(part);
+      };
       crumb(0,nav);
-      if (folders.length>3) { nav.append(doc.createTextNode(' › ')); const details=doc.createElement('details'); details.className='md-cloud-path-more'; const summary=doc.createElement('summary'); summary.textContent='…'; summary.setAttribute('aria-label','展开中间路径'); details.append(summary); const contents=doc.createElement('span'); for(let i=1;i<folders.length-1;i++){crumb(i,contents);contents.append(doc.createTextNode(' › '));} details.append(contents); details.addEventListener('toggle',()=>{if(!details.open)return;const r=summary.getBoundingClientRect(),box=contents.getBoundingClientRect();contents.style.left=Math.max(4,Math.min(r.left,doc.defaultView.innerWidth-box.width-4))+'px';contents.style.top=Math.max(4,Math.min(r.bottom,doc.defaultView.innerHeight-box.height-4))+'px';}); nav.append(details); }
+      if (folders.length>3) { nav.append(doc.createTextNode(' › ')); const details=doc.createElement('details'); details.className='md-cloud-path-more'; const summary=doc.createElement('summary'); summary.textContent='…'; summary.title=folders.slice(1,-1).map(folder=>folder.name).join(' › '); summary.setAttribute('aria-label','展开中间路径'); details.append(summary); const contents=doc.createElement('span'); for(let i=1;i<folders.length-1;i++){crumb(i,contents);contents.append(doc.createTextNode(' › '));} details.append(contents); details.addEventListener('toggle',()=>{if(!details.open)return;const r=summary.getBoundingClientRect(),box=contents.getBoundingClientRect();contents.style.left=Math.max(4,Math.min(r.left,doc.defaultView.innerWidth-box.width-4))+'px';contents.style.top=Math.max(4,Math.min(r.bottom,doc.defaultView.innerHeight-box.height-4))+'px';}); nav.append(details); }
       else for(let i=1;i<folders.length-1;i++){nav.append(doc.createTextNode(' › '));crumb(i,nav);}
       if(folders.length>1){nav.append(doc.createTextNode(' › '));crumb(folders.length-1,nav);}
     }
@@ -157,18 +182,19 @@ export function initializeOneDrive() {
       const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-cloud-panel-file'; button.disabled = mutationBusy && !item.folder; button.dataset.cloudId = item.id;
       if (binding?.draftId === current() && binding.id === item.id) { button.classList.add('is-current'); button.setAttribute('aria-current', 'true'); }
       const details = doc.createElement('span'); details.className = 'md-cloud-panel-details';
-      const name = doc.createElement('span'); name.className = 'md-cloud-panel-name'; name.title = item.name;
+      const name = doc.createElement('span'); name.className = 'md-cloud-panel-name';
       const extension = !item.folder && item.name.match(/\.md$/i)?.[0];
       const stem = doc.createElement('span'); stem.className = 'md-cloud-panel-ellipsis';
       stem.textContent = extension ? item.name.slice(0, -extension.length) : item.name;
       name.append(stem);
       if (extension) name.append(extension);
+      window.mdOverflowTip?.(name, {target: stem});
       const icon=doc.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.classList.add('md-cloud-item-icon');const path=doc.createElementNS(icon.namespaceURI,'path');path.setAttribute('d',item.folder?'M3 6h7l2 2h9v11H3z':'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6');icon.append(path);
       const size = doc.createElement('span'); size.className = 'md-cloud-panel-size md-cloud-panel-ellipsis';
       const modified = Date.parse(item.lastModifiedDateTime);
       const time = Number.isFinite(modified) ? new Date(modified).toLocaleString('zh-CN', {year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
       size.textContent = [item.folder ? '' : formatOneDriveSize(item.size), time].filter(Boolean).join(' · ');
-      if (size.textContent) size.title = size.textContent;
+      if (size.textContent) window.mdOverflowTip?.(size);
       button.setAttribute('aria-label', [item.name, size.textContent].filter(Boolean).join('，'));
       details.append(name, size);
       button.append(icon, details); button.addEventListener('click', () => { if (item.folder) { folders.push({id:item.id,name:item.name}); items = []; nextLink = ''; renameId = ''; void refresh(); } else void openItem(item); }); row.append(button);

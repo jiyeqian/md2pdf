@@ -58,6 +58,23 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
+      const checkMessageTips = `(() => {
+        const row = [...${panel}.querySelectorAll('.md-messages-item')].find(item => item.textContent.includes('预览警告。'));
+        const summary = row.querySelector('.md-messages-summary');
+        const time = row.querySelector('time');
+        const hover = node => {
+          node.dispatchEvent(new PointerEvent('pointerenter'));
+          return node.getAttribute('title');
+        };
+        const complete = [hover(summary), hover(time)];
+        summary.style.maxWidth = '1em';
+        const clipped = hover(summary);
+        summary.dispatchEvent(new PointerEvent('pointerleave'));
+        return {complete, clipped, cleared: !summary.hasAttribute('title'), icon: ${trigger}.title};
+      })()`;
+      assert.deepEqual(await evaluate(checkMessageTips), {
+        complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息'
+      });
       const tag = (filter, value) => evaluate(`(() => {
         const page = ${panel};
         const selector = 'button[data-filter=${filter}][data-value=${value}]:not([hidden])';
@@ -236,7 +253,7 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('×2')`));
       assert.ok(await evaluate(`${panel}.querySelectorAll('.md-messages-item').length < 40 && ${scroll}.scrollHeight > ${scroll}.clientHeight * 4`));
       await evaluate(`${scroll}.scrollTop = ${scroll}.scrollHeight`);
-      await wait(`${panel}.querySelector('[title="系统通知 0"]')`);
+      await wait(`[...${panel}.querySelectorAll('.md-messages-summary')].some(node=>node.textContent==='系统通知 0')`);
       await evaluate(`${panel}.querySelector('[data-sort=text]').click()`);
       assert.equal(await evaluate(`${panel}.querySelector('[data-sort=text]').parentElement.getAttribute('aria-sort')`), 'ascending');
       await wait(`${panel}.querySelector('.md-messages-text button').textContent === '系统通知 0'`);

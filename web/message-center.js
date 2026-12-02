@@ -388,8 +388,10 @@
     const date = new Date(item.time);
     time.dateTime = date.toISOString();
     time.textContent = dates.format(date);
-    time.title = time.textContent;
     time.dataset.shortTime = time.textContent.split(' ').at(-1);
+    window.mdOverflowTip?.(time, {
+      shortened: () => time.ownerDocument.defaultView.getComputedStyle(time).fontSize === '0px'
+    });
     const origin = messageCell(document.createElement('span'));
     origin.textContent = sources[item.source];
     const label = messageCell(document.createElement('span'));
@@ -408,7 +410,7 @@
     message.textContent = item.text;
     if (message.tagName === 'SPAN') message.dataset.checkClip = item.id;
     else {
-      message.title = item.text;
+      window.mdOverflowTip?.(message);
       message.setAttribute('aria-haspopup', 'dialog');
     }
     cell.append(message);
@@ -483,6 +485,7 @@
       if (text.scrollWidth <= text.clientWidth && id !== expandedId) continue;
       const button = action(text.textContent, {expand:id});
       button.className = text.className;
+      window.mdOverflowTip?.(button);
       button.setAttribute('aria-expanded', String(id === expandedId));
       text.replaceWith(button);
     }

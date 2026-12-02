@@ -39,12 +39,27 @@ try{
     await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览已更新'`);
   }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
-  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('下载地址不受支持')`);assert.deepEqual(await geometry(),opened);
-  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.title,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&!detail.text.includes('evil.test')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
+  const tips=await evaluate(`(() => {
+    const name = document.querySelector('.md-cloud-panel-name');
+    const stem = name.firstElementChild;
+    const hover = () => {
+      name.dispatchEvent(new PointerEvent('pointerenter'));
+      return name.getAttribute('title');
+    };
+    const complete = hover();
+    stem.style.maxWidth = '1px';
+    const clipped = hover();
+    stem.style.maxWidth = '';
+    name.dispatchEvent(new PointerEvent('pointerleave'));
+    return {complete, clipped, filename:name.textContent, cleared:!name.hasAttribute('title')};
+  })()`);
+  assert.deepEqual(tips,{complete:null,clipped:tips.filename,filename:tips.filename,cleared:true});
+  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('下载地址不受支持')`);assert.deepEqual(await geometry(),opened);
+  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.textContent,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&!detail.text.includes('evil.test')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
   const shot=await browser.send('Page.captureScreenshot',{format:'png'});await writeFile(`/private/tmp/md2pdf-cloud-status/${name}-${width}-${height}.png`,Buffer.from(shot.data,'base64'));
   if(name==='node' && width===390 && height===568){
-    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('OneDrive 操作失败')`);
-    const long=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),body=d.closest('.md-cloud-panel-status');return {length:d.title.length,scroll:body.scrollHeight,client:body.clientHeight,reachedEnd:d.title.includes('结束标记'),editor:mdEditor.getValue()}})()`);
+    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('OneDrive 操作失败')`);
+    const long=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),body=d.closest('.md-cloud-panel-status');return {length:d.textContent.length,scroll:body.scrollHeight,client:body.clientHeight,reachedEnd:d.textContent.includes('结束标记'),editor:mdEditor.getValue()}})()`);
     assert.ok(long.length<150&&!long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
   }
   if(width===390 && height===568){

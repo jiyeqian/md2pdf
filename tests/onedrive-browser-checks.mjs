@@ -228,7 +228,7 @@ try {
         await evaluate(`[...document.querySelectorAll('dialog[aria-label="OneDrive 保存冲突"] button')].find(x=>x.textContent===${JSON.stringify(mode === 'conflict' ? '改名' : '覆盖')}).click()`);
         if (mode === 'conflict') { await wait(`document.querySelector('dialog[aria-label="保存到 OneDrive"]')`); assert.equal(await evaluate(`document.querySelector('dialog[aria-label="保存到 OneDrive"] input').value`),'new.md'); await evaluate(`[...document.querySelectorAll('dialog[aria-label="保存到 OneDrive"] button')].find(x=>x.textContent==='取消').click()`); await wait(`!document.querySelector('dialog[aria-label="保存到 OneDrive"]')`); }
         else { await wait(`mockGraph.calls.some(x=>x.url.endsWith('/items/same/content')&&x.method==='PUT')`); await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('已保存')`); assert.equal(await evaluate(`mockGraph.calls.find(x=>x.url.endsWith('/items/same/content')).headers['If-Match']`),'old'); await evaluate(`mdDrafts.openFile('# 云端原稿','local.md')`); }
-      } else await wait(mode === 'offline' ? `document.querySelector('.md-cloud-panel-error')?.title.includes('网络')` : `document.querySelector('.md-cloud-panel-status')?.textContent.includes('已保存')`);
+      } else await wait(mode === 'offline' ? `document.querySelector('.md-cloud-panel-error')?.textContent.includes('网络')` : `document.querySelector('.md-cloud-panel-status')?.textContent.includes('已保存')`);
       if (mode === 'offline') assert.equal(await evaluate(`window.mdEditorSidebar.isOpen() && window.mdEditorSidebar.selectedView === 'cloud'`), true, 'save error opens cloud sidebar');
       await wait(`!document.querySelector('dialog[aria-label="OneDrive 保存冲突"]')`);
       assert.equal(await evaluate('mdEditor.getValue()'),'# 云端原稿');
@@ -261,7 +261,7 @@ try {
     assert.equal(await evaluate('window.escapeAfterClose'),true);
     await evaluate('window.mdOneDrive.open()');await wait(`document.querySelector('[aria-label="目录 更多操作"]')`);
     await evaluate(`mockGraph.renameConflict=true;document.querySelector('[aria-label="目录 更多操作"]').click(); [...document.querySelectorAll('.md-cloud-popup button')].find(x=>x.textContent==='重命名').click(); document.querySelector('.md-cloud-rename input').value='冲突目录'; document.querySelector('.md-cloud-rename').requestSubmit()`);
-    await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('409')`);
+    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('409')`);
     assert.equal(await evaluate(`document.querySelector('.md-cloud-rename input').value`),'冲突目录');
     await evaluate(`mockGraph.renameConflict=false;document.querySelector('.md-cloud-rename input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await wait(`!document.querySelector('.md-cloud-rename')`);
     await evaluate(`document.querySelector('[aria-label="目录 更多操作"]').click(); [...document.querySelectorAll('.md-cloud-popup button')].find(x=>x.textContent==='重命名').click(); document.querySelector('.md-cloud-rename input').value='更名目录'; document.querySelector('.md-cloud-rename').requestSubmit()`);
@@ -273,7 +273,7 @@ try {
     await evaluate(`document.querySelector('.md-cloud-popup button').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);await wait(`!document.querySelector('.md-cloud-popup')`);
     assert.equal(await evaluate(`mockGraph.calls.filter(x=>x.url.endsWith('/items/sub')&&x.method==='DELETE').length`),0);
     await evaluate(`document.querySelector('[aria-label="目录 更多操作"]').click(); [...document.querySelectorAll('.md-cloud-popup button')].find(x=>x.textContent==='移到回收站').click()`);
-    await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('412')`);
+    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('412')`);
     assert.equal(await evaluate(`mockGraph.calls.find(x=>x.url.endsWith('/items/sub')&&x.method==='DELETE').headers['If-Match']`),'folder-tag');
     await evaluate(`document.querySelector('[data-cloud-id="sub"]').click()`); await wait(`document.querySelector('[data-cloud-id="nested"]')`);
     await evaluate(`document.querySelector('.md-cloud-icon-button[aria-label="新建文件夹"]').click(); document.querySelector('[aria-label="文件夹名称"]').value='新增'; document.querySelector('.md-cloud-panel form').requestSubmit()`);
@@ -319,7 +319,7 @@ try {
     await evaluate(`mockGraph.deep=false; [...document.querySelectorAll('.md-cloud-crumb')].find(x=>x.textContent==='md2pdf').click()`);await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
     await evaluate(`mockGraph.folderTest=false; document.querySelector('.md-cloud-icon-button[aria-label="刷新"]').click()`); await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
     await evaluate(`mockGraph.mode='offline'; document.querySelector('.md-cloud-icon-button[aria-label="刷新"]').click()`);
-    await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('网络')`);
+    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('网络')`);
     assert.ok(await evaluate(`document.querySelectorAll('.md-cloud-panel-file').length>0`));
     await evaluate(`mockGraph.mode='ok'; document.querySelector('.md-cloud-icon-button[aria-label="刷新"]').click()`);
     await wait(`!document.querySelector('.md-cloud-panel-error')`);
