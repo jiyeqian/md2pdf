@@ -108,6 +108,11 @@ try {
   assert.match(titleBreakHtml, /class="gb-body-title">JJF 测试<\/span>/);
   sameHtml((await browserRender(titleBreaks, { type: 'jjf' }, { webSafe: true })).html, titleBreakHtml, 'JJF cover and title sheet line breaks');
 
+  const customIssuer = titleBreaks.replace('英文名称: Canonical title', '英文名称: Canonical title\n发布单位: 示例计量研究院');
+  const { html: customIssuerHtml } = await render(customIssuer, { type: 'jjf' }, { webSafe: true });
+  assert.match(customIssuerHtml, /class="jjf-cover-publisher-name"><span>示<\/span>/);
+  assert.doesNotMatch(customIssuerHtml, /class="jjf-cover-publisher jjf-cover-publisher-vector"/);
+  sameHtml((await browserRender(customIssuer, { type: 'jjf' }, { webSafe: true })).html, customIssuerHtml, 'JJF custom issuer typography');
   const invalidJjfSpacing = tight.replace('目录行距: 21.06', '目录行距: 11');
   await assert.rejects(() => render(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);
   await assert.rejects(() => browserRender(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);

@@ -247,6 +247,17 @@ try {
       range.selectNode(node);
       return { text: node.textContent, rows: range.getClientRects().length };
     })]));
+    const coverGlyphs = ['.jjf-cover-banner', '.jjf-cover-publisher-vector'].map(selector =>
+      root.querySelectorAll(selector + ' svg path').length
+    );
+    const diagramLabels = [...root.querySelectorAll('figure.fig .mermaid .nodeLabel')].filter(label => label.textContent.trim()).map(label => {
+      const lineHeight = pt(parseFloat(getComputedStyle(label).lineHeight));
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      const frame = label.closest('foreignObject')?.getBoundingClientRect();
+      return { lineHeight, top: frame ? pt(text.top - frame.top) : null };
+    });
     const tableFrames = [...root.querySelectorAll('svg[data-gb-table-rules]')].map(svg =>
       [...svg.querySelectorAll('path')].filter(path => parseFloat(path.getAttribute('stroke-width')) > .7).length
     );
@@ -267,7 +278,7 @@ try {
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
-      fontMatrix, titleLines,
+      fontMatrix, titleLines, coverGlyphs, diagramLabels,
       reportHasSixParagraphs: root.querySelector('.jjf-form-report').querySelectorAll(':scope > p').length === 6,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
@@ -320,6 +331,10 @@ try {
       assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
     }
   }
+  assert.deepEqual(typography.coverGlyphs, [15, 12], 'cover artwork contains one path per character');
+  assert.equal(typography.diagramLabels.length, 3);
+  assert.ok(typography.diagramLabels.every(label => Math.abs(label.lineHeight - 12.15) < .03 && Number.isFinite(label.top) && label.top >= 0),
+    '9 pt diagram labels fit within their SVG containers: ' + JSON.stringify(typography.diagramLabels));
   assert.equal(typography.titleLines.cover.length, 2);
   assert.equal(typography.titleLines.title.length, 3);
   for (const lines of Object.values(typography.titleLines)) assert.ok(lines.every(line => line.rows === 1), JSON.stringify(lines));

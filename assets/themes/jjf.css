@@ -28,7 +28,11 @@ body { font-size: 12pt; line-height: 18.05pt; }
   transform: translate(-.46pt, -.12pt) scaleX(.999);
   transform-origin: top left;
 }
-.jjf-cover-banner { position: absolute; top: 116.5pt; left: 71.77pt; width: 466.36pt; font: 26pt/1 var(--font-title); white-space: nowrap; transform: scaleX(1.176); }
+/* The measured paths use A4 page coordinates in points. Preserve text for search and copy. */
+.jjf-cover-artwork { position: absolute; font: inherit; white-space: nowrap; }
+.jjf-cover-artwork svg { display: block; width: 100%; height: 100%; }
+.jjf-cover-ink-text { position: absolute; inset: 0; color: rgba(0,0,0,.001); font: inherit; }
+.jjf-cover-banner { font: 26pt/34pt var(--font-title); }
 .jjf-cover-code { position: absolute; top: 167.7pt; left: 385.5pt; font: 14pt/1 var(--font-head); letter-spacing: .13pt; }
 .jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 71.27pt; width: 466.36pt; border-top: .763pt solid #000; }
 .jjf-cover::before { top: 207.05pt; }
@@ -38,8 +42,13 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-cover-en { max-width: 455pt; margin: 21pt auto 0; font: 14pt/19.1pt var(--font-head); text-wrap: balance; }
 .jjf-cover-dates { position: absolute; top: 699.7pt; left: 96pt; width: 414.2pt; display: flex; justify-content: space-between; font: 14pt/1 var(--font-head); }
 .jjf-cover-dates time { letter-spacing: .31pt; }
-.jjf-cover-publisher { position: absolute; top: 744.7pt; left: 74.9pt; width: 466.36pt; font: 18pt/24pt var(--font-title); letter-spacing: 8pt; }
+.jjf-cover-publisher { position: absolute; top: 745.4pt; left: 74.9pt; width: 466.36pt; font: 18pt/24pt var(--font-title); }
+.jjf-cover-publisher-name { display: inline-flex; gap: 8.55pt; white-space: pre; }
+.jjf-cover-publisher-name > span { display: inline-block; transform: scale(1.09,.95); }
 .jjf-cover-publisher small { margin-left: 11pt; font: 14pt/1 var(--font-head); letter-spacing: 6pt; }
+.jjf-cover-publisher-vector { inset: 0; width: auto; pointer-events: none; }
+.jjf-cover-publisher-vector :is(.jjf-cover-ink-text, small) { pointer-events: auto; }
+.jjf-cover-publisher-vector small { position: absolute; top: 748.5pt; margin: 0; }
 
 .jjf-title-sheet, .jjf-authors-sheet { page: jjf-title; font: 14pt/28.14pt var(--font-body); }
 .jjf-title-sheet { height: 688pt; }
@@ -155,7 +164,9 @@ main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
 }
 figure.fig { margin-bottom: 0; }
 figure.fig svg .nodeLabel, figure.fig svg .nodeLabel p,
-figure.fig svg .edgeLabel, figure.fig svg .edgeLabel p { font-size: 9pt !important; }
+figure.fig svg .edgeLabel, figure.fig svg .edgeLabel p {
+  font: 9pt/1.35 var(--font-body) !important;
+}
 figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
 .gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }
 .gb-note .gb-label { font-family: inherit; }
