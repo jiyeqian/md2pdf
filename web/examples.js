@@ -3,7 +3,7 @@
 // 模板库与编辑器共用 / 页面，模板视图通过 history.state 导航。
 (() => {
   const appFetch = (...args) => window.__MD2PDF_STATIC_BASE__ ? import('./runtime-request.mjs').then(runtime => runtime.appFetch(...args)) : fetch(...args);
-  const report = (key, text, level = 'info') => window.mdStatus?.set('system', 'templates:' + key, text, {category:'templates', level});
+  const report = (key, text, level = 'info') => window.mdStatus?.set('templates', key, text, {level});
   const workspacePath = () => window.__MD2PDF_STATIC_BASE__ ? new URL(window.__MD2PDF_STATIC_BASE__).pathname : '/';
   const HANDOFF_KEY = 'md2pdf:handoff';
   const DRAFT_KEY = 'md2pdf:draft';
@@ -11,7 +11,7 @@
   if (!root) return;
 
   const listEl = root.querySelector('#example-list');
-  const listStatus = root.querySelector('#list-status');
+  const listStatus = document.querySelector('#list-status');
   const viewLinks = document.querySelectorAll('.topbar-actions [data-view-link]');
   const shortTemplateNames = { general: '通用文档', paper: '学术论文', gb: '国家标准', jjf: '国家规范', skill: '技能文档' };
   const templateOrder = ['general', 'paper', 'gb', 'jjf', 'skill'];
@@ -21,11 +21,6 @@
   const rendered = new Map();
   const previewFrames = new Map();
   const previewChoices = new Map();
-
-  function setStatus(message, error = false) {
-    listStatus.textContent = window.mdMessages?.formatText?.(message) ?? message;
-    listStatus.dataset.error = String(error);
-  }
 
   function readDraft() {
     try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); }
@@ -83,11 +78,14 @@
     if (messagesView) messagesView.hidden = view !== 'messages';
     root.hidden = view !== 'templates';
     libraryView.hidden = view !== 'templates';
+    for (const footer of document.querySelectorAll('[data-footer-view]')) {
+      footer.hidden = footer.dataset.footerView !== view;
+    }
     for (const link of viewLinks) {
       if (link.dataset.viewLink === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    document.title = view === 'templates' ? '模板库 · md2pdf' : view === 'messages' ? '消息 · md2pdf' : 'md2pdf';
+    document.title = view === 'templates' ? '模板库 · md2pdf' : view === 'messages' ? '消息中心 · md2pdf' : 'md2pdf';
     if (view === 'messages') window.dispatchEvent(new Event('md2pdf-messages-view'));
     document.body.classList.toggle('show-template-library', view === 'templates');
     if (view === 'templates') {
@@ -338,10 +336,10 @@
       });
       window.md2pdfTemplateTitles = Object.fromEntries(catalog.map(item => [item.id, item.title || item.id]));
       await refreshCurrentTemplate();
-      setStatus(`${catalog.length} 个模板`);
+      listStatus.textContent = `${catalog.length} 个模板`;
       renderCards();
     } catch (error) {
-      setStatus('');
+      listStatus.textContent = '';
       report('catalog', '模板列表加载失败。', 'error');
       listEl.setAttribute('aria-busy', 'false');
     }

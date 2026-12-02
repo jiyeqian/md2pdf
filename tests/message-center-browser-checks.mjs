@@ -57,6 +57,8 @@ try {
         mdMessages.publish({category:'preview',level:'warning',text:'预览警告。',key:'preview'});`);
       await evaluate(`${trigger}.click()`);
       await wait(`${panel}.hidden === false`);
+      assert.equal(await evaluate('document.title'), '消息中心 · md2pdf');
+      assert.equal(await evaluate(`${panel}.querySelector('.md-messages-strip [data-filter="source"][data-value="cloud"]').textContent`), '侧边栏');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
@@ -75,7 +77,7 @@ try {
         return {complete, clipped, cleared: !summary.hasAttribute('title'), icon: ${trigger}.title};
       })()`;
       assert.deepEqual(await evaluate(checkMessageTips), {
-        complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息'
+        complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息中心'
       });
       const messagePosition = await evaluate(`(() => {
         const summary = [...${panel}.querySelectorAll('.md-messages-summary')].find(node => node.textContent === '预览警告。');
@@ -362,7 +364,39 @@ try {
       await wait(`[...document.querySelectorAll('.md-messages-time-number')].some(node=>node.textContent==='100')`);
       assert.deepEqual(await evaluate(`['99','100'].map(position=>getComputedStyle(document.querySelector('.md-messages-times [aria-posinset="'+position+'"]')).borderBottomWidth)`),['1px','0px']);
       await evaluate(`document.querySelector('.md-status-details[open] button').click()`);
-      console.log('PASS message center tag filters, sorting, virtual scroll, recovery and small-screen layout:', name);
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:360,height:660,deviceScaleFactor:1,mobile:false});
+      const visibleFooter = '[...document.querySelectorAll(".app-bottom-center:not([hidden])")]';
+      await evaluate(`mdFooterStatus.set('footer-test','retry',()=>{});
+        mdStatus.set('templates','footer-test','模板库专属提示。',{level:'error'});`);
+      assert.equal(await evaluate(`${visibleFooter}.length`), 0, 'message page has no other page status');
+      await evaluate(`document.querySelector('#examples-link-top').click()`);
+      await wait(`document.querySelector('[data-id="jjf"] h3') && ${visibleFooter}[0]?.dataset.footerView === 'templates'`);
+      assert.equal(await evaluate(`document.querySelector('[data-id="jjf"] h3').textContent`),
+        '教学用数字电压指示器校准规范（国家规范样例）');
+      assert.equal(await evaluate(`document.querySelector('[data-id="jjf"] .example-card-copy p').textContent`),
+        '基于国家标准模板的派生模板。');
+      assert.ok(await evaluate(`(() => {
+        const title = document.querySelector('[data-id="jjf"] h3');
+        return title.scrollHeight <= title.clientHeight + 1;
+      })()`), 'JJF title fits on a narrow screen');
+      assert.equal(await evaluate(`${visibleFooter}[0].querySelector('button').textContent`), '模板库专属提示。');
+      assert.ok(await evaluate(`(() => {
+        const footer = document.querySelector('.app-bottom');
+        const library = document.querySelector('.template-library-page');
+        library.scrollTop = library.scrollHeight;
+        return library.scrollTop > 0 && Math.abs(footer.getBoundingClientRect().bottom - innerHeight) <= 1;
+      })()`), 'template status footer stays at the bottom while scrolling');
+      await evaluate(`document.querySelector('#editor-link-top').click()`);
+      await wait(`${visibleFooter}[0]?.dataset.footerView === 'editor'`);
+      assert.ok(await evaluate(`${visibleFooter}[0].textContent.includes('离线资源获取失败。') &&
+        !${visibleFooter}[0].textContent.includes('模板库专属提示。')`));
+      await evaluate(`document.querySelector('#examples-link-top').click()`);
+      await wait(`${visibleFooter}[0]?.dataset.footerView === 'templates'`);
+      await evaluate(`for (const toggle of document.querySelectorAll('.template-preview-toggle input:checked')) toggle.click();
+        mdStatus.set('templates','footer-test','');`);
+      await wait(`document.querySelector('#app-template-status').textContent === '' && document.querySelector('#list-status').checkVisibility()`);
+      assert.equal(await evaluate(`document.querySelector('#list-status').textContent`), '5 个模板');
+      console.log('PASS message center, template copy and page-specific status footer:', name);
     } finally { await browser.stop(); }
   }
 } finally {
