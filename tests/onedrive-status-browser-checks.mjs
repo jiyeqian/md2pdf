@@ -15,7 +15,7 @@ try{
  await mkdir('/private/tmp/md2pdf-cloud-status',{recursive:true});
  for(const [name,base] of [['node',`http://127.0.0.1:${app.server.address().port}`],['static',`http://127.0.0.1:${staticServer.address().port}`]])for(const [width,height] of [[1440,900],[390,900],[320,900],[390,568]]){
   browser=new Chrome(findChrome(),temp);await browser.start();await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await browser.send('Page.addScriptToEvaluateOnNewDocument',{source});await browser.send('Page.navigate',{url:base+'/'});await wait('window.mdDrafts && window.mdEditor && window.mdOneDrive');
-  await evaluate('window.mdOneDrive.open()');await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('尚未配置')`);const before=await geometry();
+  await evaluate('window.mdOneDrive.open()');await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('未配置')`);const before=await geometry();
   await evaluate(`testMode='ok'; [...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='重试').click()`);
   await wait(`[...document.querySelectorAll('.md-cloud-panel-button')].some(x=>x.textContent==='连接 OneDrive'&&!x.disabled)`);
   await evaluate(`[...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
@@ -23,18 +23,48 @@ try{
   await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('已打开')`);
   await wait(`cloudMotions.some(x=>x[0]==='0px'&&x[1]==='28px') && cloudMotions.some(x=>x[0]==='28px'&&x[1]==='0px')`);
   await wait(`document.querySelector('.md-cloud-panel-status').dataset.visible==='false'`);
+  if(width===1440){
+    const sidebar = `document.querySelector('.md-cloud-panel').closest('.md-panel-sidebar')`;
+    await evaluate(`${sidebar}.querySelector('.md-sidebar-close').click();
+      mdEditor.setValue('# 云端文档\\n![缺失图片](images/missing.jpeg)');`);
+    await wait(`document.querySelector('#status').textContent.includes('预览缺少图片')`);
+    assert.equal(await evaluate(`${sidebar}.hidden`),true,'background cloud image failures leave the sidebar closed');
+    await evaluate(`mdMessages.open()`);
+    await wait(`document.querySelector('#md-messages-panel:not([hidden])')?.textContent.includes('云端图片加载失败')`);
+    await evaluate(`document.querySelector('#editor-link-top').click()`);
+    await wait(`!document.querySelector('[data-view="editor"]').hidden`);
+    await evaluate(`mdOneDrive.open('editor')`);
+    await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('云端图片加载失败')`);
+    await evaluate(`mdEditor.setValue('# 云端文档')`);
+    await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览排版完成。'`);
+  }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
-  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('evil.test')`);assert.deepEqual(await geometry(),opened);
-  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.title,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
+  const tips=await evaluate(`(() => {
+    const name = document.querySelector('.md-cloud-panel-name');
+    const stem = name.firstElementChild;
+    const hover = () => {
+      name.dispatchEvent(new PointerEvent('pointerenter'));
+      return name.getAttribute('title');
+    };
+    const complete = hover();
+    stem.style.maxWidth = '1px';
+    const clipped = hover();
+    stem.style.maxWidth = '';
+    name.dispatchEvent(new PointerEvent('pointerleave'));
+    return {complete, clipped, filename:name.textContent, cleared:!name.hasAttribute('title')};
+  })()`);
+  assert.deepEqual(tips,{complete:null,clipped:tips.filename,filename:tips.filename,cleared:true});
+  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('下载地址不受支持')`);assert.deepEqual(await geometry(),opened);
+  const detail=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),p=d.closest('.md-sidebar-content');return {text:d.textContent,width:d.getBoundingClientRect().width,panel:p.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}})()`);assert.ok(!detail.text.includes('secret')&&!detail.text.includes('evil.test')&&detail.width<=detail.panel&&!detail.overflow,JSON.stringify(detail));
   const shot=await browser.send('Page.captureScreenshot',{format:'png'});await writeFile(`/private/tmp/md2pdf-cloud-status/${name}-${width}-${height}.png`,Buffer.from(shot.data,'base64'));
   if(name==='node' && width===390 && height===568){
-    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.title.includes('结束标记')`);
-    const long=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),body=d.closest('.md-cloud-panel-status');return {length:d.title.length,scroll:body.scrollHeight,client:body.clientHeight,reachedEnd:d.title.includes('结束标记'),editor:mdEditor.getValue()}})()`);
-    assert.ok(long.length>1000&&long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
+    await evaluate(`testMode='verylong';document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('OneDrive 操作失败')`);
+    const long=await evaluate(`(()=>{const d=document.querySelector('.md-cloud-panel-error'),body=d.closest('.md-cloud-panel-status');return {length:d.textContent.length,scroll:body.scrollHeight,client:body.clientHeight,reachedEnd:d.textContent.includes('结束标记'),editor:mdEditor.getValue()}})()`);
+    assert.ok(long.length<150&&!long.reachedEnd&&long.editor==='# 云端文档',JSON.stringify(long));assert.deepEqual(await geometry(),opened);
   }
   if(width===390 && height===568){
-    const others=await evaluate(`(()=>{const text='https://example.test/'+('x'.repeat(900));const selectors=['.md-image-status','.md-doi-status','#draft-save-status','#status'];return selectors.map(selector=>{const node=document.querySelector(selector);node.textContent=text;node.dataset.error='true';const box=node.getBoundingClientRect(),parent=node.parentElement.getBoundingClientRect(),style=getComputedStyle(node);return {selector,width:box.width,parentWidth:parent.width,height:box.height,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,overflow:style.overflow,documentOverflow:document.documentElement.scrollWidth>innerWidth};})})()`);
-    for(const item of others) assert.ok(item.width<=item.parentWidth && item.height<=120 && item.overflow!=='visible' && !item.documentOverflow,JSON.stringify(item));
+    const others=await evaluate(`(()=>{const text='https://example.test/'+('x'.repeat(900));const selectors=['#draft-save-status','#status'];window.mdStatus.set('editor','images',text,{level:'error'});window.mdStatus.set('preview','render',text,{level:'error'});return selectors.map(selector=>{const node=document.querySelector(selector);const box=node.getBoundingClientRect(),parent=node.parentElement.getBoundingClientRect(),style=getComputedStyle(node);return {selector,width:box.width,parentWidth:parent.width,height:box.height,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,overflow:style.overflow,textOverflow:style.textOverflow,whiteSpace:style.whiteSpace,documentOverflow:document.documentElement.scrollWidth>innerWidth};})})()`);
+    for(const item of others) assert.ok(item.width<=item.parentWidth && item.height<=32 && item.overflow!=='visible' && item.textOverflow==='ellipsis' && item.whiteSpace==='nowrap' && !item.documentOverflow,JSON.stringify(item));
     assert.ok(others.find(item=>item.selector==='#status').width>0,JSON.stringify(others));
     assert.deepEqual(await geometry(),opened);
   }

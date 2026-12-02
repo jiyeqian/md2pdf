@@ -126,7 +126,7 @@ try{
   await wait('window.mdEditor');
   const uiMarkdown=markdown.replace('Short first chapter.','Short first chapter.\n\n表：Short table\n\n| 指标 | 目标值 |\n| --- | --- |\n| 抓取成功率 | 98% |').replace('Still first chapter.','Still first chapter.\n\n<!-- pagebreak -->\n\nMANUAL_WEB_MARKER')+'\n\nReference[^one].\n\n[^one]: Reference item.';
   await evaluate(`mdEditor.setValue(${JSON.stringify('---\nchapter-start: odd-page\n---\n'+uiMarkdown)})`);
-  await wait(`window.__MD2PDF_PREVIEW_READY__===true&&document.querySelector('#preview').srcdoc.includes('ROW_084')&&document.querySelector('#status').textContent.includes('预览已更新')`);
+  await wait(`window.__MD2PDF_PREVIEW_READY__===true&&document.querySelector('#preview').srcdoc.includes('ROW_084')&&document.querySelector('#status').textContent.includes('预览排版完成。')`);
   let sessionId;
   for(const target of (await browser.send('Target.getTargets')).targetInfos.filter(t=>t.type==='iframe')){
    const session=await browser.send('Target.attachToTarget',{targetId:target.targetId,flatten:true});

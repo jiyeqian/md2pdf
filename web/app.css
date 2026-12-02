@@ -44,7 +44,6 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 @media(max-width:600px){.panel-heading{padding:0 12px}.icon-button{width:28px;height:28px}}
 
 
-.draft-warning { margin: 10px 0; padding: 10px 14px; border: 1px solid #d6a640; border-radius: 8px; background: #fff8e6; color: #694700; font-size: 13px; }
 
 /* ---------- 范围控件（字号 / 边距 / 行距）：紧凑按钮 + 调整浮层 ----------
  * 触发器与主题 / 目录下拉框同高同宽；浮层绝对定位（不撑高工具条），
@@ -103,9 +102,6 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 #count{white-space:nowrap;flex-shrink:0}
 
 /* 配置错误提示条：位于预览 iframe 之外、正文上方，不覆盖正文；每条错误带行号跳转按钮。 */
-.config-errors{flex-shrink:0;max-height:38%;overflow:auto;background:#fdecec;border-bottom:1px solid #f3c6c6;color:#8f2f2f;padding:10px 18px}
-.config-errors[hidden]{display:none}
-.config-errors-title{margin:0 0 6px;font-size:12px;font-weight:600;color:#b13d3d}
 .config-errors-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
 .config-errors-list li{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.5}
 .config-error-jump{flex-shrink:0;border:1px solid #e0a3a3;background:#fff;color:#a83b3b;border-radius:5px;padding:1px 7px;font-size:11px;line-height:1.5}
@@ -148,7 +144,7 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 .topbar-actions a.nav-square:focus-visible{outline:2px solid #6f93bc;outline-offset:3px}
 .nav-square svg{display:block;width:23px;height:23px}
 
-.app-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px 16px;margin-top:0;min-height:36px;padding:4px var(--app-inset);border-top:1px solid #e4e8ee;background:#fff;flex-shrink:0;font-size:11px;line-height:1.6;color:#8994a5}.app-bottom-center{grid-column:2;min-width:0;text-align:center;font:inherit;color:inherit}.app-bottom .privacy{margin:0;min-width:0;text-align:center;font:inherit;color:inherit}#analytics-slot{grid-column:1;justify-self:start;min-width:0;font:inherit;color:inherit}#app-version{grid-column:3;justify-self:end;white-space:nowrap;font:inherit;color:inherit}#app-resource-status{min-height:28px;display:flex;align-items:center;justify-content:center}#app-resource-status:empty{display:none}#app-resource-status:not(:empty)+.privacy{display:none}#app-resource-status button,#app-resource-status>span{display:inline-flex;align-items:center;gap:5px;font:inherit;line-height:inherit}#app-resource-status button{border:0;background:none;color:inherit;padding:4px 6px;min-height:28px}#app-resource-status button:hover:not(:disabled){text-decoration:underline}.resource-icon{display:inline-grid;place-items:center;width:12px;flex:0 0 12px}#app-resource-status button:disabled{cursor:wait}
+.app-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px 16px;margin-top:0;min-height:36px;padding:4px var(--app-inset);border-top:1px solid #e4e8ee;background:#fff;flex-shrink:0;font-size:11px;line-height:1.6;color:#8994a5}.app-bottom-center{grid-column:2;min-width:0;text-align:center;font:inherit;color:inherit}.app-bottom .privacy{margin:0;min-width:0;text-align:center;font:inherit;color:inherit}#analytics-slot{grid-column:1;justify-self:start;min-width:0;font:inherit;color:inherit}#app-version{grid-column:3;justify-self:end;white-space:nowrap;font:inherit;color:inherit}#app-resource-status{min-height:28px;display:flex;align-items:center;justify-content:center}#app-resource-status:empty{display:none}#app-resource-status:not(:empty)+.privacy{display:none}#app-resource-status button,#app-resource-status>span{display:inline-flex;align-items:center;gap:2.5px;font:inherit;line-height:inherit}#app-resource-status button{border:0;background:none;color:inherit;padding:4px 6px;min-height:28px}.resource-icon{display:inline-grid;place-items:center;width:12px;flex:0 0 12px}#app-resource-status button:disabled{cursor:wait}
 @media(max-width:700px){.app-bottom{grid-template-columns:minmax(0,1fr);gap:4px;justify-items:center}.app-bottom-center{grid-column:1;grid-row:2}#app-version{grid-column:1;grid-row:3;justify-self:center}#analytics-slot{grid-column:1;grid-row:1;justify-self:center}}
 
 .topbar .brand,.topbar-actions{flex-shrink:0}
@@ -176,6 +172,37 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 
 .static-print-frame{position:fixed;left:0;top:0;width:900px;height:600px;border:0;opacity:0;z-index:-1;pointer-events:none}
 
-.preview-footer #status { overflow: auto; overflow-wrap: anywhere; max-height: 100%; }
+.preview-footer #status, .editor-footer #draft-save-status, #app-system-status {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+:is(#status, #draft-save-status, #app-system-status) > :is(button, span) {
+  display: block; max-width: 100%; border: 0; background: none; padding: 0;
+  color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#app-resource-status button:not(:disabled):is(:hover, :focus-visible) > .md-status-text,
+:is(#status, #draft-save-status, #app-system-status) > button:is(:hover, :focus-visible) > .md-status-text {
+  text-decoration: underline;
+  text-underline-offset: max(2px, .2em);
+}
+:is(#status, #draft-save-status, #app-system-status) > button:focus-visible { outline-offset: -1px; }
+#draft-save-status[data-error="true"] { color: #a53434; }
+#status[data-level="warning"], #draft-save-status[data-level="warning"] { color: #8a6320; }
+.md-status-details { max-height:calc(100dvh - 32px); }
+.md-status-details p { overflow-wrap: anywhere; }
+.md-message-level-icon { display:inline-block; flex:none; margin-inline-end:.2em; }
+.md-message-level-icon[data-level="info"]::before { content:"ⓘ"; }
+.md-message-level-icon[data-level="success"] { display:inline-grid; width:1em; height:1em; place-items:center; border:1px solid #33663f; border-radius:50%; color:#33663f; vertical-align:baseline; }
+.md-message-level-icon[data-level="success"]::before { content:"✓"; font-size:.74em; line-height:1; }
+.md-message-level-icon[data-level="warning"]::before { content:"⚠"; color:#8a6320; }
+.md-message-level-icon[data-level="error"]::before { content:"⊗"; color:#a53434; }
+#app-system-status { min-height:28px; line-height:28px; }
+#app-system-status > * { margin-inline:auto; }
+#app-system-status:empty, .app-bottom-center:has(#app-system-status:not(:empty)) :is(#app-resource-status, .privacy) { display:none; }
 
 .md-notice-link { color: #42648b; text-underline-offset: 2px; }
+
+a:any-link:is(:hover, :focus-visible),
+:where(.analytics-settings, .md-pro-diag-link, .md-cloud-message-details,
+  .md-messages-columns button, .md-messages-text button.md-messages-summary):is(:hover, :focus-visible) {
+  text-underline-offset: max(2px, .2em);
+}

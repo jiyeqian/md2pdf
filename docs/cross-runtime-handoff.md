@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## WebApp 消息中心
+
+固定栏位、级别图标、历史与现场文案见 [WebApp 消息设计规范](webapp-message-design.md)。
+
+在服务器版和静态版打开顶栏铃铛，核对独立消息页及来源、级别和未读筛选。手动触发配置错误和缺失字体，确认预览顶部不显示提示条、底栏单行有详情入口、诊断行号可跳到原文。检查 OneDrive 主动操作和后台错误时的侧栏行为。自动验收依次运行 `node tests/message-center-browser-checks.mjs` 和 `node tests/message-preview-browser-checks.mjs`。
+
 ## JJF 表格数字与打印
 
 从模板库载入「国家规范」。调整预览缩放，核对表 1、表 A.1、表 F.1 及附录 G 的数字保持单行，小数点对齐。文字单元格和手动换行继续按原样排版。用 Chrome 的「打印 PDF」（A4、默认缩放）和服务器版的「下载 PDF」核对页数、续表首尾行及边线。使用所需字体时，公开示例应为 22 页，表 A.1 的三段分别到 R023、R051、R064。

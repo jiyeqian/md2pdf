@@ -51,7 +51,7 @@ try {
   await browser.send('Page.navigate', { url });
   await wait('window.mdEditor && document.querySelector("#md-wt-sync")');
   await evaluate('mdEditor.setValue(' + JSON.stringify(md) + ')');
-  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("token1899") && document.querySelector("#status").textContent.includes("预览已更新")');
+  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("token1899") && document.querySelector("#status").textContent.includes("预览排版完成。")');
   let session = await frame();
   const coverage = await evaluate(`(()=>{const map=JSON.parse(document.querySelector('script[data-md2pdf-content-map]').textContent);return map.map(item=>({id:item.id,kind:item.kind,tag:item.tag,from:item.from,text:item.text.slice(0,40),count:document.querySelectorAll('.pagedjs_pages [data-md2pdf-source-id="'+item.id+'"]').length}));})()`, session);
   assert.ok(coverage.find(item => item.text.startsWith('token0'))?.count > 1, 'a long paragraph has mapped fragments on several pages: ' + JSON.stringify(coverage.slice(0, 9)));
@@ -230,7 +230,7 @@ try {
 
   const gb = '---\ntype: gb\ngb-cover: false\n---\n# 名称\n\n## 范围\n\n:::gb-important\nRepeated\n:::\n\nRepeated\n\n甲[^@n]乙。\n\nH_{2}O and m^{2}\n\n[^@n]: 注内容\n';
   await evaluate('mdEditor.setValue(' + JSON.stringify(gb) + ')');
-  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("gb-important-paragraph") && document.querySelector("#status").textContent.includes("预览已更新")');
+  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("gb-important-paragraph") && document.querySelector("#status").textContent.includes("预览排版完成。")');
   session = await frame();
   const repeated = await evaluate(`(()=>{const map=JSON.parse(document.querySelector('script[data-md2pdf-content-map]').textContent);return map.filter(item=>item.text==='Repeated').map(item=>({from:item.from,tag:document.querySelector('.pagedjs_pages [data-md2pdf-source-id="'+item.id+'"]')?.tagName}));})()`, session);
   assert.deepEqual(repeated.map(item => item.tag), ['SPAN', 'P'], 'transformed GB important text cannot claim the following identical paragraph');
@@ -240,7 +240,7 @@ try {
 
   const paper = '---\ntype: paper\n---\n# Paper\n\n## 摘要 {role=abstract}\n\nAbstract text.\n\n## 关键词 {role=keywords}\n\nalpha **beta**; gamma.\n\n## Body\n\nFinal text.\n';
   await evaluate('mdEditor.setValue(' + JSON.stringify(paper) + ')');
-  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("Abstract text.") && document.querySelector("#status").textContent.includes("预览已更新")');
+  await wait('window.__MD2PDF_PREVIEW_READY__ && document.querySelector("#preview").srcdoc.includes("Abstract text.") && document.querySelector("#status").textContent.includes("预览排版完成。")');
   session = await frame();
   const keywords = await evaluate(`(()=>{const map=JSON.parse(document.querySelector('script[data-md2pdf-content-map]').textContent),item=map.find(item=>item.text==='alpha beta; gamma.');return item&&document.querySelector('.pagedjs_pages .keywords .summary-content')?.dataset.md2pdfSourceId===String(item.id);})()`, session);
   assert.equal(keywords, true, 'paper keyword paragraph maps after its paragraph wrapper is removed');

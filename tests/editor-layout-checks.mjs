@@ -119,7 +119,7 @@ test('预览页脚承载 #status（span 左、p 右，role=status/live），且�
   assert.ok(preview.indexOf('preview-footer') > preview.indexOf('</iframe>'), '页脚不在 iframe 内');
   for (const token of ['.preview-footer', '.preview-footer #status']) assert.ok(appCss.includes(token), '缺少样式：' + token);
   assert.ok(!/\.status-row/.test(appCss), 'app.css 不应残留 .status-row 样式');
-  assert.match(appJs, /\.preview-footer/, '草稿告警应挂到预览页脚');
+  assert.match(appJs, /window\.mdStatus\.set\('editor', 'draft'/, '草稿告警应在编辑区底栏');
 });
 
 test('editor-workspace.js 在两侧动作区注入全屏图标按钮（外壳职责）', () => {

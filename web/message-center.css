@@ -1,0 +1,113 @@
+.topbar-actions .md-messages-trigger { position:relative; display:inline-flex; align-items:center; justify-content:center; flex:0 0 42px; width:42px; height:42px; padding:0; border:0; border-radius:12px; background:#233e60; color:#fff; }
+.topbar-actions .md-messages-trigger:is(:hover,:focus-visible) { background:#34577f; }
+.topbar-actions .md-messages-trigger[aria-current="page"] { background:#456b96; }
+.md-messages-trigger svg { width:23px; height:23px; }
+.md-messages-dot { position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:#e86a60; }
+.md-messages-panel[hidden], .md-messages-dot[hidden], .md-messages-panel [hidden] { display:none; }
+body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
+.md-messages-panel { display:flex; flex:1 1 0; min-height:0; background:#f7f9fc; color:#35445a; font-size:13px; }
+.md-messages-main { display:flex; flex-direction:column; gap:12px; flex:1 1 auto; min-width:0; width:100%; max-width:none; margin:0; padding:12px var(--app-inset); }
+.md-messages-controls, .md-messages-filters, .md-messages-tags, .md-messages-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.md-messages-controls { justify-content:space-between; gap:8px 16px; }
+.md-messages-filters { gap:6px 10px; }
+.md-messages-tags + .md-messages-tags { padding-inline-start:9px; border-inline-start:1px solid #dbe2ed; }
+.md-messages-controls button { min-height:30px; padding:3px 8px; background:#fff; border:1px solid #d7dfec; border-radius:6px; color:#3a5677; font:inherit; white-space:nowrap; cursor:pointer; }
+.md-messages-controls button:is(:hover,:focus-visible) { background:#edf2f8; }
+.md-messages-controls button[aria-pressed="true"] { border-color:#a7bbd4; background:#e1ecf7; color:#233e60; }
+.md-messages-controls button:disabled { opacity:.55; cursor:default; }
+.md-messages-actions button { border-color:transparent; background:transparent; }
+.md-messages-table { display:flex; flex-direction:column; flex:1 1 0; min-height:0; background:#fff; border:1px solid #dfe5ed; }
+.md-messages-viewport { position:relative; flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.md-messages-viewport, .md-messages-columns { scrollbar-gutter:stable; }
+.md-messages-columns { overflow-y:hidden; }
+.md-messages-list { position:relative; --md-message-row-height:34px; }
+.md-messages-window { position:absolute; inset-inline:0; }
+.md-messages-columns, .md-messages-item { display:grid; grid-template-columns:10.5rem 7rem 7.5rem minmax(0,1fr) 1.6rem; align-items:center; gap:8px; padding:0 12px; }
+.md-messages-columns { min-height:34px; color:#526580; border-bottom:1px solid #dfe5ed; background:#f4f7fa; }
+.md-messages-item { height:var(--md-message-row-height); border-bottom:1px solid #edf0f4; border-inline-start:3px solid transparent; padding-inline-start:9px; }
+.md-messages-item[data-unread="true"] { border-inline-start-color:#5c83ae; background:#edf4fc; }
+.md-messages-item > :is(span,time) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.md-messages-item time { color:#607188; font-variant-numeric:tabular-nums; }
+.md-messages-text { min-width:0; display:flex; align-items:center; gap:6px; }
+.md-messages-item small { color:#607188; white-space:nowrap; }
+.md-messages-columns button, .md-messages-text button { padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:start; cursor:pointer; }
+.md-messages-columns button { min-height:32px; white-space:nowrap; width:100%; }
+.md-messages-columns button::after { content:attr(data-direction); margin-inline-start:3px; }
+.md-messages-summary { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.md-messages-item[data-unread="true"] .md-messages-text button { font-weight:600; color:#233e60; }
+.md-messages-columns button:is(:hover,:focus-visible), .md-messages-text button.md-messages-summary:is(:hover,:focus-visible) { color:#264f83; text-decoration:underline; }
+.md-messages-viewport:focus-visible { box-shadow:inset 0 0 0 2px #6f93bc !important; }
+.md-messages-empty { position:absolute; inset-inline:0; margin:0; padding:24px; text-align:center; color:#63758d; }
+@media(max-width:600px) {
+  .md-messages-main { gap:8px; padding:8px; }
+  .md-messages-controls button { min-height:28px; padding-inline:6px; font-size:12px; }
+  .md-messages-tags + .md-messages-tags { padding-inline-start:0; border:0; }
+  .md-messages-columns, .md-messages-item { grid-template-columns:4.2rem 3rem 3.6rem minmax(0,1fr) 1.55rem; gap:4px; font-size:12px; }
+  .md-messages-columns { padding-inline:6px; }
+  .md-messages-item { padding-inline:3px 6px; }
+  .md-messages-item time { font-size:0; }
+  .md-messages-item time::after { content:attr(data-short-time); font-size:12px; }
+}
+
+.md-messages-text .md-messages-count { flex:none; padding:2px 3px; border-radius:4px; color:#526b88; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.md-messages-text .md-messages-count:hover { background:#e1ecf7; }
+.md-messages-text .md-messages-count:focus-visible { outline:1px solid #6f93bc !important; outline-offset:1px; }
+.md-messages-expanded { box-sizing:border-box; margin:0; padding:8px 14px; border-bottom:1px solid #edf0f4; background:#f7f9fc; white-space:pre-wrap; overflow-wrap:anywhere; }
+.md-messages-measure { position:absolute; inset-inline-start:0; visibility:hidden; pointer-events:none; }
+
+.md-messages-filters { position:relative; flex:1 1 0%; min-width:0; flex-flow:row nowrap; gap:6px; }
+.md-messages-strip { display:flex; flex:1 1 0%; min-width:0; flex-flow:row nowrap; align-items:center; gap:9px; overflow:hidden; }
+.md-messages-strip .md-messages-tags { flex:none; flex-wrap:nowrap; }
+.md-messages-actions { flex:none; flex-wrap:nowrap; }
+.md-messages-controls .md-messages-more { flex:none; width:30px; padding:0; translate:var(--md-messages-more-offset,0) 0; font-size:20px; line-height:1; }
+.md-messages-controls .md-messages-more.has-filter { background:#e1ecf7; border-color:#a7bbd4; }
+.md-messages-overflow { position:absolute; z-index:15; inset-inline-end:0; top:calc(100% + 6px); width:min(340px,100%); max-height:55dvh; overflow:auto; padding:10px; border:1px solid #d7dfec; border-radius:10px; background:#fff; box-shadow:0 10px 24px #20395926; }
+.md-messages-overflow section:not([hidden]) ~ section:not([hidden]) { margin-top:8px; padding-top:8px; border-top:1px solid #edf0f4; }
+.md-messages-overflow section p { margin:0 0 4px; color:#607188; font-size:12px; }
+.md-messages-overflow .md-messages-tags { gap:5px; }
+@media(max-width:760px) {
+  .md-messages-controls .md-messages-filters { flex:1 0 100%; }
+  .md-messages-actions { margin-inline-start:auto; }
+  .md-messages-strip .md-messages-tags + .md-messages-tags { padding-inline-start:8px; border-inline-start:1px solid #dbe2ed; }
+}
+.md-status-details { width:min(440px,calc(100vw - 24px)); padding:18px; }
+.md-status-details > h2 { margin:0 0 8px; font-size:15px; font-weight:600; line-height:1.45; color:#233e60; }
+.md-status-details > p { line-height:1.55; }
+.md-messages-timeline { max-height:40dvh; overflow:auto; border:1px solid #e6ecf3; border-radius:6px; }
+.md-messages-times li { position:absolute; inset-inline:0; display:grid; grid-template-columns:4ch minmax(0,1fr) auto; align-items:center; gap:6px; padding:0 8px; border-bottom:1px solid #e6ecf3; font-size:13px; font-variant-numeric:tabular-nums; }
+.md-messages-times li.md-messages-time-last { border-bottom:0; }
+.md-messages-times time { white-space:nowrap; }
+.md-messages-time-number, .md-messages-time-zone { color:#607188; }
+.md-messages-time-zone { white-space:nowrap; font-size:11px; }
+.md-status-details .template-confirm-actions { margin-top:8px; }
+
+.md-messages-row-actions { justify-self:end; }
+.md-messages-remove { display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:#607188; font-size:17px; line-height:1; cursor:pointer; }
+.md-messages-remove:is(:hover,:focus-visible) { background:#fcebec; color:#a53434; }
+@media(max-width:600px) {
+  .md-messages-strip { flex-direction:column; align-items:stretch; gap:6px; }
+  .md-messages-strip .md-messages-tags { min-width:0; width:100%; overflow:hidden; }
+  .md-messages-strip .md-messages-tags + .md-messages-tags { padding-inline-start:0; border-inline-start:0; }
+  .md-messages-strip .md-messages-tags.has-more { padding-inline-end:36px; }
+  .md-messages-controls .md-messages-more { position:absolute; inset-inline-end:0; top:var(--md-messages-more-top,0); }
+}
+@media(max-width:360px) {
+  .md-status-details { padding:12px; }
+  .md-messages-times li { grid-template-columns:3ch minmax(0,1fr) auto; gap:4px; padding-inline:5px; font-size:12px; }
+  .md-messages-time-zone { font-size:10px; }
+}
+@media(max-width:260px) {
+  .md-status-details { width:calc(100vw - 12px); padding:8px; }
+  .md-messages-times li { grid-template-columns:2.5ch minmax(0,1fr) auto; gap:3px; font-size:11px; }
+}
+
+.md-messages-time-dialog { width:min(280px,calc(100vw - 20px)); padding:12px; }
+.md-messages-time-dialog .md-messages-times { position:relative; list-style:none; margin:0; padding:0; }
+.md-messages-time-zone .md-message-level-icon { margin-inline-start:2px; margin-inline-end:0; }
+@media(max-width:260px) {
+  .md-messages-time-dialog { width:calc(100vw - 12px); padding:8px; }
+}
+
+.md-status-details .template-confirm-actions .template-confirm-cancel {
+  min-height:28px; padding:3px 10px; border-radius:5px; font-size:12px; line-height:1.4;
+}

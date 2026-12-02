@@ -116,24 +116,6 @@
 .md-doi-button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------------- 持久状态 / 未著录提示 ---------------- */
-/* 独立于 .preview-footer 里的 #status：应用状态刷新不会覆盖这里的文字。 */
-.md-doi-status {
-  margin: 0 0 0 12px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #677389;
-  min-width: 0;
-  max-width: 50%;
-  max-height: 100%;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-.md-doi-status:empty { display: none; }
-.md-doi-status[data-tone="warn"] { color: #8a6320; }
-.md-doi-status[data-tone="error"] { color: #a53434; }
-.md-doi-status[data-tone="ok"] { color: #33663f; }
-
 /* 工具条里的 SVG 文件图标（/icons/*.svg）与内联 SVG 同尺寸、单色化。 */
 .md-wt-toolbar img.md-wt-icon {
   width: 15px;
@@ -142,8 +124,3 @@
   opacity: .9;
 }
 .md-wt-toolbar button[aria-pressed="true"] img.md-wt-icon { filter: grayscale(1) brightness(0) invert(1); }
-
-@media (max-width: 900px) {
-  .md-doi-status { max-width: none; text-align: left; }
-}
-
