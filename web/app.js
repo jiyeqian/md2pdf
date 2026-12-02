@@ -352,7 +352,7 @@ function reportPreviewFonts(fonts = [], confirmed = false) {
   }
   window.mdStatus?.set('preview', 'fonts', fonts.length ? '预览使用替代字体。' : '', {
     level:'warning', baseline:true, run:diagnosticScope(),
-    detailsText:fonts.length ? '未能加载字体：' + fonts.join('、') + '。分页和版式可能不同。' : '',
+    hideSummary:true, detailsText:fonts.length ? '未能加载字体 ' + fonts.join('、') + '，查看' : '',
     href:'./gb-fonts.html', linkText:'字体配置说明'
   });
 }

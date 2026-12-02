@@ -86,11 +86,9 @@
       message.textContent = entry.text;
       dialog.append(message);
     }
-    if (entry.detailsText) {
-      const detail = doc.createElement('p');
-      detail.textContent = entry.detailsText;
-      dialog.append(detail);
-    }
+    const detail = doc.createElement('p');
+    if (entry.detailsText) detail.textContent = entry.detailsText;
+    if (entry.detailsText || entry.href) dialog.append(detail);
     let restoreFocus = true;
     function close(options = {}) {
       restoreFocus = options.restoreFocus !== false;
@@ -103,7 +101,9 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = entry.linkText || '查看说明';
-      dialog.append(link);
+      link.className = 'md-notice-link';
+      detail.append(link);
+      if (entry.detailsText) detail.append('。');
     }
     const actions = doc.createElement('div');
     actions.className = 'template-confirm-actions';
@@ -151,17 +151,17 @@
     node.append(control);
   }
 
-  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, renderDetails, baseline = false, rank, run} = {}) {
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run} = {}) {
     text = window.mdMessages?.formatText?.(text) ?? text;
     const groups = slots[slot];
     const old = groups.get(group);
     const sameMessage = old && old.text === text && old.level === level && old.run === run;
-    if (sameMessage && old.href === href && old.detailsText === detailsText && !renderDetails) return;
+    if (sameMessage && old.href === href && old.linkText === linkText && old.detailsText === detailsText && old.hideSummary === hideSummary && !renderDetails) return;
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
       if (!sameMessage) window.mdMessages?.publish({category, level, text, key:slot + ':' + group, run});
-      const entry = {text, level, run, href, linkText, detailsText, renderDetails,
+      const entry = {text, level, run, href, linkText, detailsText, hideSummary, renderDetails,
         rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {

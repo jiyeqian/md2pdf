@@ -610,7 +610,7 @@
     window.mdStatus.showDetails(button, {
       label:timelineOnly ? '发生时间' : '处理策略',
       hideSummary:true,
-      className:timelineOnly ? 'md-messages-time-dialog' : 'md-messages-dialog',
+      className:timelineOnly ? 'md-messages-time-dialog' : undefined,
       focusFallback:viewport,
       renderDetails(dialog) {
         if (timelineOnly) appendTimeline(dialog, item);

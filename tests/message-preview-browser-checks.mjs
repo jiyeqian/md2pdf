@@ -52,9 +52,17 @@ try {
       await wait(show + '?.textContent === "预览使用替代字体。"');
       assert.ok(await evaluate('!document.getElementById("preview").srcdoc.includes("font-fallback-warning")'));
       await evaluate(show + '.click()');
-      assert.ok(await evaluate(dialog + '.textContent.includes(' + JSON.stringify(font) + ')'));
-      assert.ok(await evaluate(dialog + '.querySelector("a").href.endsWith("/gb-fonts.html")'));
-      assert.ok(await evaluate(dialog + '.textContent.includes("分页和版式可能不同。")'));
+      assert.equal(await evaluate(dialog + '.querySelector("p").textContent'), '未能加载字体 ' + font + '，查看字体配置说明。');
+      assert.equal(await evaluate(dialog + '.querySelectorAll("p").length'), 1);
+      assert.ok(await evaluate(dialog + '.querySelector("p > a.md-notice-link").href.endsWith("/gb-fonts.html")'));
+      assert.ok(await evaluate(dialog + '.querySelector(".template-confirm-cancel").getBoundingClientRect().height <= 30'));
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:320, height:568, deviceScaleFactor:1, mobile:false});
+      assert.ok(await evaluate(`(() => {
+        const modal = ${dialog};
+        const {left, right} = modal.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && modal.scrollWidth <= modal.clientWidth;
+      })()`));
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:1440, height:960, deviceScaleFactor:1, mobile:false});
       await evaluate(dialog + '.querySelector("button").click()');
 
       const surfaceRect = 'JSON.stringify(document.querySelector(".preview-surface").getBoundingClientRect())';
@@ -68,6 +76,7 @@ try {
       assert.equal(await evaluate('document.querySelector("#config-errors")'), null);
       await evaluate('window.currentMessage = ' + show + '.textContent; ' + show + '.click()');
       await wait(dialog + '?.querySelector(".config-error-jump")');
+      assert.ok(await evaluate(dialog + '.querySelector(".template-confirm-cancel").getBoundingClientRect().height <= 30'));
       const line = await evaluate('Number(' + dialog + '.querySelector(".config-error-jump").textContent.match(/\\d+/)[0])');
       await evaluate(dialog + '.querySelector(".config-error-jump").click()');
       await wait('!document.querySelector(".md-status-details[open]") && mdEditor.getCursorLine() === ' + line);
