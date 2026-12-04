@@ -594,7 +594,7 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
 function jjfCoverArtwork(artwork, text) {
   const [left, top, width, height] = artwork.box;
   const [dx, dy, scaleX, scaleY] = artwork.fit;
-  const paths = artwork.glyphs.map(([x, y, d]) => `<path transform="translate(${x} ${y})" d="${d}"/>`).join('');
+  const paths = artwork.glyphs.map(([x, y, d]) => `<path stroke="#000" stroke-width=".05" stroke-linejoin="round" transform="translate(${x} ${y})" d="${d}"/>`).join('');
   return `<div class="jjf-cover-artwork" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt">
     <svg viewBox="${artwork.box.join(' ')}" style="transform:translate(${dx}pt,${dy}pt) scale(${scaleX},${scaleY})" aria-hidden="true">${paths}</svg>
     <span class="jjf-cover-ink-text">${esc(text)}</span>
@@ -725,7 +725,16 @@ function finalizeJjfLayout(standard) {
     header.className = 'jjf-fixed-header';
     const leftSide = titlePage ? Boolean(page.querySelector('.jjf-authors-sheet')) : ordinal % 2 === 0;
     header.dataset.side = leftSide ? 'left' : 'right';
-    header.textContent = String(standard);
+    const standardText = String(standard);
+    const prefix = /^JJF(?=\s|[\d×]|$)/i.exec(standardText);
+    if (prefix) {
+      const mark = document.createElement('span');
+      mark.className = 'jjf-fixed-header-prefix';
+      mark.textContent = prefix[0];
+      header.append(mark, standardText.slice(prefix[0].length));
+    } else {
+      header.textContent = standardText;
+    }
     box.appendChild(header);
     if (label) {
       const footer = document.createElement('div');
@@ -1206,7 +1215,7 @@ export async function render(src, options = {}, context = {}) {
   // 省略 / 非有限数字回落到 1.9 —— 与旧硬编码一致。GB 固定值由 themes/gb.css 的
   // body{line-height:1.62} 直接覆盖，且 server 拒绝为 gb 传入 lineHeight。
   const effLineHeight = Number.isFinite(eff.lineHeight) ? eff.lineHeight : 1.9;
-  const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc);
+  const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc, profile.jjfDoc);
   const fontChecks = [...(profile.jjfDoc ? JJF_FONT_CHECKS : profile.gbDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
   const fontScript = fontChecks.length ? '<script>\nwindow.__md2pdfFontsReady=false;\n' + requireGbFonts.toString() + '\nwindow.__md2pdfFontCheck=requireGbFonts(' + JSON.stringify(fontChecks) + ');\nwindow.__md2pdfFontCheck.then(function(){window.__md2pdfFontsReady=true;},function(){window.__md2pdfFontsReady=true;});\n</script>\n' : '';
   const css = (base + '\n' + theme + (profile.gbDoc ? '\n' + GB_EQUATION_CSS : ''))

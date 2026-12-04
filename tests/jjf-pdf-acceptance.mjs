@@ -225,12 +225,15 @@ try {
       ['coverEnglish', '.jjf-cover-en'], ['coverCode', '.jjf-cover-code'],
       ['coverDates', '.jjf-cover-dates time'], ['publisher', '.jjf-cover-publisher'],
       ['publishLabel', '.jjf-cover-publisher small'], ['title', '.jjf-title-name'],
-      ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text'],
+      ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text > div'],
+      ['replacedCode', '.jjf-replaced-number'], ['replacementLabel', '.jjf-replaced-label'],
       ['titleLabel', '.jjf-title-meta dt'], ['titleValue', '.jjf-title-meta dd'],
       ['draftLabel', '.jjf-author-label'], ['draftValue', '.jjf-author-name'],
       ['tocTitle', '.toc-title'], ['tocRow', '.toc li'], ['intro', 'main h2.front'],
       ['bodyTitle', '.gb-body-title'], ['header', '.jjf-fixed-header'],
+      ['headerPrefix', '.jjf-fixed-header-prefix'],
       ['clause', 'main > section p'], ['chapter', '.gb-first-heading'],
+      ['termEnglish', '.jjf-term-heading .gb-term-name'], ['subclause', 'main h3[data-gb-number]'],
       ['figureCaption', 'figure.fig > figcaption'], ['figureNote', '.gb-figure-note'],
       ['figureText', 'figure.fig .mermaid .nodeLabel'],
       ['tableCell', 'main td'], ['tableCaption', 'table caption'], ['note', 'main .gb-note:not(.gb-figure-note, .gb-unlabelled)'],
@@ -238,8 +241,10 @@ try {
     ].map(([key,selector]) => {
       const element = root.querySelector(selector);
       const style = getComputedStyle(element);
-      return [key, [style.fontFamily, pt(parseFloat(style.fontSize))]];
+      return [key, [style.fontFamily, pt(parseFloat(style.fontSize)), style.fontWeight]];
     }));
+    const header = root.querySelector('.jjf-fixed-header');
+    const headerParts = [header.firstElementChild.textContent, header.lastChild.textContent];
     const titleLines = Object.fromEntries([
       ['cover', '.jjf-cover-en'], ['title', '.jjf-title-en']
     ].map(([key,selector]) => [key, [...root.querySelector(selector).childNodes].filter(node => node.nodeType === 3).map(node => {
@@ -248,7 +253,7 @@ try {
       return { text: node.textContent, rows: range.getClientRects().length };
     })]));
     const coverGlyphs = ['.jjf-cover-banner', '.jjf-cover-publisher-vector'].map(selector =>
-      root.querySelectorAll(selector + ' svg path').length
+      root.querySelectorAll(selector + ' svg path[stroke-width=".05"][stroke-linejoin=round]').length
     );
     const diagramLabels = [...root.querySelectorAll('figure.fig .mermaid .nodeLabel')].filter(label => label.textContent.trim()).map(label => {
       const lineHeight = pt(parseFloat(getComputedStyle(label).lineHeight));
@@ -278,7 +283,7 @@ try {
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
-      fontMatrix, titleLines, coverGlyphs, diagramLabels,
+      fontMatrix, headerParts, titleLines, coverGlyphs, diagramLabels,
       reportHasSixParagraphs: root.querySelector('.jjf-form-report').querySelectorAll(':scope > p').length === 6,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
@@ -318,19 +323,34 @@ try {
   const fontGroups = [
     ['GB Cover', 26, 'coverBanner'], ['GB Cover', 18, 'publisher'],
     ['GB Hei', 26, 'coverTitle'], ['GB Hei', 22, 'title tocTitle intro'],
-    ['GB Hei', 16, 'bodyTitle'], ['GB Hei', 14, 'coverEnglish coverCode coverDates publishLabel titleEnglish titleCode titleLabel draftLabel appendix'],
+    ['GB Hei', 16, 'bodyTitle'], ['JJF Latin Bold', 14, 'coverCode coverEnglish titleEnglish titleCode replacedCode'],
+    ['JJF Latin Bold', 10.5, 'headerPrefix'],
+    ['GB Hei', 14, 'coverDates publishLabel titleLabel draftLabel appendix'],
     ['GB Hei', 12, 'chapter'], ['GB Hei', 10.5, 'header tableCaption'],
-    ['GB Song', 14, 'titleValue draftValue'], ['GB Song', 12, 'tocRow clause'],
+    ['GB Song', 14, 'titleValue draftValue replacementLabel'], ['GB Song', 12, 'tocRow clause'],
     ['GB Song', 10.5, 'figureCaption tableCell'], ['GB Song', 9, 'figureNote figureText'],
     ['JJF Fang', 10.5, 'note'], ['JJF Fang', 9, 'footnote']
   ];
   for (const [family, size, keys] of fontGroups) {
     for (const key of keys.split(' ')) {
-      const [actualFamily, actualSize] = typography.fontMatrix[key];
+      const [actualFamily, actualSize, actualWeight] = typography.fontMatrix[key];
+      if (family === 'JJF Latin Bold') assert.equal(actualWeight, '700', key);
       assert.ok(actualFamily.includes(family), key + ': ' + actualFamily);
       assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
     }
   }
+  for (const key of ['clause', 'subclause', 'termEnglish', 'figureCaption', 'tableCell', 'note', 'footnote']) {
+    assert.match(typography.fontMatrix[key][0], /^"JJF Latin",/, key);
+  }
+  for (const key of ['chapter', 'bodyTitle', 'appendix', 'tableCaption']) {
+    const [family, , weight] = typography.fontMatrix[key];
+    assert.match(family, /^"JJF Latin Heading", "GB Hei"/, key);
+    assert.equal(weight, '400', key + ': Chinese black type keeps its normal CSS weight');
+  }
+  for (const key of ['coverDates', 'header', 'tocRow', 'titleValue']) {
+    assert.doesNotMatch(typography.fontMatrix[key][0], /JJF Latin/, key);
+  }
+  assert.deepEqual(typography.headerParts, ['JJF', ' 9527—2026']);
   assert.deepEqual(typography.coverGlyphs, [15, 12], 'cover artwork contains one path per character');
   assert.equal(typography.diagramLabels.length, 3);
   assert.ok(typography.diagramLabels.every(label => Math.abs(label.lineHeight - 12.15) < .03 && Number.isFinite(label.top) && label.top >= 0),
@@ -376,7 +396,7 @@ toc: 2
 
 ### 次级条文
 
-说明二。
+说明二。Regular 12、**Bold 34**、*Italic 56*、***BoldItalic 78***。
 
 :::gb-table
 heights: auto 30
@@ -388,7 +408,15 @@ body:
 `;
   const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
   const legacyCore = await render(legacy, request.opts, { webSafe: true });
-  await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
+  const legacyPdf = await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
+  if (strictFonts) {
+    const fontProbe = path.join(temp, 'body-font-faces.pdf');
+    await writeFile(fontProbe, legacyPdf);
+    const { stdout } = await run('pdffonts', [fontProbe]);
+    for (const face of ['TimesNewRomanPSMT', 'TimesNewRomanPS-BoldMT', 'TimesNewRomanPS-ItalicMT', 'TimesNewRomanPS-BoldItalicMT']) {
+      assert.ok(stdout.includes('+' + face + ' '), 'PDF embeds ' + face);
+    }
+  }
   const legacyFrame = await measureFrame();
   assert.equal(legacyFrame.replacementNumber, 'JJF ××××—××××');
   assert.ok(legacyFrame.height > frame.height && legacyFrame.bottomInset >= 4, JSON.stringify(legacyFrame));
@@ -470,8 +498,11 @@ body:
       const tops = [...number.children].flatMap(part => textRects(part).map(rect => rect.top));
       return Math.max(...tops) - Math.min(...tops) > 1;
     });
-    const remarks = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"] tbody td')]
-      .find(cell => cell.textContent.includes('有异常'));
+    const processTables = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"]')];
+    const processHeaders = processTables.flatMap(table => [...table.querySelectorAll('thead th')]);
+    const processCells = processTables.flatMap(table => [...table.querySelectorAll('tbody td')]);
+    const remarks = processCells.find(cell => cell.textContent.includes('有异常'));
+    const processTable = processTables.find(table => table.tHead?.rows[0]?.cells.length === 4);
     const sample = document.querySelector('.pagedjs_pages table[data-gb-stable-key="tab:records"]');
     const header = getComputedStyle(sample.tHead.rows[0].cells[0]);
     return {
@@ -481,7 +512,15 @@ body:
       headerPaddingBias: parseFloat(header.paddingTop) - parseFloat(header.paddingBottom),
       values: numbers.map(number => number.textContent),
       split: split.map(number => number.textContent),
+      processHeadersCentered: processHeaders.every(cell => getComputedStyle(cell).textAlign === 'center'),
+      processCellsAligned: processCells.every(cell => {
+        const style = getComputedStyle(cell);
+        return style.textAlign === 'left' && style.verticalAlign === 'middle';
+      }),
+      processWidths: [...processTable.tHead.rows[0].cells].map(cell =>
+        100 * cell.getBoundingClientRect().width / processTable.getBoundingClientRect().width),
       remarkLines: new Set(textRects(remarks).map(rect => rect.top)).size,
+      remarkBreak: remarks.querySelector('br')?.nextSibling?.textContent.trim(),
       manualBreak: !!document.querySelector('.pagedjs_pages table:has(.gb-decimal) th > br')
     };
   })()`;
@@ -497,7 +536,13 @@ body:
     assert.ok(layout.values.length >= 192 && ['10.000', '0.0005', '-0.001'].every(value => layout.values.includes(value)));
     assert.ok(layout.decimalDrift < .1, 'decimal points in a column line up');
     assert.ok(layout.borderDrift < 1, 'the table frame follows the table height');
-    assert.ok(layout.remarkLines > 1, 'long text in a cell still wraps');
+    assert.ok(layout.processHeadersCentered, 'process headers remain centered');
+    assert.ok(layout.processCellsAligned, 'process cells are left-aligned and vertically centered');
+    for (const [index, width] of [12, 24, 26, 38].entries()) {
+      assert.ok(Math.abs(layout.processWidths[index] - width) < 1, 'process column width ' + (index + 1));
+    }
+    assert.equal(layout.remarkLines, 2, 'both checkboxes fit above the remarks label');
+    assert.equal(layout.remarkBreak, '异常说明：');
     assert.ok(layout.manualBreak, 'manual line breaks in table labels are preserved');
     assert.equal(layout.records.flat().length, 64);
   }

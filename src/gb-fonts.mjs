@@ -12,6 +12,7 @@ export const JJF_FONT_CHECKS = [
   ...GB_FONT_CHECKS.slice(0, 3).map(([font, sample, label]) => [font, sample, label, 'custom']),
   ['9pt "JJF Fang"', '条文注', '方正仿宋_GBK', 'custom'],
   ['12pt "JJF Latin"', '123', 'Times New Roman', 'custom'],
+  ['700 14pt "JJF Latin Bold"', 'JJF 2242—2025', 'Times New Roman Bold', 'custom'],
 ];
 
 // Serialized into documents; do not reference module globals here.

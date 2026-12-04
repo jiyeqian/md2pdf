@@ -113,6 +113,14 @@ try {
   assert.match(customIssuerHtml, /class="jjf-cover-publisher-name"><span>示<\/span>/);
   assert.doesNotMatch(customIssuerHtml, /class="jjf-cover-publisher jjf-cover-publisher-vector"/);
   sameHtml((await browserRender(customIssuer, { type: 'jjf' }, { webSafe: true })).html, customIssuerHtml, 'JJF custom issuer typography');
+  for (const [issuer, pathCount] of [['国家市场监督管理总局', 10], ['国家质量监督检验检疫总局', 12]]) {
+    const draft = titleBreaks.replace('英文名称: Canonical title', '英文名称: Canonical title\n发布单位: ' + issuer);
+    const { html } = await render(draft, { type: 'jjf' }, { webSafe: true });
+    assert.match(html, /class="jjf-cover-publisher jjf-cover-publisher-vector"/);
+    assert.ok(html.includes('class="jjf-cover-ink-text">' + issuer + '</span>'));
+    assert.equal((html.match(/stroke-width="\.05" stroke-linejoin="round"/g) || []).length, 15 + pathCount);
+    sameHtml((await browserRender(draft, { type: 'jjf' }, { webSafe: true })).html, html, 'JJF cover compensation ' + issuer);
+  }
   const invalidJjfSpacing = tight.replace('目录行距: 21.06', '目录行距: 11');
   await assert.rejects(() => render(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);
   await assert.rejects(() => browserRender(invalidJjfSpacing, { type: 'jjf' }), /目录行距/);

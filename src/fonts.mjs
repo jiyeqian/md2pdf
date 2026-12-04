@@ -15,7 +15,7 @@ export function normalizeFonts(value) {
   return out;
 }
 
-export function documentFonts(value, gb = false) {
+export function documentFonts(value, gb = false, jjf = false) {
   const fonts = value === undefined ? {} : normalizeFonts(value);
   const checks = [], faces = [];
   const alias = role => '"MD2PDF User ' + role + '"';
@@ -36,6 +36,12 @@ export function documentFonts(value, gb = false) {
   if (fonts.western) css.push(scope+' { --font-head: '+prefix+'var(--md2pdf-default-head); }');
   const headings = gb ? ':is(main, .toc) :is(h1,h2,h3,h4,h5,h6), .toc-title' : 'body :is(h1,h2,h3,h4,h5,h6), .toc-title';
   if (fonts.heading || fonts.western) css.push(headings+' { font-family: '+prefix+(fonts.heading ? alias('heading')+', ' : '')+'var(--md2pdf-default-head) !important; }');
+  if (jjf && fonts.western) {
+    css.push('body { --jjf-body-western: '+prefix+'"JJF Latin"; --jjf-heading-western: '+prefix+'"JJF Latin Heading"; }');
+  }
+  if (jjf && fonts.body) {
+    css.push('main, .pagedjs_footnote_area { --jjf-song: '+alias('body')+', var(--md2pdf-default-body); }');
+  }
   if (gb) css.push('.gb-body-title { font-family: var(--md2pdf-default-head); }');
   if (fonts.code) css.push((gb ? 'main' : 'body')+' :is(pre,code,kbd,samp) { font-family: '+alias('code')+', var(--md2pdf-default-mono) !important; }');
   return {css:css.join('\n'),checks};
