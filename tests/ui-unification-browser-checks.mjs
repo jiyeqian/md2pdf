@@ -58,6 +58,7 @@ try {
       assert.equal(await evaluate(`${pdf}.querySelector('path').getAttribute('d').startsWith('M7 9V4h10')`), true);
       const mirror = await evaluate("document.querySelector('#preview-outline-toggle path').getAttribute('transform')");
       assert.equal(mirror, 'translate(24 0) scale(-1 1)');
+      await evaluate("mdDrafts.openFile('# 菜单高亮试验', '菜单高亮.md')");
       for (const width of [1280, 390]) {
         await resize(width);
         assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '隐藏行号');
@@ -65,6 +66,30 @@ try {
         await wait("document.querySelector('#md-create-menu:not([hidden]) [data-template-id=gb]')");
         assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('#md-create-menu [data-template-id=gb]')).paddingInlineEnd)"), 18);
         await evaluate("document.querySelector('#create-markdown').click()");
+        const drafts = "document.querySelector('#md-drafts-menu:not([hidden])')";
+        const openFile = "document.querySelector('.editor-panel button[aria-label=\"打开 Markdown\"]')";
+        await evaluate(`${openFile}.click()`);
+        await wait(`${drafts}?.querySelector('[aria-current=true]')`);
+        assert.deepEqual(await evaluate(`(() => {
+          const menu = ${drafts}, active = menu.querySelector('[aria-current=true]');
+          const row = active.closest('.md-draft-row');
+          const left = el => el.getBoundingClientRect().left;
+          const menuText = left(menu.firstElementChild) + parseFloat(getComputedStyle(menu.firstElementChild).paddingLeft);
+          return [getComputedStyle(row).backgroundColor, !menu.querySelector('.md-draft-mark'),
+            Math.abs(left(active.querySelector('.md-draft-title')) - menuText) < 1,
+            Math.abs(left(active.querySelector('small')) - menuText) < 1];
+        })()`), ['rgb(225, 234, 245)', true, true, true]);
+        await evaluate(`${openFile}.click()`);
+        await wait('!' + drafts);
+        for (const control of ['type', 'theme', 'toc', 'numbering']) {
+          const trigger = `document.querySelector('[data-option-trigger="${control}"]')`;
+          const pressed = `${trigger}.closest('details').querySelector('[aria-checked=true]')`;
+          assert.deepEqual(await evaluate(`(() => {
+            const active = ${pressed};
+            return [getComputedStyle(active).backgroundColor, getComputedStyle(active, '::before').content,
+              getComputedStyle(active).paddingLeft === getComputedStyle(active.parentElement.querySelector('[aria-checked=false]')).paddingLeft];
+          })()`), ['rgb(225, 234, 245)', 'none', true]);
+        }
         for (const button of [save, pdf]) {
           await evaluate(`${button}.scrollIntoView({block:'nearest'});${button}.click()`);
           await wait(menu);
@@ -73,6 +98,21 @@ try {
           await wait('!' + menu);
         }
       }
+
+      await resize(1280);
+      const theme = "document.querySelector('[data-option-trigger=theme]')";
+      await evaluate(`${theme}.scrollIntoView({block:'nearest'});${theme}.click()`);
+      const themeMenu = "document.querySelector('details[open] [data-option-menu=theme]')";
+      await wait(themeMenu);
+      const hoverPoint = await evaluate(`(() => {
+        const rect = ${themeMenu}.querySelector('[aria-checked=false]').getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      })()`);
+      await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hoverPoint });
+      assert.deepEqual(await evaluate(`[true,false].map(selected =>
+        getComputedStyle(${themeMenu}.querySelector('[aria-checked='+selected+']')).backgroundColor)`),
+      ['rgb(225, 234, 245)', 'rgb(242, 246, 251)']);
+      await evaluate(`${theme}.closest('details').open = false`);
 
       await resize(1280);
       await evaluate("document.activeElement.blur()");
@@ -85,16 +125,19 @@ try {
       await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await wait("!document.querySelector('.md-ui-tip')");
 
-      const clipped = `(async()=>{
-        const span=document.createElement('span');span.style.cssText='display:block;width:160px;white-space:nowrap;overflow:hidden';
-        span.textContent='仅在文字截断时显示完整内容';document.body.append(span);mdOverflowTip(span);
-        const hover=()=>span.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true}));
-        const leave=()=>span.dispatchEvent(new PointerEvent('pointerout',{pointerType:'mouse',bubbles:true}));
-        const pause=()=>new Promise(r=>setTimeout(r,340));
-        hover();await pause();const full=document.querySelector('.md-ui-tip')?.textContent;leave();
-        span.style.width='12px';hover();await pause();const narrow=document.querySelector('.md-ui-tip')?.textContent;leave();
-        const cleared=!document.querySelector('.md-ui-tip');span.remove();
-        return [full ?? null,narrow,cleared];
+      const clipped = `(() => {
+        const span = document.createElement('span');
+        span.tabIndex = 0;
+        span.style.cssText = 'position:fixed;inset:0 auto auto 0;width:360px;white-space:nowrap;overflow:hidden';
+        span.textContent = '仅在文字截断时显示完整内容';
+        document.body.append(span);
+        mdOverflowTip(span);
+        const tip = () => document.querySelector('.md-ui-tip')?.textContent ?? null;
+        span.focus({preventScroll:true}); const full = tip(); span.blur();
+        span.style.width = '12px';
+        span.focus({preventScroll:true}); const narrow = tip(); span.blur();
+        const cleared = tip() === null; span.remove();
+        return [full, narrow, cleared];
       })()`;
       assert.deepEqual(await evaluate(clipped), [null, '仅在文字截断时显示完整内容', true]);
 

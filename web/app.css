@@ -89,9 +89,10 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
   .toolbar select{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .toolbar select::picker(select){margin-top:6px;padding:5px;background:#fff;color:#26394f;border:1px solid #d9e0e9;border-radius:10px;box-shadow:0 10px 30px rgba(36,51,72,.16)}
   .toolbar select option{min-height:32px;padding:7px 9px;border-radius:5px;font-size:13px}
-  .toolbar select option:checked{background:#eef2f8;color:#26394f}
-  .toolbar select option:hover,.toolbar select option:focus{background:#f2f6fb;color:#26394f;outline:none}
-  .toolbar select option::checkmark{color:#6f93bc}
+  .toolbar select option:checked{background:var(--md-menu-selected);color:#233e60}
+  .toolbar select option:not(:checked):hover{background:var(--md-menu-hover)}
+  .toolbar select option:focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
+  .toolbar select option::checkmark{display:none}
   .toolbar select::picker-icon{color:#8290a2}
 }
 
@@ -131,11 +132,10 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 @media(max-width:600px){.preview-toolbar .range-trigger{width:28px;height:28px}}
 
 .preview-toolbar .option-popover{width:max-content;min-width:0;max-width:calc(100vw - 24px);padding:5px;gap:2px}
-.option-choice{position:relative;display:flex;align-items:center;box-sizing:border-box;width:100%;padding:3.5px 8px 3.5px calc(var(--panel-button, 28px)/2 - 11.5px);border:0;border-radius:5px;background:transparent;color:#33465e;font-size:12px;line-height:1.5;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.option-choice:hover,.option-choice:focus-visible{background:#f2f6fb;outline:none}
-.option-choice[aria-checked="true"]{background:#eef2f8;color:#233e60}
-.option-choice::before{content:"✓";display:block;flex:0 0 11px;width:11px;margin-right:6px;visibility:hidden;color:#6f93bc;text-align:center}
-.option-choice[aria-checked="true"]::before{visibility:visible}
+.option-choice{display:block;box-sizing:border-box;width:100%;padding:3.5px var(--md-menu-inset);border:0;border-radius:5px;background:transparent;color:#33465e;font-size:12px;line-height:1.5;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.option-choice:hover{background:var(--md-menu-hover)}
+.option-choice[aria-checked="true"]{background:var(--md-menu-selected);color:#233e60}
+.option-choice:focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
 
 .preview-toolbar select[hidden]{display:none!important}
 
@@ -153,7 +153,7 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 
 
 /* Header and footer frame a compact workspace without covering document content. */
-:root{--app-inset:16px;--md-dialog-border:#dfe5ed;--md-dialog-radius:12px;--md-dialog-shadow:0 18px 60px #233e6033}
+:root{--app-inset:16px;--md-menu-inset:8px;--md-menu-selected:#e1eaf5;--md-menu-hover:#f2f6fb;--md-menu-focus:#376ba0;--md-dialog-border:#dfe5ed;--md-dialog-radius:12px;--md-dialog-shadow:0 18px 60px #233e6033}
 body{min-height:100dvh;display:flex;flex-direction:column}
 .topbar{position:relative;overflow:hidden;flex-shrink:0}
 .topbar .brand{position:relative;min-width:42px}
