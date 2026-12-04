@@ -1,13 +1,14 @@
 /* Common geometry of the 2024–2025 calibration specifications. Measurements
    are from the A4 sheet in PDF points, before browser display zoom. */
 @font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
-@font-face { font-family: "JJF Cover Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 700; unicode-range: U+0020-007E, U+00D7, U+2010-2015; }
+@font-face { font-family: "JJF Latin Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 700; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015; }
 @font-face { font-family: "JJF Fang"; src: local("FZFSK--GBK1-0"), local("方正仿宋_GBK"), local("方正仿宋_GBK Regular"); font-style: normal; font-weight: 400; }
 :root {
   --font-body: "GB Song", "SimSun", "Songti SC", serif;
   --font-head: "GB Hei", "SimHei", "Heiti SC", sans-serif;
   --font-title: "GB Cover", "SimSun", "Songti SC", serif;
   --jjf-western: "JJF Latin", "Times New Roman", serif;
+  --jjf-western-bold: "JJF Latin Bold", "Times New Roman", serif;
 }
 body { font-size: 12pt; line-height: 18.05pt; }
 @page jjf-cover { margin: 0; }
@@ -35,7 +36,7 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-cover-ink-text { position: absolute; inset: 0; color: rgba(0,0,0,.001); font: inherit; }
 .jjf-cover-banner { font: 26pt/34pt var(--font-title); }
 .jjf-cover-code { position: absolute; top: 168.35pt; left: 386pt;
-  font: 700 14pt/1 "JJF Cover Bold", "Times New Roman", serif; letter-spacing: .13pt;
+  font: 700 14pt/1 var(--jjf-western-bold); letter-spacing: .13pt;
   transform: scale(.985,1.045); transform-origin: left center;
 }
 .jjf-cover::before, .jjf-cover::after { content: ""; position: absolute; left: 71.27pt; width: 466.36pt; border-top: .763pt solid #000; }
@@ -43,7 +44,7 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-cover::after { top: 720.73pt; }
 .jjf-cover-names { position: absolute; top: 312.5pt; left: 71.27pt; width: 466.36pt; }
 .jjf-cover-title { font: 26pt/32.67pt var(--font-head); text-wrap: balance; }
-.jjf-cover-en { max-width: 455pt; margin: 21pt auto 0; font: 14pt/19.1pt var(--font-head); text-wrap: balance; }
+.jjf-cover-en { max-width: 455pt; margin: 21pt auto 0; font: 700 14pt/19.1pt var(--jjf-western-bold); text-wrap: balance; }
 .jjf-cover-dates { position: absolute; top: 699.7pt; left: 96pt; width: 414.2pt; display: flex; justify-content: space-between; font: 14pt/1 var(--font-head); }
 .jjf-cover-dates time { letter-spacing: .31pt; }
 .jjf-cover-publisher { position: absolute; top: 745.4pt; left: 74.9pt; width: 466.36pt; font: 18pt/24pt var(--font-title); }
@@ -59,10 +60,11 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-title-top { position: relative; height: 168.1pt; border-bottom: .763pt solid #000; }
 .jjf-title-labels { position: absolute; top: 1pt; left: 0; width: 312.5pt; height: 147pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .jjf-title-name { font: 22pt/31.4pt var(--font-head); text-wrap: balance; transform: translateY(10.4pt); }
-.jjf-title-en { max-width: 310pt; margin: 11pt auto 0; font: 14pt/28.11pt var(--font-head); white-space: pre-line; text-wrap: balance; }
+.jjf-title-en { max-width: 310pt; margin: 11pt auto 0; font: 700 14pt/28.11pt var(--jjf-western-bold); white-space: pre-line; text-wrap: balance; }
 .jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; min-height: 62.56pt; display: grid; place-items: center; text-align: center; padding: 4pt 5pt; }
 .jjf-title-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .jjf-title-code-text { position: relative; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font: 14pt/19.96pt var(--font-head); letter-spacing: .36pt; }
+.jjf-title-code-text > div { font-family: var(--jjf-western-bold); font-weight: 700; }
 .jjf-title-code-text p { margin: 0; font: inherit; letter-spacing: -.25pt; text-align: center; }
 .jjf-title-code-text .jjf-replaced-label { font: 14pt var(--font-body); letter-spacing: 0; white-space: nowrap; }
 .jjf-replaced-number { white-space: nowrap; }
@@ -93,6 +95,7 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-author-name-short { text-align: justify; text-align-last: justify; }
 
 .jjf-fixed-header { position: absolute; top: 70.8pt; left: 70.9pt; width: 456.68pt; height: 16.36pt; padding-top: 1.5pt; border-bottom: .763pt solid #000; text-align: center; font: 10.5pt/1 var(--font-head); letter-spacing: .51pt; }
+.jjf-fixed-header-prefix { font-family: var(--jjf-western-bold); font-weight: 700; }
 .jjf-fixed-header[data-side="left"] { left: 66.9pt; }
 .jjf-folio { position: absolute; bottom: 45pt; font: 10.5pt/1 var(--jjf-western); }
 .jjf-folio[data-side="left"] { left: 24mm; }

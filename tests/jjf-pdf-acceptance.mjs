@@ -225,11 +225,13 @@ try {
       ['coverEnglish', '.jjf-cover-en'], ['coverCode', '.jjf-cover-code'],
       ['coverDates', '.jjf-cover-dates time'], ['publisher', '.jjf-cover-publisher'],
       ['publishLabel', '.jjf-cover-publisher small'], ['title', '.jjf-title-name'],
-      ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text'],
+      ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text > div'],
+      ['replacedCode', '.jjf-replaced-number'],
       ['titleLabel', '.jjf-title-meta dt'], ['titleValue', '.jjf-title-meta dd'],
       ['draftLabel', '.jjf-author-label'], ['draftValue', '.jjf-author-name'],
       ['tocTitle', '.toc-title'], ['tocRow', '.toc li'], ['intro', 'main h2.front'],
       ['bodyTitle', '.gb-body-title'], ['header', '.jjf-fixed-header'],
+      ['headerPrefix', '.jjf-fixed-header-prefix'],
       ['clause', 'main > section p'], ['chapter', '.gb-first-heading'],
       ['figureCaption', 'figure.fig > figcaption'], ['figureNote', '.gb-figure-note'],
       ['figureText', 'figure.fig .mermaid .nodeLabel'],
@@ -240,6 +242,8 @@ try {
       const style = getComputedStyle(element);
       return [key, [style.fontFamily, pt(parseFloat(style.fontSize))]];
     }));
+    const header = root.querySelector('.jjf-fixed-header');
+    const headerParts = [header.firstElementChild.textContent, header.lastChild.textContent];
     const titleLines = Object.fromEntries([
       ['cover', '.jjf-cover-en'], ['title', '.jjf-title-en']
     ].map(([key,selector]) => [key, [...root.querySelector(selector).childNodes].filter(node => node.nodeType === 3).map(node => {
@@ -278,7 +282,7 @@ try {
       repeatHeaderDepth: repeat.tHead.rows.length,
       repeatHeaderBreak: repeat.tHead.querySelector('th[rowspan="2"] > br')?.parentElement.textContent.trim(),
       denseTableAlignment: getComputedStyle(root.querySelector('table[data-gb-stable-key="tab:stability"] tbody td')).textAlign,
-      fontMatrix, titleLines, coverGlyphs, diagramLabels,
+      fontMatrix, headerParts, titleLines, coverGlyphs, diagramLabels,
       reportHasSixParagraphs: root.querySelector('.jjf-form-report').querySelectorAll(':scope > p').length === 6,
       repeatHeights: [...repeat.tBodies].flatMap(group => [...group.rows]).map(row => pt(row.getBoundingClientRect().height)),
       appendixTitleStep: pt(appendix.querySelector('.gb-appendix-title').getBoundingClientRect().top -
@@ -318,8 +322,9 @@ try {
   const fontGroups = [
     ['GB Cover', 26, 'coverBanner'], ['GB Cover', 18, 'publisher'],
     ['GB Hei', 26, 'coverTitle'], ['GB Hei', 22, 'title tocTitle intro'],
-    ['GB Hei', 16, 'bodyTitle'], ['JJF Cover Bold', 14, 'coverCode'],
-    ['GB Hei', 14, 'coverEnglish coverDates publishLabel titleEnglish titleCode titleLabel draftLabel appendix'],
+    ['GB Hei', 16, 'bodyTitle'], ['JJF Latin Bold', 14, 'coverCode coverEnglish titleEnglish titleCode'],
+    ['JJF Latin Bold', 10.5, 'headerPrefix'],
+    ['GB Hei', 14, 'coverDates publishLabel titleLabel draftLabel appendix replacedCode'],
     ['GB Hei', 12, 'chapter'], ['GB Hei', 10.5, 'header tableCaption'],
     ['GB Song', 14, 'titleValue draftValue'], ['GB Song', 12, 'tocRow clause'],
     ['GB Song', 10.5, 'figureCaption tableCell'], ['GB Song', 9, 'figureNote figureText'],
@@ -332,6 +337,7 @@ try {
       assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
     }
   }
+  assert.deepEqual(typography.headerParts, ['JJF', ' 9527—2026']);
   assert.deepEqual(typography.coverGlyphs, [15, 12], 'cover artwork contains one path per character');
   assert.equal(typography.diagramLabels.length, 3);
   assert.ok(typography.diagramLabels.every(label => Math.abs(label.lineHeight - 12.15) < .03 && Number.isFinite(label.top) && label.top >= 0),

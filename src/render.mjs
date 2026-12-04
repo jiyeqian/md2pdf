@@ -725,7 +725,16 @@ function finalizeJjfLayout(standard) {
     header.className = 'jjf-fixed-header';
     const leftSide = titlePage ? Boolean(page.querySelector('.jjf-authors-sheet')) : ordinal % 2 === 0;
     header.dataset.side = leftSide ? 'left' : 'right';
-    header.textContent = String(standard);
+    const standardText = String(standard);
+    const prefix = /^JJF(?=\s|[\d×]|$)/i.exec(standardText);
+    if (prefix) {
+      const mark = document.createElement('span');
+      mark.className = 'jjf-fixed-header-prefix';
+      mark.textContent = prefix[0];
+      header.append(mark, standardText.slice(prefix[0].length));
+    } else {
+      header.textContent = standardText;
+    }
     box.appendChild(header);
     if (label) {
       const footer = document.createElement('div');
