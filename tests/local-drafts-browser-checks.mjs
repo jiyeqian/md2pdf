@@ -3,9 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/server.mjs';
+import { buildStatic } from '../src/static-build.mjs';
+import { startStaticServer } from '../src/static-server.mjs';
 import { Chrome, findChrome } from '../src/chrome.mjs';
 
 const app = createApp();
+let staticServer;
 const temp = await mkdtemp(path.join(os.tmpdir(), 'md2pdf-drafts-'));
 const browser = new Chrome(findChrome(), temp);
 const evaluate = async expression => {
@@ -41,12 +44,7 @@ const accept = async text => {
   await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='删除').click()`);
   await wait(`!document.querySelector('dialog[open]')`);
 };
-try {
-  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${app.server.address().port}`;
-  await browser.start();
-  // Seed the old session format before the application starts.
-  await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(!sessionStorage.getItem('test-seeded')){sessionStorage.setItem('test-seeded','1');sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}))}` });
+async function run(url) {
   await browser.send('Page.navigate', { url });
   await wait('window.mdDrafts && window.mdEditor');
   await evaluate('mdDrafts.flush()');
@@ -93,31 +91,83 @@ try {
   assert.equal(await evaluate(`!!(await mdDrafts.store.get(${JSON.stringify(firstId)}))`), false);
   await reload();
   assert.equal(await evaluate('mdEditor.getValue()'), '');
-  // More than ten records: remove only the displayed snapshot, refill from hidden records.
-  await evaluate(`for(let i=0;i<12;i++)await mdDrafts.openFile('# 文档'+i,'doc'+i+'.md'); await mdDrafts.flush()`);
+  // The quick menu keeps ten entries, while the library can open and manage every draft.
+  await evaluate(`for(let i=0;i<30;i++)await mdDrafts.openFile('# 文档'+i,'doc'+i+'.md'); await mdDrafts.flush()`);
   await openMenu();
-  assert.equal(await evaluate('document.querySelectorAll("[data-draft-open]").length'), 10);
   const before = await evaluate('(await mdDrafts.store.list()).length');
-  const tenth = await evaluate('[...document.querySelectorAll("[data-draft-open]")][9].dataset.draftOpen');
-  const removing = await evaluate('(await mdDrafts.store.list())[1]');
-  await evaluate(`document.querySelector('[data-draft-delete="${removing.id}"]').click()`);
-  await accept(`确认删除草稿“${removing.title}”？`);
-  await wait(`document.querySelectorAll('[data-draft-open]').length===10 && !document.querySelector('[data-draft-open="${removing.id}"]')`);
-  assert.equal(await evaluate('(await mdDrafts.store.list()).length'), before - 1);
-  assert.ok(await evaluate(`!!document.querySelector('[data-draft-open="${tenth}"]')`));
-  const visible = await evaluate('[...document.querySelectorAll("[data-draft-open]")].map(b=>b.dataset.draftOpen)');
-  const hidden = await evaluate(`(await mdDrafts.store.list()).filter(d=>!${JSON.stringify(visible)}.includes(d.id)).map(d=>d.id)`);
-  assert.equal(hidden.length, 2);
+  assert.equal(before,31);
+  assert.equal(await evaluate('document.querySelectorAll("[data-draft-open]").length'),10);
+  const ordered = await evaluate('(await mdDrafts.store.list()).map(d=>({id:d.id,title:d.title}))');
+  const older = ordered.at(-1), other = ordered.at(-2);
+  assert.equal(await evaluate(`!!document.querySelector('[data-draft-open="${older.id}"]')`),false);
+  const library = async (focus = '.md-drafts-search') => {
+    await evaluate(`document.querySelector('#md-drafts-menu .md-drafts-browse').click()`);
+    await wait(`document.querySelector(${JSON.stringify(focus)})===document.activeElement`);
+  };
+  await library();
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-draft-open]')].map(node=>node.dataset.draftOpen)`),ordered.map(draft=>draft.id));
+  const hoverRow = "document.querySelector('.md-draft-results .md-draft-row')";
+  const titleLeft = await evaluate(`${hoverRow}.querySelector('.md-draft-title').getBoundingClientRect().left`);
+  const point = await evaluate(`(() => {
+    const box=${hoverRow}.getBoundingClientRect();
+    return {x:box.left+12,y:box.top+box.height/2};
+  })()`);
+  assert.equal(await evaluate(`getComputedStyle(${hoverRow}.querySelector('.md-draft-select')).opacity`),'0');
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+  await wait(`getComputedStyle(${hoverRow}.querySelector('.md-draft-select')).opacity==='1'`);
+  assert.equal(await evaluate(`${hoverRow}.querySelector('.md-draft-title').getBoundingClientRect().left`),titleLeft);
+  const searchFor = title => evaluate(`(() => {
+    const control=document.querySelector('.md-drafts-search');
+    control.value=${JSON.stringify(title)};
+    control.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await searchFor('不存在的草稿');
+  assert.equal(await evaluate(`document.querySelector('.md-draft-results').textContent.trim()`),'没有匹配的草稿');
+  await searchFor(older.title);
+  await evaluate(`document.querySelector('[data-draft-open="${older.id}"]').click()`);
+  await wait(`mdDrafts.current()===${JSON.stringify(older.id)} && document.querySelector('#md-drafts-menu').hidden`);
+  await openMenu();
+  await library();
+  const list = "document.querySelector('.md-draft-results')";
+  const geometry = `(() => {
+    const menu=document.querySelector('#md-drafts-menu'), list=${list};
+    const search=menu.querySelector('.md-drafts-search'), footer=menu.lastElementChild;
+    return [list.scrollHeight>list.clientHeight,search.getBoundingClientRect().bottom,footer.getBoundingClientRect().top];
+  })()`;
+  const beforeScroll = await evaluate(geometry);
+  assert.equal(beforeScroll[0],true);
+  const firstCheckbox = `document.querySelector('[data-draft-select="${older.id}"]')`;
+  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  await evaluate(`${firstCheckbox}.focus()`);
+  assert.equal(await evaluate(`getComputedStyle(${firstCheckbox}).opacity`),'1','keyboard focus reveals the selection control');
+  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  await wait(`${firstCheckbox}.getAttribute('aria-checked')==='true'`);
+  await evaluate(`${list}.scrollTop=0`);
+  assert.deepEqual(await evaluate(geometry),beforeScroll);
+  assert.equal(await evaluate(`${firstCheckbox}.getAttribute('aria-checked')`),'true');
+  await searchFor(other.title);
+  await evaluate(`document.querySelector('[data-draft-select="${other.id}"]').click()`);
+  await wait(`document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份'`);
   await evaluate(`document.querySelector('.md-drafts-clear').click()`);
-  await accept('确认删除当前列表中全部本地草稿？');
-  await wait('document.querySelectorAll("[data-draft-open]").length===2');
-  assert.deepEqual((await evaluate('(await mdDrafts.store.list()).map(d=>d.id)')).sort(), hidden.sort());
-  assert.equal(await evaluate('mdEditor.getValue()'), '');
-  const other = hidden[0];
-  const otherTitle = await evaluate(`(await mdDrafts.store.get(${JSON.stringify(other)})).title`);
-  await evaluate(`document.querySelector('[data-draft-delete="${other}"]').click()`);
-  await accept(`确认删除草稿“${otherTitle}”？`);
-  await wait('document.querySelectorAll("[data-draft-open]").length===1');
+  await wait(`document.querySelector('dialog[open] .template-confirm-cancel')`);
+  await evaluate(`document.querySelector('dialog[open] .template-confirm-cancel').click()`);
+  assert.equal(await evaluate('(await mdDrafts.store.list()).length'),31);
+  assert.equal(await evaluate(`!document.querySelector('#md-drafts-menu').hidden && document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份'`),true);
+  await evaluate(`document.querySelector('.md-drafts-clear').click()`);
+  await accept('确认删除所选 2 份本地草稿（包含当前草稿）？');
+  await wait(`!mdDrafts.current() && document.querySelector('.md-drafts-clear')?.disabled`).catch(async error => {
+    const status = await evaluate(`(async()=>({active:mdDrafts.current(),status:document.querySelector('#draft-save-status').textContent,
+      menu:document.querySelector('#md-drafts-menu').hidden, text:document.querySelector('.md-drafts-clear')?.textContent,
+      count:(await mdDrafts.store.list()).length}))()`);
+    throw new Error(error.message+' '+JSON.stringify(status));
+  });
+  const remaining = await evaluate('(await mdDrafts.store.list()).map(d=>d.id)');
+  assert.deepEqual(remaining,ordered.filter(d=>d.id!==older.id && d.id!==other.id).map(d=>d.id));
+  assert.equal(await evaluate('mdEditor.getValue()'),'');
+  await evaluate(`document.querySelector('.md-drafts-toolbar button').click()`);
+  await wait(`document.querySelectorAll('[data-draft-open]').length===10`);
   // Direct second-client writes exercise IDB transaction concurrency, not a mock store.
   assert.deepEqual(await evaluate(`(async()=>{
     const {openDraftStore}=await import('/draft-store.mjs');const other=await openDraftStore();
@@ -130,6 +180,7 @@ try {
     other.close();return {conflict,deleted};
   })()`), { conflict: true, deleted: true });
   // Mobile menu stays inside the visual viewport and names remain bounded with a full tooltip.
+  await browser.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
   await browser.send('Emulation.setDeviceMetricsOverride', { width:390, height:720, deviceScaleFactor:1, mobile:true });
   await evaluate(`document.querySelector('#md-drafts-menu').hidden=true;await mdDrafts.openFile('# '+ '超长草稿标题'.repeat(20),'long.md')`);
   await openMenu();
@@ -158,9 +209,38 @@ try {
   })()`), {blocked:true,same:true});
   await evaluate(`(async()=>{const record=await mdDrafts.store.get(mdDrafts.current());await mdDrafts.store.remove([record]);const channel=new BroadcastChannel('md2pdf-drafts');channel.postMessage({changed:true});channel.close()})()`);
   await wait('mdDrafts.current()===null && mdEditor.getValue()===""');
-  console.log('Local drafts: migration, durable recovery, stable identity, file import, settings, deletion/refill, concurrency and mobile menu passed');
+  await openMenu();
+  await library('.md-draft-touch-select');
+  const touchToggle = "document.querySelector('.md-draft-touch-select')";
+  const mobileCheckbox = "document.querySelector('.md-draft-select')";
+  assert.equal(await evaluate(`!!${touchToggle}.getClientRects().length`),true);
+  assert.equal(await evaluate(`getComputedStyle(${mobileCheckbox}).visibility`),'hidden');
+  await evaluate(`${touchToggle}.click()`);
+  await wait(`getComputedStyle(${mobileCheckbox}).opacity==='1'`);
+  await evaluate(`${mobileCheckbox}.click()`);
+  await wait(`document.querySelector('.md-drafts-clear').textContent==='删除所选 1 份'`);
+  assert.equal(await evaluate(`(() => {
+    const menu=document.querySelector('#md-drafts-menu'),r=menu.getBoundingClientRect(),v=visualViewport;
+    return r.right<=v.offsetLeft+v.width+1&&r.bottom<=v.offsetTop+v.height+1;
+  })()`),true);
+  console.log('Local drafts: migration, search, selection, scoped deletion, concurrency and mobile menu passed:',url);
+}
+
+try {
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const build=await buildStatic();
+  staticServer=await startStaticServer({directory:build.directory,port:0});
+  await browser.start();
+  // Seed the legacy draft on each origin.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', {source:`if(!sessionStorage.getItem('test-seeded')){sessionStorage.setItem('test-seeded','1');sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}))}`});
+  for (const port of [app.server.address().port,staticServer.address().port]) {
+    await browser.send('Emulation.clearDeviceMetricsOverride');
+    await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await run(`http://127.0.0.1:${port}/`);
+  }
 } finally {
   await browser.stop();
   await app.close();
+  if (staticServer) await new Promise(resolve=>staticServer.close(resolve));
   await rm(temp, { recursive: true, force: true });
 }

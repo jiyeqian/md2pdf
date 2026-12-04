@@ -47,7 +47,9 @@ function confirmDelete(message) {
 export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report }) {
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = '', timer, tail = Promise.resolve(), menu, trigger, input;
-  let pending = false;
+  let pending = false, localSaveBaseVersion = null;
+  let showingAll = false, selectionMode = false, searchText = '';
+  const selection = new Map();
   let channel;
   try { channel = new BroadcastChannel('md2pdf-drafts'); } catch { /* 旧浏览器在重新激活页面时复核。 */ }
   const notify = () => channel?.postMessage({ changed: true });
@@ -55,7 +57,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   const snapshot = () => ({ ...capture(), filename });
   function state(message, error = false) { report(message, error); }
   function syncMirror() { mirror({ ...snapshot(), id: active?.id, version: active?.version, dirty: pending, blank: !active && !capture().md.trim() }); }
-  function adopt(record) {
+  function adopt(record, localSave = false) {
+    if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
     active = record || null;
     filename = record?.filename || '';
     savedSignature = record ? signature(record) : '';
@@ -71,7 +74,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (active && signature(data) === savedSignature) { pending = false; syncMirror(); state('草稿已保存到此浏览器。'); return; }
     try {
       const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
-      adopt(saved);
+      adopt(saved, true);
       notify();
       if (pending) await saveNow();
     } catch (error) {
@@ -127,21 +130,26 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       closeMenu(true);
     });
   }
-  async function remove(records, allVisible = false) {
+  async function remove(records, multiple = false) {
     const current = records.find(record => record.id === active?.id);
-    const message = allVisible ? '确认删除当前列表中全部本地草稿？'
+    const message = multiple
+      ? `确认删除所选 ${records.length} 份本地草稿${current ? '（包含当前草稿）' : ''}？`
       : current ? `当前正在编辑“${current.title}”，确认删除？` : `确认删除草稿“${records[0].title}”？`;
     if (!await confirmDelete(message)) return;
     await enqueue(async () => {
-      clearTimeout(timer);
-      // 确认期间当前文档可能自动保存过；采用本页最新版本，其他页面的更新仍需事务核对。
-      const targets = records.map(record => record.id === active?.id ? active : record);
+      const editing = active && records.some(record => record.id === active.id);
+      if (editing && (current?.id !== active.id || current.version < localSaveBaseVersion)) throw new DraftConflict();
+      // 当前草稿可能在确认期间自动保存。其余草稿使用选中时的版本。
+      const targets = records.map(record => editing && record.id === active.id ? active : record);
       await store.remove(targets);
-      if (current) reset();
+      for (const record of records) selection.delete(record.id);
+      if (editing) reset();
       else if (pending) await saveNow();
       notify();
       await renderMenu();
-      (menu.querySelector('[data-draft-open]') || menu.querySelector('button'))?.focus();
+      if (!menu.hidden && !menu.contains(menu.ownerDocument.activeElement)) {
+        (menu.querySelector('.md-drafts-search') || menu.querySelector('[data-draft-open]') || menu.querySelector('button'))?.focus();
+      }
     });
   }
   let menuLeaveTimer;
@@ -166,7 +174,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     node.addEventListener('click', () => Promise.resolve().then(action).catch(error => state(error.message, true)));
     return node;
   };
-  function positionMenu() {
+  function positionMenu(event) {
+    if (event?.type === 'scroll' && event.target?.nodeType && menu?.contains(event.target)) return;
     if (!menu || menu.hidden) return;
     const owner = trigger.ownerDocument, win = owner.defaultView;
     if (menu.ownerDocument !== owner) owner.body.append(menu);
@@ -176,11 +185,13 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const width = view?.width || win.innerWidth, height = view?.height || win.innerHeight;
     menu.style.maxHeight = Math.max(60, height - 16) + 'px';
     menu.style.fontSize = menuFontSize() + 'px';
-    const canvas = owner.createElement('canvas');
-    const context = canvas.getContext('2d');
-    if (context) context.font = win.getComputedStyle(menu).font;
-    const titles = [...menu.querySelectorAll('.md-draft-title')];
-    const desired = titles.reduce((max, title) => Math.max(max, context ? context.measureText(title.textContent).width + 62 : 220), 220);
+    let desired = 400;
+    if (!showingAll) {
+      const context = owner.createElement('canvas').getContext('2d');
+      if (context) context.font = win.getComputedStyle(menu).font;
+      const titles = [...menu.querySelectorAll('.md-draft-title')];
+      desired = titles.reduce((max, title) => Math.max(max, context ? context.measureText(title.textContent).width + 62 : 220), 220);
+    }
     menu.style.width = Math.min(desired, 400, width - 16) + 'px';
     menu.style.minWidth = Math.min(220, width - 16) + 'px';
     menu.style.maxWidth = Math.min(400, width - 16) + 'px';
@@ -188,52 +199,155 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.style.left = Math.max(left + 8, Math.min(bounds.left, left + width - menu.offsetWidth - 8)) + 'px';
     menu.style.top = Math.max(top + 8, Math.min(bounds.bottom + 4, top + height - menu.offsetHeight - 8)) + 'px';
   }
+  function draftRow(record, addSelection) {
+    const row = document.createElement('div');
+    row.className = 'md-draft-row';
+    if (addSelection) row.append(addSelection(record));
+    const open = button('', () => restore(record.id));
+    open.dataset.draftOpen = record.id;
+    open.setAttribute('aria-label', record.title);
+    if (record.id === active?.id) open.setAttribute('aria-current', 'true');
+    const title = document.createElement('span');
+    title.className = 'md-draft-title';
+    title.textContent = record.title;
+    window.mdOverflowTip?.(open, {target: title, text: () => record.title});
+    const time = document.createElement('small');
+    time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' +
+      new Date(record.savedAt).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+    open.append(title, time);
+    const del = button('', () => remove([record]));
+    del.append(window.mdUi.icon(del.ownerDocument, 'trash'));
+    del.className = 'md-draft-delete';
+    del.setAttribute('aria-label', `删除草稿“${record.title}”`);
+    del.title = `删除草稿“${record.title}”`;
+    del.dataset.draftDelete = record.id;
+    row.append(open, del);
+    return row;
+  }
+  function emptyList(text) {
+    const message = document.createElement('p');
+    message.textContent = text;
+    return message;
+  }
+  function switchDraftView(showAll) {
+    showingAll = showAll;
+    searchText = '';
+    selection.clear();
+    selectionMode = false;
+    return renderMenu().then(() => {
+      if (menu.hidden) return;
+      const touch = menu.ownerDocument.defaultView.matchMedia('(any-hover:none), (pointer:coarse)').matches;
+      const selector = showAll ? (touch ? '.md-draft-touch-select' : '.md-drafts-search') : '.md-drafts-browse';
+      (menu.querySelector(selector) || menu).focus({preventScroll:true});
+    });
+  }
+  function renderLibrary(records) {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'md-drafts-toolbar';
+    const back = button('返回', () => switchDraftView(false));
+    const heading = document.createElement('span');
+    heading.textContent = `全部草稿 · ${records.length}`;
+    const select = button('', () => {
+      selectionMode = !selectionMode;
+      if (!selectionMode) selection.clear();
+      syncSelection();
+    });
+    select.className = 'md-draft-touch-select';
+    toolbar.append(back, heading, select);
+    const search = document.createElement('input');
+    search.type = 'search'; search.className = 'md-drafts-search';
+    search.placeholder = '搜索草稿'; search.setAttribute('aria-label', '搜索草稿'); search.value = searchText;
+    const results = document.createElement('div');
+    results.className = 'md-draft-results';
+    const removeSelected = button('', () => {
+      if (selection.size) return remove([...selection.values()], true);
+    });
+    removeSelected.className = 'md-drafts-clear';
+
+    function syncSelection() {
+      menu.dataset.selectDrafts = String(selectionMode);
+      select.textContent = selectionMode ? '取消选择' : '选择';
+      select.setAttribute('aria-pressed', String(selectionMode));
+      for (const control of results.querySelectorAll('[data-draft-select]')) {
+        control.setAttribute('aria-checked', String(selection.has(control.dataset.draftSelect)));
+      }
+      removeSelected.textContent = selection.size ? `删除所选 ${selection.size} 份` : '删除所选';
+      removeSelected.disabled = !selection.size;
+    }
+    function checkbox(record) {
+      const control = button('', () => {
+        if (selection.has(record.id)) selection.delete(record.id);
+        else selection.set(record.id, {id:record.id, version:record.version, title:record.title});
+        syncSelection();
+      });
+      const mark = document.createElement('span');
+      mark.textContent = '✓';
+      mark.setAttribute('aria-hidden','true');
+      control.append(mark);
+      control.className = 'md-draft-select';
+      control.dataset.draftSelect = record.id;
+      control.setAttribute('role','checkbox');
+      control.setAttribute('aria-label', `选择草稿“${record.title}”`);
+      return control;
+    }
+    function renderResults() {
+      const query = searchText.trim().normalize('NFKC').toLocaleLowerCase();
+      const matches = query ? records.filter(record => record.title.normalize('NFKC').toLocaleLowerCase().includes(query)) : records;
+      results.replaceChildren(...matches.map(record => draftRow(record, checkbox)));
+      if (!matches.length) results.append(emptyList(query ? '没有匹配的草稿' : '暂无已保存本地草稿'));
+      syncSelection();
+    }
+    search.addEventListener('input', () => {
+      searchText = search.value;
+      renderResults();
+      results.scrollTop = 0;
+    });
+    menu.replaceChildren(toolbar, search, results, removeSelected);
+    renderResults();
+    return results;
+  }
   async function renderMenu() {
     const records = await store.list();
-    const visible = records.slice(0, DRAFT_LIST_LIMIT);
+    if (menu.hidden) return;
+    const focused = menu.ownerDocument.activeElement;
+    const searchPosition = focused?.matches('.md-drafts-search') ? [focused.selectionStart, focused.selectionEnd] : null;
+    const scrollTop = menu.querySelector('.md-draft-results')?.scrollTop || 0;
+    menu.dataset.allDrafts = String(showingAll);
+    const available = new Set(records.map(record => record.id));
+    for (const id of selection.keys()) if (!available.has(id)) selection.delete(id);
+    if (showingAll) {
+      const results = renderLibrary(records);
+      positionMenu();
+      results.scrollTop = scrollTop;
+      if (searchPosition) {
+        const search = menu.querySelector('.md-drafts-search');
+        search.focus({preventScroll:true}); search.setSelectionRange(...searchPosition);
+      }
+      return;
+    }
+
     menu.replaceChildren(button('从本地打开', () => { closeMenu(); input.click(); }),
       button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }));
     const heading = document.createElement('div');
     heading.className = 'md-drafts-heading';
     heading.textContent = `已保存本地草稿 · ${records.length}`;
     menu.append(heading);
-    if (!visible.length) {
-      const empty = document.createElement('p');
-      empty.textContent = '暂无已保存本地草稿';
-      menu.append(empty);
-    }
-    for (const record of visible) {
-      const row = document.createElement('div');
-      row.className = 'md-draft-row';
-      const open = button('', () => restore(record.id));
-      open.dataset.draftOpen = record.id;
-      open.setAttribute('aria-label', record.title);
-      if (record.id === active?.id) open.setAttribute('aria-current', 'true');
-      const title = document.createElement('span');
-      title.className = 'md-draft-title';
-      title.textContent = record.title;
-      window.mdOverflowTip?.(open, {target: title, text: () => record.title});
-      const time = document.createElement('small');
-      time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' + new Date(record.savedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-      open.append(title, time);
-      const del = button('', () => remove([record]));
-      del.append(window.mdUi.icon(del.ownerDocument, 'trash'));
-      del.className = 'md-draft-delete';
-      del.setAttribute('aria-label', `删除草稿“${record.title}”`);
-      del.title = `删除草稿“${record.title}”`;
-      del.dataset.draftDelete = record.id;
-      row.append(open, del);
-      menu.append(row);
-    }
-    const clear = button('清除列表草稿', () => remove(visible, true));
-    clear.className = 'md-drafts-clear';
-    clear.disabled = !visible.length;
-    menu.append(clear);
+    const recent = records.slice(0, DRAFT_LIST_LIMIT);
+    if (recent.length) {
+      menu.append(...recent.map(record => draftRow(record)));
+      const browse = button(records.length > DRAFT_LIST_LIMIT ? `查看全部 ${records.length} 份草稿` : '管理草稿', () => switchDraftView(true));
+      browse.className = 'md-drafts-browse';
+      menu.append(browse);
+    } else menu.append(emptyList('暂无已保存本地草稿'));
     positionMenu();
   }
   async function openMenu(anchor, fileInput) {
     if (menu && !menu.hidden) { closeMenu(true); return; }
     trigger = anchor;
+    showingAll = false;
+    selectionMode = false;
+    searchText = '';
+    selection.clear();
     const keyboard = anchor.matches(':focus-visible');
     input = fileInput;
     if (!menu) {
@@ -245,15 +359,19 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       menu.tabIndex = -1;
       document.body.append(menu);
       menu.addEventListener('keydown', event => {
+        if (event.isComposing) return;
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!event.target.matches?.('input') && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
           event.preventDefault();
-          const buttons = [...menu.querySelectorAll('button:not(:disabled)')];
+          const buttons = [...menu.querySelectorAll('button:not(:disabled)')].filter(control => control.getClientRects().length);
           const index = buttons.indexOf(menu.ownerDocument.activeElement);
           buttons[index < 0 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1) : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
         }
       });
-      (window.mdWorkspaceHosts?.on || document.addEventListener.bind(document))('click', event => { if (!menu.contains(event.target) && !trigger.contains(event.target)) closeMenu(); });
+      (window.mdWorkspaceHosts?.on || document.addEventListener.bind(document))('click', event => {
+        if (event.composedPath().some(node => node.matches?.('.md-draft-confirm'))) return;
+        if (!menu.contains(event.target) && !trigger.contains(event.target)) closeMenu();
+      });
       (window.mdWorkspaceHosts?.on || document.addEventListener.bind(document))('focusin', event => { if (!menu.contains(event.target) && !trigger.contains(event.target) && !menu.ownerDocument.querySelector('dialog[open]')) closeMenu(); });
       if (window.mdWorkspaceHosts) {
         window.mdWorkspaceHosts.on('resize', positionMenu);
@@ -277,6 +395,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     trigger.setAttribute('aria-expanded', 'true');
     try { await enqueue(saveNow); } catch { /* 保留文件下载及草稿管理入口。 */ }
     await renderMenu();
+    if (menu.hidden) return;
     const entry = keyboard && menu.querySelector('button:not(:disabled)');
     (entry || menu).focus({ preventScroll: true });
   }
@@ -323,6 +442,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   }
   // 此时应用尚未应用恢复内容，不写会话镜像，避免把空编辑器覆盖到已保存文档。
   active = restored || null;
+  localSaveBaseVersion = active?.version ?? null;
   filename = restored?.filename || '';
   savedSignature = restored ? signature(restored) : '';
   return { restored, blank, schedule, flush: () => enqueue(saveNow), openMenu,
