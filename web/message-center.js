@@ -757,7 +757,12 @@
     }
     render();
   });
-  window.addEventListener('md2pdf-messages-view', () => { closeOverflow(); fitFilters(); render(); viewport.focus({preventScroll:true}); });
+  window.addEventListener('md2pdf-messages-view', event => {
+    closeOverflow();
+    fitFilters();
+    render();
+    if (event.detail?.focus) viewport.focus({preventScroll:true});
+  });
   let migrate = true;
   const ready = new Promise(resolve => {
     try {

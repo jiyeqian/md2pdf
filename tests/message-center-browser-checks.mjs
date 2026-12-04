@@ -424,6 +424,21 @@ try {
       assert.equal(await evaluate(`${updateDialog}.textContent`),footerDetail);
       await evaluate(`${updateDialog}.querySelector('.primary').click()`);
       assert.equal(await evaluate('window.updateRetries'),1);
+      const viewport = `${panel}.querySelector('.md-messages-viewport')`;
+      await evaluate('window.beforeMessageReload = true');
+      await browser.send('Page.reload');
+      await wait(`!window.beforeMessageReload && document.title === '消息中心 · md2pdf' && ${panel}?.hidden === false`);
+      await evaluate('mdMessages.ready');
+      assert.equal(await evaluate(`document.activeElement === ${viewport}`), false, 'restoring the message center does not steal focus');
+      assert.equal(await evaluate(`getComputedStyle(${viewport}).outlineStyle`), 'none');
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-columns button')].at(-1).focus({preventScroll:true})`);
+      await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      assert.deepEqual(await evaluate(`(() => {
+        const list = ${viewport};
+        const style = getComputedStyle(list);
+        return [document.activeElement === list, style.outlineStyle, style.outlineOffset, style.boxShadow];
+      })()`), [true, 'solid', '-2px', 'none'], 'Tab shows one inset focus indicator');
       console.log('PASS message center, template copy and page-specific status footer:', name);
     } finally { await browser.stop(); }
   }
