@@ -41,7 +41,10 @@ test('brand icons return to the editor and the footer owns manual updates', () =
   for (const name of ['index.html', 'examples.html']) {
     const html = readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
     const action = '返回编辑器';
-    if (name === 'index.html') assert.match(html, /id="app-check-update"[^>]*>检查更新/);
+    if (name === 'index.html') {
+      assert.match(html, /<button id="app-version"[^>]*disabled/);
+      assert.doesNotMatch(html, /id="app-check-update"/);
+    }
     assert.match(html, new RegExp('<a class="brand-icon" href="/"[^>]*aria-label="' + action + '" title="' + action + '">M↓</a>'));
     assert.doesNotMatch(html, /class="brand-icon"[^>]*aria-hidden/);
   }

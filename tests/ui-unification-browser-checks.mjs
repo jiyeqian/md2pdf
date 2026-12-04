@@ -45,13 +45,26 @@ try {
       await resize(1280);
       await chrome.send('Page.navigate', { url });
       await wait(`window.mdUi && window.mdTips && ${save} && !${pdf}.disabled`);
-      await wait("!document.querySelector('#app-check-update').hidden");
+      await wait("document.querySelector('#app-version:not([disabled]):not([hidden])')");
+      assert.equal(await evaluate("document.querySelector('#app-version').title"), '点击检查更新');
+      assert.equal(await evaluate("document.querySelector('#app-check-update')"), null);
+      const gutter = "document.querySelector('#editor-gutter-toggle')";
+      assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '显示行号');
+      assert.equal(await evaluate(`document.querySelector('.editor-panel').classList.contains('editor-gutters-hidden')`), true);
+      assert.deepEqual(await evaluate(`[${gutter}.querySelector('svg'),document.querySelector('#editor-assistant-toggle svg')].map(el=>el.getBoundingClientRect().width)`), [18,18]);
+      await evaluate(`${gutter}.click()`);
+      assert.equal(await evaluate("localStorage.getItem('md2pdf.editor.gutters')"), 'shown');
       assert.equal(await evaluate("document.querySelector('.brand-icon').getAttribute('aria-label')"), '返回编辑器');
       assert.equal(await evaluate(`${pdf}.querySelector('path').getAttribute('d').startsWith('M7 9V4h10')`), true);
       const mirror = await evaluate("document.querySelector('#preview-outline-toggle path').getAttribute('transform')");
       assert.equal(mirror, 'translate(24 0) scale(-1 1)');
       for (const width of [1280, 390]) {
         await resize(width);
+        assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '隐藏行号');
+        await evaluate("document.querySelector('#create-markdown').scrollIntoView({block:'nearest'});document.querySelector('#create-markdown').click()");
+        await wait("document.querySelector('#md-create-menu:not([hidden]) [data-template-id=gb]')");
+        assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('#md-create-menu [data-template-id=gb]')).paddingInlineEnd)"), 18);
+        await evaluate("document.querySelector('#create-markdown').click()");
         for (const button of [save, pdf]) {
           await evaluate(`${button}.scrollIntoView({block:'nearest'});${button}.click()`);
           await wait(menu);
@@ -89,6 +102,12 @@ try {
       await wait("!document.querySelector('[data-view=templates]').hidden");
       await evaluate("document.querySelector('.brand-icon').click()");
       await wait("!document.querySelector('[data-view=editor]').hidden");
+      await evaluate("document.querySelector('#examples-link-top').click()");
+      await wait("document.querySelector('[data-create-template=jjf]')");
+      await evaluate("window.mdConfirmTemplate=async()=>true;document.querySelector('[data-create-template=jjf]').click()");
+      await wait("window.mdEffectiveTemplateType === 'jjf' && !document.querySelector('[data-view=editor]').hidden");
+      assert.equal(await evaluate("document.querySelector('[data-option-menu=type] [data-option-value=jjf]')"), null);
+      assert.equal(await evaluate("document.querySelector('[data-option-menu=type] [data-option-value=\"\"]').tabIndex"), 0);
       for (const file of ['privacy.html','gb-fonts.html','onedrive-setup.html','onedrive-callback.html']) {
         await chrome.send('Page.navigate', { url: url + '/' + file });
         await wait("document.readyState === 'complete' && document.querySelector('link[href=\"./help.css\"]').sheet");

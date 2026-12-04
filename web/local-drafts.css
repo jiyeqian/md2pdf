@@ -61,7 +61,7 @@
 .md-draft-delete .md-ui-icon { width:14px; height:14px; }
 
 /* Match the preview menu's checkmark column, so the visible labels align. */
-#md-create-menu > button, #md-create-menu > a, #md-create-menu > .md-drafts-heading { padding-left: calc(var(--panel-button, 28px) / 2 + 5.5px); }
+#md-create-menu > button, #md-create-menu > a, #md-create-menu > .md-drafts-heading { padding-left: calc(var(--panel-button, 28px) / 2 + 5.5px); padding-inline-end: 18px; }
 #md-create-menu button[data-template-id] { padding-left: calc(var(--panel-button, 28px) / 2 + 17.5px); }
 
 .editor-footer { position:relative; }

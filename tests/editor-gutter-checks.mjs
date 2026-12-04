@@ -6,18 +6,12 @@ const source = readFileSync(new URL('../web/editor-gutter.js', import.meta.url),
 const context = vm.createContext({});
 vm.runInContext(source, context);
 const { resolveVisible } = context.mdEditorGutterHelpers;
-test('gutter defaults adapt to viewport before a manual choice', () => {
-  assert.equal(resolveVisible(null, true), false);
-  assert.equal(resolveVisible(null, false), true);
-  assert.equal(resolveVisible('invalid', true), false);
+test('gutter stays hidden until the user chooses to show it', () => {
+  assert.equal(resolveVisible(null), false);
+  assert.equal(resolveVisible('invalid'), false);
+  assert.equal(resolveVisible('hidden'), false);
+  assert.equal(resolveVisible('shown'), true);
 });
-test('saved manual gutter choice overrides either viewport default', () => {
-  for (const small of [true, false]) {
-    assert.equal(resolveVisible('shown', small), true);
-    assert.equal(resolveVisible('hidden', small), false);
-  }
-});
-
 
 test('footer toggle stays aligned with the open button across visibility changes', () => {
   let click, hidden = false, frame;
@@ -30,13 +24,14 @@ test('footer toggle stays aligned with the open button across visibility changes
   vm.runInContext(source, context);
   frame();
   assert.equal(style['--gutter-button-slot'], '48px');
-  click(); frame();
   assert.equal(hidden, true);
+  click(); frame();
+  assert.equal(hidden, false);
   assert.equal(style['--gutter-button-slot'], '48px');
   frame();
   assert.equal(style['--gutter-button-slot'], '48px');
   click(); frame();
-  assert.equal(hidden, false);
+  assert.equal(hidden, true);
   assert.equal(style['--gutter-button-slot'], '48px');
   click(); frame();
   assert.equal(style['--gutter-button-slot'], '48px');

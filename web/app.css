@@ -144,7 +144,7 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 .topbar-actions a.nav-square:focus-visible{outline:2px solid #6f93bc;outline-offset:3px}
 .nav-square svg{display:block;width:23px;height:23px}
 
-.app-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px 16px;margin-top:0;min-height:36px;padding:4px var(--app-inset);border-top:1px solid #e4e8ee;background:#fff;flex-shrink:0;font-size:11px;line-height:1.6;color:#8994a5}.app-bottom-center{grid-column:2;min-width:0;text-align:center;font:inherit;color:inherit}.app-bottom .privacy{margin:0;min-width:0;text-align:center;font:inherit;color:inherit}#analytics-slot{grid-column:1;justify-self:start;min-width:0;font:inherit;color:inherit}.app-release{grid-column:3;justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap}#app-version{font:inherit;color:inherit}#app-resource-status{min-height:28px;display:flex;align-items:center;justify-content:center}#app-resource-status:empty{display:none}#app-resource-status:not(:empty)+.privacy{display:none}#app-resource-status button,#app-resource-status>span{display:inline-flex;align-items:center;gap:2.5px;font:inherit;line-height:inherit}#app-resource-status button{border:0;background:none;color:inherit;padding:4px 6px;min-height:28px}.resource-icon{display:inline-grid;place-items:center;width:12px;flex:0 0 12px}#app-resource-status button:disabled{cursor:wait}
+.app-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px 16px;margin-top:0;min-height:36px;padding:4px var(--app-inset);border-top:1px solid #e4e8ee;background:#fff;flex-shrink:0;font-size:11px;line-height:1.6;color:#8994a5}.app-bottom-center{grid-column:2;min-width:0;text-align:center;font:inherit;color:inherit}.app-bottom .privacy{margin:0;min-width:0;text-align:center;font:inherit;color:inherit}#analytics-slot{grid-column:1;justify-self:start;min-width:0;font:inherit;color:inherit}.app-release{grid-column:3;justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap}#app-version{font:inherit;color:inherit;border:0;background:none;padding:1px 0}#app-resource-status{min-height:28px;display:flex;align-items:center;justify-content:center}#app-resource-status:empty{display:none}#app-resource-status:not(:empty)+.privacy{display:none}#app-resource-status button,#app-resource-status>span{display:inline-flex;align-items:center;gap:2.5px;font:inherit;line-height:inherit}#app-resource-status button{border:0;background:none;color:inherit;padding:4px 6px;min-height:28px}.resource-icon{display:inline-grid;place-items:center;width:12px;flex:0 0 12px}#app-resource-status button:disabled{cursor:wait}
 @media(max-width:700px){.app-bottom{grid-template-columns:minmax(0,1fr);gap:4px;justify-items:center}.app-bottom-center{grid-column:1;grid-row:2}.app-release{grid-column:1;grid-row:3;justify-self:center}#analytics-slot{grid-column:1;grid-row:1;justify-self:center}}
 
 .topbar .brand,.topbar-actions{flex-shrink:0}
@@ -208,10 +208,10 @@ a:any-link:is(:hover, :focus-visible),
 }
 
 .md-ui-icon { display:block; width:1em; height:1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
-.icon-button .md-ui-icon { width:18px; height:18px; }
+:is(.icon-button, .editor-gutter-toggle) .md-ui-icon { width:18px; height:18px; }
 .md-ui-tip { position:fixed; z-index:10000; display:flex; align-items:baseline; gap:.55em; max-width:min(34ch, calc(100vw - 12px)); padding:4px 8px; border-radius:5px; background:#304965; color:#fff; font:12px/1.45 system-ui,sans-serif; overflow-wrap:anywhere; pointer-events:none; }
 .md-ui-tip kbd { flex:none; color:#deebfa; font:inherit; white-space:nowrap; }
-#app-check-update { border:1px solid #dbe2ec; border-radius:5px; padding:2px 6px; background:#fff; color:#42648b; font:inherit; cursor:pointer; }
-#app-check-update:is(:hover,:focus-visible) { background:#edf3f9; }
+#app-version:not(:disabled) { cursor:pointer; }
+#app-version:not(:disabled):is(:hover,:focus-visible) { color:#42648b;text-decoration:underline;text-underline-offset:.2em; }
 
 :is(.range-trigger[aria-pressed="true"], .icon-button[aria-expanded="true"]) { background:#e9eff7; border-color:#8da2bb; color:#294d73; }

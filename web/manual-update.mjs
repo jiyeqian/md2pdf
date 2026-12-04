@@ -65,9 +65,10 @@ export function bindManualUpdate({ getRegistration, statusType, applyUpdate,
     } catch { footer.set('manual', 'checkError', check); }
     finally { busy = false; }
   }
-  const control = doc.querySelector('#app-check-update');
+  const control = doc.querySelector('#app-version');
   if (control) {
-    control.hidden = false;
+    control.disabled = false;
+    control.title = '点击检查更新';
     control.addEventListener('click', check);
   }
   return check;

@@ -12,7 +12,7 @@ for (const mode of ['node','static']) {
   const helper=await readFile(new URL('../web/manual-update.mjs',import.meta.url),'utf8');
   const footer=await readFile(new URL('../web/footer-status.js',import.meta.url),'utf8');
   const worker=await readFile(new URL(mode==='static'?'../web/platform-static/cache.js':'../web/app-worker.js',import.meta.url),'utf8');
-  const page=()=>`<!doctype html><meta charset="utf-8"><button id="app-check-update" hidden>检查更新</button><div class="app-bottom-center"><div id="app-resource-status"></div></div><script src="./footer-status.js"></script><script type="module">
+  const page=()=>`<!doctype html><meta charset="utf-8"><button id="app-version" disabled>v1.18.4</button><div class="app-bottom-center"><div id="app-resource-status"></div></div><script src="./footer-status.js"></script><script type="module">
     import {bindManualUpdate} from './manual-update.mjs';
     window.release=${JSON.stringify(revision)};
     window.states=[];const setStatus=mdFooterStatus.set;mdFooterStatus.set=(...args)=>{window.states.push(args[1]);setStatus(...args);};
@@ -50,18 +50,18 @@ for (const mode of ['node','static']) {
     await browser.start();
     await browser.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}${base}`});
     await wait('window.ready && navigator.serviceWorker.controller');
-    await evaluate(`document.querySelector('#app-check-update').click()`);
+    await evaluate(`document.querySelector('#app-version').click()`);
     await wait(`window.states.includes('latest')`);
     revision='new';
-    await evaluate(`window.failSave=true;document.querySelector('#app-check-update').click()`);
+    await evaluate(`window.failSave=true;document.querySelector('#app-version').click()`);
     await wait(`document.querySelector('#app-resource-status').textContent.includes('保存失败')`);
     assert.equal(await evaluate('window.release'),'old','save failure must never navigate');
-    await evaluate(`window.failSave=false;document.querySelector('#app-check-update').click()`);
+    await evaluate(`window.failSave=false;document.querySelector('#app-version').click()`);
     await wait(`window.ready && window.release==='new'`);
     assert.equal(await evaluate(`localStorage.getItem('draft')`),'unsaved document');
     await browser.send('Network.enable');
     await browser.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
-    await evaluate(`document.querySelector('#app-check-update').click()`);
+    await evaluate(`document.querySelector('#app-version').click()`);
     await wait(`document.querySelector('#app-resource-status').textContent.includes('检查更新失败')`);
     assert.equal(await evaluate('window.release'),'new');
     console.log(`✓ ${mode}: latest, complete update, save failure, draft preservation and offline failure${mode==='static'?' at /md2pdf/':''}`);

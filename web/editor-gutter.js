@@ -1,19 +1,15 @@
 (function (global) {
   'use strict';
   const storageKey = 'md2pdf.editor.gutters';
-  function resolveVisible(saved, smallScreen) {
-    return saved === 'shown' ? true : saved === 'hidden' ? false : !smallScreen;
-  }
+  function resolveVisible(saved) { return saved === 'shown'; }
   global.mdEditorGutterHelpers = { resolveVisible };
   const doc = global.document;
   if (!doc) return;
   const panel = doc.querySelector('.editor-panel');
   const footer = panel && panel.querySelector('.editor-footer');
   if (!footer) return;
-  const smallScreen = global.matchMedia('(max-width: 600px)');
-  let saved = null;
-  try { saved = global.localStorage.getItem(storageKey); } catch (_) { /* Storage may be unavailable in private contexts. */ }
-  let visible = resolveVisible(saved, smallScreen.matches);
+  let visible = false;
+  try { visible = resolveVisible(global.localStorage.getItem(storageKey)); } catch (_) { /* Storage may be unavailable in private contexts. */ }
   const button = doc.createElement('button');
   button.id = 'editor-gutter-toggle';
   button.className = 'editor-gutter-toggle';
@@ -47,12 +43,7 @@
   }
   button.addEventListener('click', function () {
     visible = !visible;
-    saved = visible ? 'shown' : 'hidden';
-    try { global.localStorage.setItem(storageKey, saved); } catch (_) { /* Keep the current session choice even without storage. */ }
-    apply();
-  });
-  smallScreen.addEventListener('change', function () {
-    visible = resolveVisible(saved, smallScreen.matches);
+    try { global.localStorage.setItem(storageKey, visible ? 'shown' : 'hidden'); } catch (_) { /* Keep the current session choice even without storage. */ }
     apply();
   });
   new ResizeObserver(scheduleAlign).observe(panel);

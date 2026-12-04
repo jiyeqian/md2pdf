@@ -126,7 +126,7 @@ try {
   await send('Emulation.setEmulatedMedia',{media:''},session);
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:false});
   await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
-  assert.deepEqual(await evaluate(`['#analytics-slot','.app-bottom-center','#app-version'].map(selector=>{const s=getComputedStyle(document.querySelector(selector));return [s.gridColumnStart,s.gridRowStart]})`),[['1','1'],['1','2'],['1','3']]);
+  assert.deepEqual(await evaluate(`['#analytics-slot','.app-bottom-center','.app-release'].map(selector=>{const s=getComputedStyle(document.querySelector(selector));return [s.gridColumnStart,s.gridRowStart]})`),[['1','1'],['1','2'],['1','3']]);
   console.log('PASS: default pagination, continuous original content/math/diagrams, links/outline, mode persistence, stale revision, print isolation, stacked footer');
 }finally{
   await browser.stop();

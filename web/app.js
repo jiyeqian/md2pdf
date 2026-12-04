@@ -592,7 +592,7 @@ function renderOptionMenu(name, focusSelected = false) {
   const focused = menu.ownerDocument.activeElement;
   const activeValue = focused && focused.getAttribute('data-option-value');
   const hadFocus = menu.contains && menu.contains(focused);
-  let focusButton;
+  let firstButton, selectedButton, focusButton;
   menu.replaceChildren();
   for (const option of Array.from(field.options)) {
     if (option.disabled || option.hidden) continue;
@@ -627,7 +627,13 @@ function renderOptionMenu(name, focusSelected = false) {
       buttons[index].focus();
     });
     menu.appendChild(button);
+    firstButton ||= button;
+    if (option.value === field.value) selectedButton = button;
     if ((focusSelected && option.value === field.value) || (hadFocus && option.value === activeValue)) focusButton = button;
+  }
+  if (!selectedButton && firstButton) {
+    firstButton.tabIndex = 0;
+    if (focusSelected) focusButton ||= firstButton;
   }
   if (focusButton) focusButton.focus();
 }
