@@ -23,7 +23,7 @@
     },
     add(doc) {
       if (!doc || documents.has(doc)) return;
-      documents.add(doc); track(doc, false);
+      documents.add(doc); track(doc, false); window.mdTips?.attach(doc);
       for (const entry of listeners) if (!entry.type.startsWith('md-')) bind(doc, entry, false);
     },
     remove(doc) {
@@ -42,7 +42,7 @@
         root.body.appendChild(root.adoptNode(node));
       }
       for (const entry of listeners) bind(doc, entry, true);
-      track(doc, true); documents.delete(doc);
+      track(doc, true); window.mdTips?.detach(doc); documents.delete(doc);
       if (active === doc) active = root;
     },
     activeDocument() { return documents.has(active) && !active.defaultView?.closed ? active : root; },

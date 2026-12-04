@@ -1,6 +1,5 @@
 /* WebApp 共用安装与缓存；主屏模式按需适配视口和文件分享。 */
-import { createCacheReadinessGate } from './cache-readiness.mjs';
-import { bindManualUpdate } from './manual-update.mjs';
+import { bindAppUpdates } from './manual-update.mjs';
 
 (() => {
   const root = document.documentElement;
@@ -82,73 +81,8 @@ import { bindManualUpdate } from './manual-update.mjs';
     share.focus();
     return true;
   }
-  let registration, reloadForUpdate = false, checking = false;
-  const footer = window.mdFooterStatus;
-  async function applyUpdate() {
-    await footer.saveAndUpdate(async()=>{
-      reloadForUpdate = true;
-      if (registration?.waiting) registration.waiting.postMessage({ type:'APP_ACTIVATE' });
-      else location.reload();
-    });
-  }
-  function updateAvailable() { footer.set('update','update',applyUpdate); }
-  function requestStatus() { navigator.serviceWorker.controller?.postMessage({ type:'APP_STATUS' }); }
-  async function checkUpdate() {
-    if (!registration || !navigator.onLine || checking) return;
-    checking = true;
-    try { await registration.update(); footer.clear('check'); if (registration.waiting) updateAvailable(); }
-    catch { footer.set('check','checkError',checkUpdate); }
-    finally { checking = false; }
-  }
-  function retryPrepare() {
-    if (!navigator.serviceWorker.controller) return prepareApp();
-    footer.set('cache','preparing');
-    navigator.serviceWorker.controller.postMessage({type:'APP_PREPARE'});
-  }
-  let listening = false;
-  async function prepareApp() {
-    if (window.__MD2PDF_STATIC_BASE__) return;
-    if (!window.isSecureContext || !('serviceWorker' in navigator)) {
-      footer.set('cache','unsupported'); return;
-    }
-    if (!listening) {
-      listening = true;
-      navigator.serviceWorker.addEventListener('message', event => {
-        if (event.data?.type === 'APP_ERROR') {footer.set('cache','retry',retryPrepare);return;}
-        if (event.data?.type !== 'APP_STATUS') return;
-        window.dispatchEvent(new CustomEvent('md2pdf-offline-ready', { detail: { ready: event.data.ready === true } }));
-        if (registration?.waiting || event.data.pinned !== event.data.cache) updateAvailable();
-        else footer.clear('update');
-        if (event.data.ready) footer.clear('cache');
-        else footer.set('cache','retry',retryPrepare);
-      });
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloadForUpdate) location.reload();
-        else requestStatus();
-      });
-    }
-    footer.set('cache','preparing');
-    try {
-      registration = await navigator.serviceWorker.register('/service-worker.js', { scope:'/', updateViaCache:'none' });
-      registration.addEventListener('updatefound', () => {
-        const worker = registration.installing;
-        worker?.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && registration.waiting) updateAvailable();
-          if (worker.state === 'redundant') footer.set('cache','retry',retryPrepare);
-        });
-      });
-      if (registration.waiting) updateAvailable();
-      requestStatus();
-    } catch { footer.set('cache','retry',retryPrepare); }
-  }
-  window.addEventListener('online', checkUpdate);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { checkUpdate(); requestStatus(); }
-  });
-  createCacheReadinessGate({ window, document, start:prepareApp });
-  if (!window.__MD2PDF_STATIC_BASE__) bindManualUpdate({
-    getRegistration: async () => { if (!registration) await prepareApp(); return registration; },
-    statusType: 'APP_STATUS', applyUpdate,
+  if (!window.__MD2PDF_STATIC_BASE__) bindAppUpdates({
+    script:'/service-worker.js', scope:'/', statusType:'APP_STATUS',
   });
   window.mdAppShell = { standalone, offerFile };
   display.addEventListener?.('change', updateMode);

@@ -29,6 +29,7 @@
       run: typeof item.run === 'string' ? item.run : '',
       resolved: item.resolved === true,
       plainDialog: item.plainDialog === true,
+      updateIssue: (item.source || item.category) === 'system' ? window.mdFooterStatus?.normalizeIssue?.(item.updateIssue) : undefined,
       legacyTime: Number(item.legacyTime) || (item.recorded ? 0 : time),
       recorded: Number(item.recorded) || 0,
       order: Number(item.order) || time
@@ -271,7 +272,8 @@
               recorded: current.recorded + 1,
               time: Math.max(current.time, item.time),
               order: Math.max(current.order, item.order),
-              plainDialog: current.plainDialog || item.plainDialog
+              plainDialog: current.plainDialog || item.plainDialog,
+              updateIssue: item.updateIssue || current.updateIssue
             });
           } else if (change.merge) {
             store.put(combine(current, item));
@@ -431,6 +433,7 @@
       badge.className = 'md-messages-count';
       badge.setAttribute('aria-haspopup', 'dialog');
       badge.setAttribute('aria-label', '查看 ' + timeCount + ' 次发生时间');
+      badge.title = badge.getAttribute('aria-label');
       cell.append(badge);
     }
     if (item.resolved) {
@@ -440,7 +443,8 @@
     }
     const actions = messageCell(document.createElement('div'));
     actions.className = 'md-messages-row-actions';
-    const remove = action('×', {remove:item.id});
+    const remove = action('', {remove:item.id});
+    remove.append(window.mdUi.icon(document, 'trash'));
     remove.className = 'md-messages-remove';
     remove.title = '删除此条消息';
     remove.setAttribute('aria-label', '删除此条消息');
@@ -523,7 +527,7 @@
     if (item.source === 'templates') return '返回模板库重试当前操作。加载仍失败时，检查网络连接后重新打开模板库。';
     if (item.key === 'retry') return '恢复网络后，点击全局底栏的离线提示，重新获取离线资源。';
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
-    return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
+    return '检查网络连接后，点击全局底栏对应提示或版本号重试。';
   }
   function showTimeline(list, entries) {
     const rowHeight = 27;
@@ -560,7 +564,6 @@
         row.append(sequence, clock, zone);
         if (entry.resolved) {
           const recovered = window.mdStatus.icon(document, 'success');
-          recovered.title = '已恢复';
           recovered.setAttribute('role', 'img');
           recovered.removeAttribute('aria-hidden');
           recovered.setAttribute('aria-label', '已恢复');
@@ -616,7 +619,8 @@
     const details = timelineOnly ? {
       label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
       renderDetails:dialog => appendTimeline(dialog, item)
-    } : liveDialogs.get(record.id) || {
+    } : liveDialogs.get(record.id)
+      || (record.source === 'system' && (!record.resolved || record.updateIssue) ? window.mdFooterStatus?.updateDetails(record.key,{issue:record.updateIssue}) : null) || {
       text:record.plainDialog || record.source === 'cloud' ? record.text : strategy(item)
     };
     window.mdStatus.showDetails(button, {...details, focusFallback:viewport});
@@ -666,7 +670,13 @@
     const item = items.find(item =>
       !item.resolved && item.source === input.category && item.key === input.key
       && item.text === input.text && item.level === input.level && item.run === (input.run || ''));
-    if (item) updateDialog(item, input.dialog);
+    if (!item) return;
+    updateDialog(item, input.dialog);
+    const issue = window.mdFooterStatus?.normalizeIssue?.(input.updateIssue);
+    if (issue && JSON.stringify(issue) !== JSON.stringify(item.updateIssue)) {
+      item.updateIssue = issue;
+      save([item], [], {fields:['updateIssue']});
+    }
   }
   function resolve(category, key, scope) {
     if (!initialized) { startup.push(() => resolve(category, key, scope)); return; }
@@ -747,7 +757,12 @@
     }
     render();
   });
-  window.addEventListener('md2pdf-messages-view', () => { closeOverflow(); fitFilters(); render(); viewport.focus({preventScroll:true}); });
+  window.addEventListener('md2pdf-messages-view', event => {
+    closeOverflow();
+    fitFilters();
+    render();
+    if (event.detail?.focus) viewport.focus({preventScroll:true});
+  });
   let migrate = true;
   const ready = new Promise(resolve => {
     try {

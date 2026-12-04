@@ -175,6 +175,7 @@
   };
 
   function iconSvg(name) {
+    if (window.mdUi && ['save', 'templateGrid'].includes(name)) return window.mdUi.icon(document, name === 'templateGrid' ? 'create' : name);
     var iconFile = FILE_ICONS[name];
     if (iconFile) {
       var img = document.createElement('img');
@@ -333,9 +334,11 @@
   // 图片按钮挂载点：图片模块只把按钮挂到这里（不改导入管线）；找不到时回落到工具条。
   var IMAGE_MOUNT_ATTR = 'data-md-wt-mount';
 
-  // 顶部提示统一为「功能（快捷键）」或「功能」：不再保留各条目的冗长说明文案。
   function itemTitle(item) {
-    return (item.hint || actionTitle(item.label, item.action)).replace(/^插入\s*/, '');
+    var label = item.label.replace(/^插入\s*/, '');
+    if (item.icon === 'codeblock' || item.icon === 'formula') label = '插入' + label;
+    if (item.icon === 'figure') label = item.label;
+    return item.hint || actionTitle(label, item.action);
   }
 
   function appendItem(group, item) {
@@ -846,7 +849,9 @@
     }
     function position() {
       if (!open) return;
-      var view = bar.ownerDocument.defaultView, rect = more.getBoundingClientRect(), margin = 4, gap = 4;
+      var view = bar.ownerDocument.defaultView, rect = more.getBoundingClientRect(), margin = 4;
+      var metrics = view.getComputedStyle(background);
+      var gap = parseFloat(metrics.getPropertyValue('--md-menu-icon-gap')) || 4;
       var viewport = view.visualViewport;
       var viewLeft = viewport ? viewport.offsetLeft : 0, viewTop = viewport ? viewport.offsetTop : 0;
       var viewRight = viewLeft + (viewport ? viewport.width : view.innerWidth);
@@ -856,7 +861,8 @@
       var rightBound = Math.min(viewRight - margin, panelRect.right - margin);
       if (rightBound <= leftBound) { leftBound = viewLeft + margin; rightBound = viewRight - margin; }
       var buttonWidth = rect.width || 28, buttonHeight = rect.height || 28;
-      var padding = view.innerWidth <= 480 ? 6 : 8, inset = padding + 1;
+      var padding = parseFloat(metrics.getPropertyValue('--md-menu-icon-inset')) || 8;
+      var inset = padding + (parseFloat(metrics.borderLeftWidth) || 1);
       var available = rightBound - leftBound;
       inset = Math.max(0, Math.min(inset, (available - buttonWidth) / 2));
       var columns = Math.max(1, Math.min(overflow.length, Math.floor((available - 2 * inset + gap) / (buttonWidth + gap))));
@@ -1392,25 +1398,26 @@
     editorFullscreenBtn = makeFullscreenButton('Markdown 全屏写作', '全屏写作（Esc 退出）');
     editorFullscreenBtn.addEventListener('click', function () { toggleFullscreen('editor'); });
     if (editorActions) {
-      var saveButton = makeFileButton('下载 Markdown', 'save', function (activation) {
+      var saveButton = makeFileButton('保存 Markdown', 'save', function (activation) {
         if (saveButton._closeSaveMenu) { saveButton._closeSaveMenu(true); return; }
         var doc = saveButton.ownerDocument, menu = doc.createElement('div'), timer;
         function cancelClose() { clearTimeout(timer); }
         function scheduleClose(event) { if (event.pointerType !== 'mouse') return; cancelClose(); timer = setTimeout(function () { closeMenu(false); }, 300); }
         function previewLeave() { cancelClose(); timer = setTimeout(function () { closeMenu(false); }, 300); }
         document.addEventListener('md-preview-pointer-enter', previewLeave);
-        function closeMenu(restore) { cancelClose(); document.removeEventListener('md-preview-pointer-enter', previewLeave); saveButton._closeSaveMenu = null; menu.remove(); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); saveButton.removeEventListener('pointerleave', scheduleClose); saveButton.removeEventListener('pointerenter', cancelClose); if (restore) saveButton.focus(); }
+        function closeMenu(restore) { cancelClose(); document.removeEventListener('md-preview-pointer-enter', previewLeave); saveButton._closeSaveMenu = null; saveButton.setAttribute('aria-expanded', 'false'); menu.remove(); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); saveButton.removeEventListener('pointerleave', scheduleClose); saveButton.removeEventListener('pointerenter', cancelClose); if (restore) saveButton.focus(); }
         function outside(event) { if (!menu.contains(event.target) && event.target !== saveButton) closeMenu(false); }
         function escape(event) { if (event.key === 'Escape' && (menu.contains(event.target) || event.target === saveButton)) { event.preventDefault(); event.stopPropagation(); closeMenu(true); } }
         menu.className = 'md-drafts-menu md-action-menu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', '保存 Markdown');
-        [['保存到本地', IS_MAC ? '⌘S' : 'Ctrl+S', saveMarkdown], ['保存到 OneDrive', IS_MAC ? '⌘⌥S' : 'Ctrl+Alt+S', function () { return window.mdOneDrive?.save(); }]].forEach(function (item) {
-          var choice = doc.createElement('button'), label = doc.createElement('span'), shortcut = doc.createElement('span'); choice.type = 'button'; label.textContent = item[0]; shortcut.textContent = '（' + item[1] + '）'; choice.append(label, shortcut);
+        [['保存到本地', IS_MAC ? '⌘S' : 'Ctrl+S', saveMarkdown], ['保存到 OneDrive', IS_MAC ? '⌥⌘S' : 'Ctrl+Alt+S', function () { return window.mdOneDrive?.save(); }]].forEach(function (item) {
+          var choice = window.mdUi.actionChoice(doc, item[0], item[1]);
           choice.addEventListener('click', function () { closeMenu(true); item[2](); }); menu.appendChild(choice);
         });
         menu.addEventListener('keydown', function (event) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); } });
         menu.addEventListener('pointerenter', cancelClose); menu.addEventListener('pointerleave', scheduleClose);
         saveButton.addEventListener('pointerenter', cancelClose); saveButton.addEventListener('pointerleave', scheduleClose);
         doc.body.appendChild(menu); saveButton._closeSaveMenu = closeMenu;
+        saveButton.setAttribute('aria-expanded', 'true');
         var rect = saveButton.getBoundingClientRect(), view = doc.defaultView.visualViewport, left = view?.offsetLeft || 0, top = view?.offsetTop || 0, width = view?.width || doc.defaultView.innerWidth, height = view?.height || doc.defaultView.innerHeight;
         menu.style.maxWidth = Math.max(0, width - 16) + 'px'; menu.style.maxHeight = Math.max(0, height - 16) + 'px';
         menu.style.left = Math.max(left + 8, Math.min(rect.right - menu.offsetWidth, left + width - menu.offsetWidth - 8)) + 'px';
@@ -1418,6 +1425,8 @@
         doc.addEventListener('pointerdown', outside, true); doc.addEventListener('keydown', escape, true);
         if (activation.detail === 0) { menu.tabIndex = -1; menu.focus({ preventScroll: true }); }
       });
+      saveButton.setAttribute('aria-haspopup', 'dialog');
+      saveButton.setAttribute('aria-expanded', 'false');
       editorActions.appendChild(saveButton);
       editorActions.appendChild(editorFullscreenBtn);
     }

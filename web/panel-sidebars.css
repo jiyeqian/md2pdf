@@ -8,6 +8,7 @@
 .md-sidebar-content{overflow:auto;min-height:0;flex:1;padding:8px}
 .md-sidebar-resize{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;touch-action:none;border-radius:6px;z-index:1}
 .md-sidebar-resize:hover,.md-sidebar-resize:focus-visible{background:#657e9b55;outline:none}
+.md-sidebar-close .md-ui-icon { margin:auto; width:16px; height:16px; }
 .md-sidebar-toggle[aria-expanded=true]{background:#e9eff7;border-color:#8da2bb}
 .md-preview-outline button{display:block;width:100%;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;line-height:1.5;padding:5px 7px;border-radius:4px;cursor:pointer}
 .md-preview-outline button:hover,.md-preview-outline button.is-current{background:#e9eff7}
@@ -62,7 +63,6 @@
 .md-cloud-panel.is-disconnected { text-align:center; }
 .md-cloud-panel.is-disconnected > .md-cloud-panel-button { margin:8px auto; }
 .md-cloud-icon-button { position:relative; cursor:pointer; }
-.md-cloud-tooltip { position:fixed; z-index:1000; padding:3px 6px; border-radius:4px; background:#354a63; color:#fff; font:12px/1.4 system-ui,sans-serif; white-space:nowrap; pointer-events:none; }
 .md-cloud-icon-button svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round; }
 .md-cloud-icon-button:disabled { opacity:.5; }
 .md-cloud-breadcrumb { display:flex;align-items:center;min-width:0;width:100%;max-width:100%;box-sizing:border-box;white-space:nowrap;overflow:visible;gap:2px;color:#677b92;font:inherit; }
@@ -72,14 +72,12 @@
 .md-cloud-breadcrumb > .md-cloud-crumb:last-child { flex:1 1 auto; min-width:38px; }
 .md-cloud-path-more { position:relative;flex:none; }
 .md-cloud-path-more summary { cursor:pointer; }
-.md-cloud-path-more[open] > span { position:fixed;z-index:6;background:#fff;border:1px solid #d6dfea;max-width:180px;white-space:normal;padding:5px; }
+.md-cloud-path-more[open] > span { position:fixed;z-index:6;max-width:180px;white-space:normal;padding:var(--md-menu-panel-inset); }
 .md-cloud-panel-row { position:relative; }
 .md-cloud-row-menu { flex:none;width:28px;height:28px;border:0;background:transparent;color:#42648b;border-radius:4px;cursor:pointer;opacity:0; }
 .md-cloud-panel-row:hover .md-cloud-row-menu,.md-cloud-panel-row:focus-within .md-cloud-row-menu { opacity:1; }
 @media (hover:none) { .md-cloud-row-menu { opacity:1; } }
-.md-cloud-popup { position:fixed;z-index:5;min-width:140px;background:#fff;border:1px solid #d6dfea;border-radius:5px;box-shadow:0 3px 10px #0002;padding:4px; }
-.md-cloud-popup button { display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px;cursor:pointer; }
-.md-cloud-popup button:hover,.md-cloud-popup button:focus-visible { background:#edf2f8; }
+.md-cloud-popup { position:fixed;z-index:5;min-width:140px;display:grid;gap:var(--md-menu-row-gap);padding:var(--md-menu-panel-inset); }
 .md-cloud-rename { display:flex;align-items:center;gap:3px;min-width:0;height:1.5em; }
 .md-cloud-rename input { box-sizing:border-box;min-width:0;flex:1;height:100%;font:inherit;padding:0 3px;border:1px solid #92a8c3;border-radius:4px;color:inherit; }
 
@@ -95,10 +93,9 @@
 .md-cloud-breadcrumb { flex-wrap:wrap;white-space:normal; }
 .md-cloud-breadcrumb > .md-cloud-crumb:last-child { overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere; }
 
-.md-cloud-popup:has(button:hover) button:focus-visible:not(:hover) { background:transparent; }
 
 /* 云文件工具、状态、列表与账户保持稳定的层次。 */
-.md-sidebar-content:has(.md-cloud-panel:not(.is-disconnected)) { overflow: hidden; display: flex; }
+.md-sidebar-content:has(> .md-sidebar-view:not([hidden]) > .md-cloud-panel:not(.is-disconnected)) { overflow: hidden; display: flex; }
 .md-sidebar-view:has(> .md-cloud-panel:not(.is-disconnected)):not([hidden]) { display:flex; flex:1; min-height:0; }
 .md-cloud-panel:not(.is-disconnected) { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; }
 .md-cloud-panel:not(.is-disconnected) > .md-cloud-panel-actions:first-child { padding-bottom:7px; border-bottom:1px solid #e3e9f0; }

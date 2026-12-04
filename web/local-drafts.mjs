@@ -180,7 +180,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const context = canvas.getContext('2d');
     if (context) context.font = win.getComputedStyle(menu).font;
     const titles = [...menu.querySelectorAll('.md-draft-title')];
-    const desired = titles.reduce((max, title) => Math.max(max, context ? context.measureText(title.textContent).width + 78 : 220), 220);
+    const desired = titles.reduce((max, title) => Math.max(max, context ? context.measureText(title.textContent).width + 62 : 220), 220);
     menu.style.width = Math.min(desired, 400, width - 16) + 'px';
     menu.style.minWidth = Math.min(220, width - 16) + 'px';
     menu.style.maxWidth = Math.min(400, width - 16) + 'px';
@@ -213,14 +213,11 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       title.className = 'md-draft-title';
       title.textContent = record.title;
       window.mdOverflowTip?.(open, {target: title, text: () => record.title});
-      const mark = document.createElement('span');
-      mark.className = 'md-draft-mark';
-      mark.setAttribute('aria-hidden', 'true');
-      mark.textContent = record.id === active?.id ? '✓' : '';
       const time = document.createElement('small');
       time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' + new Date(record.savedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-      open.append(mark, title, time);
-      const del = button('×', () => remove([record]));
+      open.append(title, time);
+      const del = button('', () => remove([record]));
+      del.append(window.mdUi.icon(del.ownerDocument, 'trash'));
       del.className = 'md-draft-delete';
       del.setAttribute('aria-label', `删除草稿“${record.title}”`);
       del.title = `删除草稿“${record.title}”`;
@@ -237,6 +234,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   async function openMenu(anchor, fileInput) {
     if (menu && !menu.hidden) { closeMenu(true); return; }
     trigger = anchor;
+    const keyboard = anchor.matches(':focus-visible');
     input = fileInput;
     if (!menu) {
       menu = document.createElement('div');
@@ -279,7 +277,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     trigger.setAttribute('aria-expanded', 'true');
     try { await enqueue(saveNow); } catch { /* 保留文件下载及草稿管理入口。 */ }
     await renderMenu();
-    menu.focus({ preventScroll: true });
+    const entry = keyboard && menu.querySelector('button:not(:disabled)');
+    (entry || menu).focus({ preventScroll: true });
   }
   async function reconcile() {
     await enqueue(async () => {

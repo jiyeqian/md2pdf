@@ -36,7 +36,7 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 .md-messages-summary { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .md-messages-item[data-unread="true"] .md-messages-text button { font-weight:600; color:#233e60; }
 .md-messages-columns button:is(:hover,:focus-visible), .md-messages-text button.md-messages-summary:is(:hover,:focus-visible) { color:#264f83; text-decoration:underline; }
-.md-messages-viewport:focus-visible { box-shadow:inset 0 0 0 2px #6f93bc !important; }
+.md-messages-viewport:focus-visible { outline-offset:-2px; }
 .md-messages-empty { position:absolute; inset-inline:0; margin:0; padding:24px; text-align:center; color:#63758d; }
 @media(max-width:600px) {
   .md-messages-main { gap:8px; padding:8px; }
@@ -61,8 +61,8 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 .md-messages-actions { flex:none; flex-wrap:nowrap; }
 .md-messages-controls .md-messages-more { flex:none; width:30px; padding:0; translate:var(--md-messages-more-offset,0) 0; font-size:20px; line-height:1; }
 .md-messages-controls .md-messages-more.has-filter { background:#e1ecf7; border-color:#a7bbd4; }
-.md-messages-overflow { position:absolute; z-index:15; inset-inline-end:0; top:calc(100% + 6px); width:min(340px,100%); max-height:55dvh; overflow:auto; padding:10px; border:1px solid #d7dfec; border-radius:10px; background:#fff; box-shadow:0 10px 24px #20395926; }
-.md-messages-overflow section:not([hidden]) ~ section:not([hidden]) { margin-top:8px; padding-top:8px; border-top:1px solid #edf0f4; }
+.md-messages-overflow { position:absolute; z-index:15; inset-inline-end:0; top:calc(100% + 6px); width:min(340px,100%); max-height:55dvh; overflow:auto; padding:var(--md-menu-icon-inset); }
+.md-messages-overflow section:not([hidden]) ~ section:not([hidden]) { margin-top:var(--md-menu-group-gap); padding-top:var(--md-menu-group-gap); border-top:1px solid var(--md-menu-separator); }
 .md-messages-overflow section p { margin:0 0 4px; color:#607188; font-size:12px; }
 .md-messages-overflow .md-messages-tags { gap:5px; }
 @media(max-width:760px) {
@@ -83,6 +83,7 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
 
 .md-messages-row-actions { justify-self:end; }
 .md-messages-remove { display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:#607188; font-size:17px; line-height:1; cursor:pointer; }
+.md-messages-remove .md-ui-icon { width:14px; height:14px; }
 .md-messages-remove:is(:hover,:focus-visible) { background:#fcebec; color:#a53434; }
 @media(max-width:600px) {
   .md-messages-strip { flex-direction:column; align-items:stretch; gap:6px; }
@@ -108,6 +109,6 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
   .md-messages-time-dialog { width:calc(100vw - 12px); padding:8px; }
 }
 
-.md-status-details .template-confirm-actions .template-confirm-cancel {
+.md-status-details .template-confirm-actions button {
   min-height:28px; padding:3px 10px; border-radius:5px; font-size:12px; line-height:1.4;
 }

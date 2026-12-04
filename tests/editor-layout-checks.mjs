@@ -91,8 +91,8 @@ test('下载按钮移入预览 panel-heading，保留 id/disabled/aria-label 与
   assert.match(block, /aria-label="打印或下载 PDF"/);
   assert.match(block, /class="icon-button panel-download"/, '下载应为与全屏一致的描边图标按钮');
   assert.match(block, /<span class="btn-label sr-only">打印或下载 PDF<\/span>/);
-  assert.match(block, /<svg class="btn-icon"[^>]*viewBox="0 0 24 24"[^>]*stroke="currentColor"/, '应内联 Tabler file-type-pdf 图标（currentColor，24 视图）');
-  assert.match(block, /M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4/, '应保留 file-type-pdf 路径数据');
+  assert.match(block, /<svg class="btn-icon"[^>]*viewBox="0 0 24 24"[^>]*stroke="currentColor"/, '应内联打印机图标（currentColor，24 视图）');
+  assert.match(block, /M7 9V4h10v5M7 17H4/, '应使用审核通过的打印机图标');
   // 下载必须在预览 surface 之前（位于标题栏内）
   assert.ok(block.indexOf('id="download"') < block.indexOf('preview-surface'), '下载按钮应在标题栏而非预览区');
 });
@@ -910,7 +910,7 @@ test('标题栏保留下载与全屏，打开与模板位于工具条最前', ()
   const env = fakeEnvironment();
   vm.runInContext(wsJs, env.sandbox);
   const labels = env.editorActions.children.filter(n => ['BUTTON', 'A'].includes(n.tagName)).map(n => n.getAttribute('aria-label'));
-  assert.deepEqual(labels, ['下载 Markdown', 'Markdown 全屏写作']);
+  assert.deepEqual(labels, ['保存 Markdown', 'Markdown 全屏写作']);
   const toolbar = env.editorPanel.children.find(n => n.getAttribute && n.getAttribute('role') === 'toolbar');
   const first = toolbar.children[0].children.filter(n => ['BUTTON', 'A'].includes(n.tagName));
   assert.deepEqual(first.map(n => n.getAttribute('aria-label')), ['打开 Markdown', '创建 Markdown']);
@@ -920,7 +920,7 @@ test('标题栏保留下载与全屏，打开与模板位于工具条最前', ()
 test('privacy 下载保存与标题栏 Markdown 下载使用同一个动作', () => {
   const env = fakeEnvironment();
   vm.runInContext(wsJs, env.sandbox, { filename: 'editor-workspace.js' });
-  const download = env.editorActions.children.find(node => node.getAttribute('aria-label') === '下载 Markdown');
+  const download = env.editorActions.children.find(node => node.getAttribute('aria-label') === '保存 Markdown');
   assert.ok(download);
   assert.equal(env.privacySave.listeners.click.length, 1);
   assert.match(wsJs, /保存到本地', IS_MAC \? '⌘S' : 'Ctrl\+S', saveMarkdown/);

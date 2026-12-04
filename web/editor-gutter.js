@@ -1,24 +1,20 @@
 (function (global) {
   'use strict';
   const storageKey = 'md2pdf.editor.gutters';
-  function resolveVisible(saved, smallScreen) {
-    return saved === 'shown' ? true : saved === 'hidden' ? false : !smallScreen;
-  }
+  function resolveVisible(saved) { return saved === 'shown'; }
   global.mdEditorGutterHelpers = { resolveVisible };
   const doc = global.document;
   if (!doc) return;
   const panel = doc.querySelector('.editor-panel');
   const footer = panel && panel.querySelector('.editor-footer');
   if (!footer) return;
-  const smallScreen = global.matchMedia('(max-width: 600px)');
-  let saved = null;
-  try { saved = global.localStorage.getItem(storageKey); } catch (_) { /* Storage may be unavailable in private contexts. */ }
-  let visible = resolveVisible(saved, smallScreen.matches);
+  let visible = false;
+  try { visible = resolveVisible(global.localStorage.getItem(storageKey)); } catch (_) { /* Storage may be unavailable in private contexts. */ }
   const button = doc.createElement('button');
   button.id = 'editor-gutter-toggle';
   button.className = 'editor-gutter-toggle';
   button.type = 'button';
-  button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 12h1M5.5 16h1M12 8h6M12 12h6M12 16h6"/></svg>';
+  button.append(global.mdUi.icon(doc, 'lines'));
   footer.prepend(button);
   let frame = 0;
   let buttonSlot = 28;
@@ -47,12 +43,7 @@
   }
   button.addEventListener('click', function () {
     visible = !visible;
-    saved = visible ? 'shown' : 'hidden';
-    try { global.localStorage.setItem(storageKey, saved); } catch (_) { /* Keep the current session choice even without storage. */ }
-    apply();
-  });
-  smallScreen.addEventListener('change', function () {
-    visible = resolveVisible(saved, smallScreen.matches);
+    try { global.localStorage.setItem(storageKey, visible ? 'shown' : 'hidden'); } catch (_) { /* Keep the current session choice even without storage. */ }
     apply();
   });
   new ResizeObserver(scheduleAlign).observe(panel);

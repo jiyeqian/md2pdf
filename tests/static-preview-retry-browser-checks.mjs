@@ -35,6 +35,7 @@ try{
   assert.equal(preview.visible,true,JSON.stringify(preview));
   assert.equal(preview.intersects,true,JSON.stringify(preview));
   await wait(`window.timeline.some(item=>item.name==='service-worker-register')&&document.querySelector('#app-resource-status button')?.textContent.includes('离线资源获取失败。')`);
+  assert.equal(await evaluate("document.querySelector('#app-resource-status button').title"),'点击重试');
   const retryCenter = await evaluate(`(() => {
     const {left, top, width, height} = document.querySelector('#app-resource-status button').getBoundingClientRect();
     return {x:left + width / 2, y:top + height / 2};
@@ -45,9 +46,9 @@ try{
     const icon = getComputedStyle(button.querySelector('.md-message-level-icon'));
     const label = getComputedStyle(button.querySelector('.md-status-text'));
     const control = getComputedStyle(button);
-    return {tip:button.title, icon:icon.textDecorationLine, label:label.textDecorationLine,
+    return {icon:icon.textDecorationLine, label:label.textDecorationLine,
       control:control.textDecorationLine, gap:control.columnGap, iconGap:Number((parseFloat(icon.marginInlineEnd) / parseFloat(icon.fontSize)).toFixed(2))};
-  })()`), {tip:'点击重试', icon:'none', label:'underline', control:'none', gap:'2.5px', iconGap:0.2});
+  })()`), {icon:'none', label:'underline', control:'none', gap:'2.5px', iconGap:0.2});
   await evaluate(`window.__failCacheRegistration=false;document.querySelector('#app-resource-status button').click()`);
   await wait(`window.timeline.some(item=>item.name==='offline-ready')`);
   const timeline=await evaluate('window.timeline');

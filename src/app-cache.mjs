@@ -19,7 +19,13 @@ export async function appCacheScript(root, routes, bootstrap, policy = '') {
     entries.push({ url, hash: digest(body) });
   }
   for (const [url, data] of bootstrap) entries.push({ url, hash: digest(JSON.stringify(data)) });
-  const source = await readFile(path.join(root, 'web/app-worker.js'), 'utf8');
+  const source = await serviceWorkerSource(root, 'web/app-worker.js');
   const version = digest(JSON.stringify(entries) + policy + source).slice(0, 20);
   return `const APP_VERSION=${JSON.stringify(version)};\nconst APP_FILES=${JSON.stringify(entries)};\n${source}`;
+}
+
+export async function serviceWorkerSource(root, workerFile) {
+  const common = await readFile(path.join(root, 'src/offline-resources.js'), 'utf8');
+  const worker = await readFile(path.join(root, workerFile), 'utf8');
+  return common + '\n' + worker;
 }

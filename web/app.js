@@ -592,7 +592,7 @@ function renderOptionMenu(name, focusSelected = false) {
   const focused = menu.ownerDocument.activeElement;
   const activeValue = focused && focused.getAttribute('data-option-value');
   const hadFocus = menu.contains && menu.contains(focused);
-  let focusButton;
+  let firstButton, selectedButton, focusButton;
   menu.replaceChildren();
   for (const option of Array.from(field.options)) {
     if (option.disabled || option.hidden) continue;
@@ -627,7 +627,13 @@ function renderOptionMenu(name, focusSelected = false) {
       buttons[index].focus();
     });
     menu.appendChild(button);
+    firstButton ||= button;
+    if (option.value === field.value) selectedButton = button;
     if ((focusSelected && option.value === field.value) || (hadFocus && option.value === activeValue)) focusButton = button;
+  }
+  if (!selectedButton && firstButton) {
+    firstButton.tabIndex = 0;
+    if (focusSelected) focusButton ||= firstButton;
   }
   if (focusButton) focusButton.focus();
 }
@@ -1291,19 +1297,20 @@ download.addEventListener('click', activation => {
   function scheduleClose(event) { if (event.pointerType !== 'mouse') return; cancelClose(); timer = setTimeout(() => close(), 300); }
   function previewLeave() { cancelClose(); timer = setTimeout(() => close(), 300); }
   document.addEventListener('md-preview-pointer-enter', previewLeave);
-  function close(focus = false) { cancelClose(); document.removeEventListener('md-preview-pointer-enter', previewLeave); download._closePdfMenu = null; menu.remove(); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); download.removeEventListener('pointerleave', scheduleClose); download.removeEventListener('pointerenter', cancelClose); if (focus) download.focus(); }
+  function close(focus = false) { cancelClose(); document.removeEventListener('md-preview-pointer-enter', previewLeave); download._closePdfMenu = null; download.setAttribute('aria-expanded', 'false'); menu.remove(); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); download.removeEventListener('pointerleave', scheduleClose); download.removeEventListener('pointerenter', cancelClose); if (focus) download.focus(); }
   function outside(event) { if (!menu.contains(event.target) && event.target !== download) close(); }
   function escape(event) { if (event.key === 'Escape' && (menu.contains(event.target) || event.target === download)) { event.preventDefault(); event.stopPropagation(); close(true); } }
   menu.className = 'md-drafts-menu md-action-menu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', '打印或下载 PDF');
   const mac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '');
-  for (const [label, shortcut, action] of [['打印 PDF', mac ? '⌘P' : 'Ctrl+P', window.mdPrintDocument], ['下载 PDF', mac ? '⌘⌥P' : 'Ctrl+Alt+P', window.mdDownloadPdf]]) {
-    const button = doc.createElement('button'), name = doc.createElement('span'), key = doc.createElement('span'); button.type = 'button'; name.textContent = label; key.textContent = `（${shortcut}）`; button.append(name, key);
+  for (const [label, shortcut, action] of [['打印 PDF', mac ? '⌘P' : 'Ctrl+P', window.mdPrintDocument], ['下载 PDF', mac ? '⌥⌘P' : 'Ctrl+Alt+P', window.mdDownloadPdf]]) {
+    const button = window.mdUi.actionChoice(doc, label, shortcut);
     button.addEventListener('click', () => { close(true); action(); }); menu.append(button);
   }
   menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } });
   menu.addEventListener('pointerenter', cancelClose); menu.addEventListener('pointerleave', scheduleClose);
   download.addEventListener('pointerenter', cancelClose); download.addEventListener('pointerleave', scheduleClose);
   doc.body.append(menu); download._closePdfMenu = close;
+  download.setAttribute('aria-expanded', 'true');
   const rect = download.getBoundingClientRect(), view = doc.defaultView.visualViewport, left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
   const width = view?.width || doc.defaultView.innerWidth, height = view?.height || doc.defaultView.innerHeight;
   menu.style.maxWidth = Math.max(0, width - 16) + 'px'; menu.style.maxHeight = Math.max(0, height - 16) + 'px';

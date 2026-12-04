@@ -62,35 +62,45 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
+      await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
       const checkMessageTips = `(() => {
         const row = [...${panel}.querySelectorAll('.md-messages-item')].find(item => item.textContent.includes('预览警告。'));
         const summary = row.querySelector('.md-messages-summary');
         const time = row.querySelector('time');
-        const hover = node => {
-          node.dispatchEvent(new PointerEvent('pointerenter'));
-          return node.getAttribute('title');
+        time.tabIndex = -1;
+        const focus = node => {
+          node.focus({preventScroll:true});
+          const text = document.querySelector('.md-ui-tip')?.textContent ?? null;
+          node.blur();
+          return text;
         };
-        const complete = [hover(summary), hover(time)];
+        const complete = [focus(summary), focus(time)];
         summary.style.maxWidth = '1em';
-        const clipped = hover(summary);
-        summary.dispatchEvent(new PointerEvent('pointerleave'));
-        return {complete, clipped, cleared: !summary.hasAttribute('title'), icon: ${trigger}.title};
+        const clipped = focus(summary);
+        return {complete, clipped, cleared: !document.querySelector('.md-ui-tip'), icon: ${trigger}.title};
       })()`;
       assert.deepEqual(await evaluate(checkMessageTips), {
         complete: [null, null], clipped:'预览警告。', cleared:true, icon:'消息中心'
       });
-      const messagePosition = await evaluate(`(() => {
-        const summary = [...${panel}.querySelectorAll('.md-messages-summary')].find(node => node.textContent === '预览警告。');
-        const {left, top, width, height} = summary.getBoundingClientRect();
-        return {x: left + Math.min(10, width / 2), y: top + height / 2};
-      })()`);
-      await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...messagePosition});
-      assert.ok(await evaluate(`(() => {
+      const hoverStyle = `(() => {
         const hovered = ${panel}.querySelector('.md-messages-summary:hover');
         if (!hovered) return false;
         const style = getComputedStyle(hovered);
         return style.textDecorationLine === 'underline' && parseFloat(style.textUnderlineOffset) >= 2;
-      })()`));
+      })()`;
+      let hoverVerified = false;
+      for (let attempt = 0; attempt < 8 && !hoverVerified; attempt++) {
+        await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:0, y:0});
+        const position = await evaluate(`(() => {
+          const summary = [...${panel}.querySelectorAll('.md-messages-summary')].find(node => node.textContent === '预览警告。');
+          const {left, top, width, height} = summary.getBoundingClientRect();
+          return {x:left + Math.min(10,width / 2),y:top + height / 2};
+        })()`);
+        await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...position});
+        hoverVerified = await evaluate(hoverStyle);
+      }
+      assert.equal(hoverVerified,true,'hovering a warning underlines its text');
       const tag = (filter, value) => evaluate(`(() => {
         const page = ${panel};
         const selector = 'button[data-filter=${filter}][data-value=${value}]:not([hidden])';
@@ -396,6 +406,39 @@ try {
         mdStatus.set('templates','footer-test','');`);
       await wait(`document.querySelector('#app-template-status').textContent === '' && document.querySelector('#list-status').checkVisibility()`);
       assert.equal(await evaluate(`document.querySelector('#list-status').textContent`), '5 个模板');
+      await evaluate(`document.querySelector('#editor-link-top').click();
+        mdFooterStatus.set('footer-test','updateRequest',()=>{});
+        mdFooterStatus.set('footer-test','updateQueryTimeout',()=>{window.updateRetries=(window.updateRetries || 0)+1;},
+          {stage:'request',resource:'/example.js',reason:'503'});`);
+      const updateDialog = "document.querySelector('.md-status-details[open]')";
+      await evaluate(`document.querySelector('#app-resource-status button').click()`);
+      const footerDetail = await evaluate(`${updateDialog}.textContent`);
+      assert.match(footerDetail, /请求资源失败，\/example.js，HTTP 503。等待更新组件响应后，重试检查更新。.*重试检查/);
+      await evaluate(`${updateDialog}.querySelector('.template-confirm-cancel').click();${trigger}.click()`);
+      await wait(`!${panel}.hidden`);
+      await evaluate(`${panel}.querySelector('.md-messages-viewport').scrollTop=0`);
+      const summary = text => `[...${panel}.querySelectorAll('.md-messages-summary')].find(node=>node.textContent===${JSON.stringify(text)})`;
+      await wait(`!!(${summary('获取版本状态超时。')})`);
+      assert.ok(await evaluate(`!!(${summary('更新请求失败。')})`));
+      await evaluate(`${summary('获取版本状态超时。')}.click()`);
+      assert.equal(await evaluate(`${updateDialog}.textContent`),footerDetail);
+      await evaluate(`${updateDialog}.querySelector('.primary').click()`);
+      assert.equal(await evaluate('window.updateRetries'),1);
+      const viewport = `${panel}.querySelector('.md-messages-viewport')`;
+      await evaluate('window.beforeMessageReload = true');
+      await browser.send('Page.reload');
+      await wait(`!window.beforeMessageReload && document.title === '消息中心 · md2pdf' && ${panel}?.hidden === false`);
+      await evaluate('mdMessages.ready');
+      assert.equal(await evaluate(`document.activeElement === ${viewport}`), false, 'restoring the message center does not steal focus');
+      assert.equal(await evaluate(`getComputedStyle(${viewport}).outlineStyle`), 'none');
+      await evaluate(`[...${panel}.querySelectorAll('.md-messages-columns button')].at(-1).focus({preventScroll:true})`);
+      await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      assert.deepEqual(await evaluate(`(() => {
+        const list = ${viewport};
+        const style = getComputedStyle(list);
+        return [document.activeElement === list, style.outlineStyle, style.outlineOffset, style.boxShadow];
+      })()`), [true, 'solid', '-2px', 'none'], 'Tab shows one inset focus indicator');
       console.log('PASS message center, template copy and page-specific status footer:', name);
     } finally { await browser.stop(); }
   }
