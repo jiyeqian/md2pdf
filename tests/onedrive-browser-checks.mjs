@@ -41,6 +41,14 @@ const screenshot = async (name, selector) => {
   await browser.send('Emulation.setEmulatedMedia',{features:[]});
 };
 const wait = async expression => { for (let n=0;n<300;n++) { try { if (await evaluate(`Boolean(${expression})`)) return; } catch {} await new Promise(resolve=>setTimeout(resolve,50)); } throw new Error('Timeout: '+expression); };
+const measurePreviewPane = key => evaluate(`(() => {
+  const body=mdPreviewSidebar.body, active=document.querySelector('#preview-outline-view-${key}');
+  const style=getComputedStyle(body);
+  return {
+    display:style.display,
+    fillsContent:active.clientWidth===body.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),
+  };
+})()`);
 try {
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   await new Promise(resolve=>staticServer.listen(0,'127.0.0.1',resolve));
@@ -50,7 +58,9 @@ try {
     await browser.send('Page.navigate',{url});
     await wait('window.mdDrafts && window.mdEditor && window.mdOneDrive');
     assert.equal(await evaluate(`performance.getEntriesByType('resource').some(x=>/onedrive-config|msal-browser/.test(x.name))`),false);
-    await evaluate(`mdEditor.setValue('# 保留原稿'); mdDrafts.flush()`);
+    await evaluate('mdPreviewSidebar.open()');
+    assert.deepEqual(await measurePreviewPane('outline'),{display:'block',fillsContent:true},'unopened cloud tab does not shrink the outline');
+    await evaluate(`mdPreviewSidebar.close(); mdEditor.setValue('# 保留原稿'); mdDrafts.flush()`);
     const id = await evaluate('mdDrafts.current()');
     await evaluate(`document.querySelector('button[aria-label="打开 Markdown"]').click()`);
     await wait(`[...document.querySelectorAll('#md-drafts-menu:not([hidden]) button')].some(x=>x.textContent.includes('OneDrive'))`);
@@ -207,6 +217,9 @@ try {
     assert.deepEqual(await evaluate(`mockGraph.calls.slice(${callsBeforeDual}).map(x=>x.method).filter(x=>x!=='GET')`),['PATCH','POST','DELETE']);
     await evaluate(`document.querySelector('#preview-outline-tab-outline').click()`);
     assert.equal(await evaluate(`${editorCloud}.checkVisibility() && !${previewCloud}.checkVisibility()`),true);
+    assert.deepEqual(await measurePreviewPane('outline'),{display:'block',fillsContent:true},'connected cloud does not shrink the hidden tab’s replacement');
+    await evaluate(`document.querySelector('#preview-outline-tab-thumbnails').click()`);
+    assert.deepEqual(await measurePreviewPane('thumbnails'),{display:'block',fillsContent:true},'thumbnails also use the full sidebar width');
     await evaluate(`mdOneDrive.open('preview'); document.querySelector('#preview-outline .md-sidebar-close').click()`);
     assert.equal(await evaluate(`${editorCloud}.checkVisibility() && !${previewCloud}.checkVisibility()`),true);
     await evaluate(`mdOneDrive.open('preview')`);
