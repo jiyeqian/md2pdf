@@ -594,7 +594,7 @@ function buildCover(fm, title, useDefaults = true, bannerSvg = '', issuerAssets 
 function jjfCoverArtwork(artwork, text) {
   const [left, top, width, height] = artwork.box;
   const [dx, dy, scaleX, scaleY] = artwork.fit;
-  const paths = artwork.glyphs.map(([x, y, d]) => `<path transform="translate(${x} ${y})" d="${d}"/>`).join('');
+  const paths = artwork.glyphs.map(([x, y, d]) => `<path stroke="#000" stroke-width=".05" stroke-linejoin="round" transform="translate(${x} ${y})" d="${d}"/>`).join('');
   return `<div class="jjf-cover-artwork" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt">
     <svg viewBox="${artwork.box.join(' ')}" style="transform:translate(${dx}pt,${dy}pt) scale(${scaleX},${scaleY})" aria-hidden="true">${paths}</svg>
     <span class="jjf-cover-ink-text">${esc(text)}</span>

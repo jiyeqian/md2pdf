@@ -248,7 +248,7 @@ try {
       return { text: node.textContent, rows: range.getClientRects().length };
     })]));
     const coverGlyphs = ['.jjf-cover-banner', '.jjf-cover-publisher-vector'].map(selector =>
-      root.querySelectorAll(selector + ' svg path').length
+      root.querySelectorAll(selector + ' svg path[stroke-width=".05"][stroke-linejoin=round]').length
     );
     const diagramLabels = [...root.querySelectorAll('figure.fig .mermaid .nodeLabel')].filter(label => label.textContent.trim()).map(label => {
       const lineHeight = pt(parseFloat(getComputedStyle(label).lineHeight));
@@ -318,7 +318,8 @@ try {
   const fontGroups = [
     ['GB Cover', 26, 'coverBanner'], ['GB Cover', 18, 'publisher'],
     ['GB Hei', 26, 'coverTitle'], ['GB Hei', 22, 'title tocTitle intro'],
-    ['GB Hei', 16, 'bodyTitle'], ['GB Hei', 14, 'coverEnglish coverCode coverDates publishLabel titleEnglish titleCode titleLabel draftLabel appendix'],
+    ['GB Hei', 16, 'bodyTitle'], ['JJF Cover Bold', 14, 'coverCode'],
+    ['GB Hei', 14, 'coverEnglish coverDates publishLabel titleEnglish titleCode titleLabel draftLabel appendix'],
     ['GB Hei', 12, 'chapter'], ['GB Hei', 10.5, 'header tableCaption'],
     ['GB Song', 14, 'titleValue draftValue'], ['GB Song', 12, 'tocRow clause'],
     ['GB Song', 10.5, 'figureCaption tableCell'], ['GB Song', 9, 'figureNote figureText'],
