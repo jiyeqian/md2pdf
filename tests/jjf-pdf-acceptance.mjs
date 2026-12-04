@@ -233,6 +233,7 @@ try {
       ['bodyTitle', '.gb-body-title'], ['header', '.jjf-fixed-header'],
       ['headerPrefix', '.jjf-fixed-header-prefix'],
       ['clause', 'main > section p'], ['chapter', '.gb-first-heading'],
+      ['termEnglish', '.jjf-term-heading .gb-term-name'], ['subclause', 'main h3[data-gb-number]'],
       ['figureCaption', 'figure.fig > figcaption'], ['figureNote', '.gb-figure-note'],
       ['figureText', 'figure.fig .mermaid .nodeLabel'],
       ['tableCell', 'main td'], ['tableCaption', 'table caption'], ['note', 'main .gb-note:not(.gb-figure-note, .gb-unlabelled)'],
@@ -338,6 +339,17 @@ try {
       assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
     }
   }
+  for (const key of ['clause', 'subclause', 'termEnglish', 'figureCaption', 'tableCell', 'note', 'footnote']) {
+    assert.match(typography.fontMatrix[key][0], /^"JJF Latin",/, key);
+  }
+  for (const key of ['chapter', 'bodyTitle', 'appendix', 'tableCaption']) {
+    const [family, , weight] = typography.fontMatrix[key];
+    assert.match(family, /^"JJF Latin Heading", "GB Hei"/, key);
+    assert.equal(weight, '400', key + ': Chinese black type keeps its normal CSS weight');
+  }
+  for (const key of ['coverDates', 'header', 'tocRow', 'titleValue']) {
+    assert.doesNotMatch(typography.fontMatrix[key][0], /JJF Latin/, key);
+  }
   assert.deepEqual(typography.headerParts, ['JJF', ' 9527—2026']);
   assert.deepEqual(typography.coverGlyphs, [15, 12], 'cover artwork contains one path per character');
   assert.equal(typography.diagramLabels.length, 3);
@@ -384,7 +396,7 @@ toc: 2
 
 ### 次级条文
 
-说明二。
+说明二。Regular 12、**Bold 34**、*Italic 56*、***BoldItalic 78***。
 
 :::gb-table
 heights: auto 30
@@ -396,7 +408,15 @@ body:
 `;
   const legacyPrint = await staticRuntime.renderDocument({ ...request, md: legacy }, false);
   const legacyCore = await render(legacy, request.opts, { webSafe: true });
-  await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
+  const legacyPdf = await chrome.printHtml(legacyPrint.html, { ...legacyCore.printOptions, webSafe: true });
+  if (strictFonts) {
+    const fontProbe = path.join(temp, 'body-font-faces.pdf');
+    await writeFile(fontProbe, legacyPdf);
+    const { stdout } = await run('pdffonts', [fontProbe]);
+    for (const face of ['TimesNewRomanPSMT', 'TimesNewRomanPS-BoldMT', 'TimesNewRomanPS-ItalicMT', 'TimesNewRomanPS-BoldItalicMT']) {
+      assert.ok(stdout.includes('+' + face + ' '), 'PDF embeds ' + face);
+    }
+  }
   const legacyFrame = await measureFrame();
   assert.equal(legacyFrame.replacementNumber, 'JJF ××××—××××');
   assert.ok(legacyFrame.height > frame.height && legacyFrame.bottomInset >= 4, JSON.stringify(legacyFrame));

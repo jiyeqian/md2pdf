@@ -1,10 +1,18 @@
 /* Common geometry of the 2024–2025 calibration specifications. Measurements
    are from the A4 sheet in PDF points, before browser display zoom. */
-@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+2010-2015, U+2212; }
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPSMT"), local("Times New Roman"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015, U+2212; }
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 700; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015, U+2212; }
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPS-ItalicMT"), local("Times New Roman Italic"); font-style: italic; font-weight: 400; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015, U+2212; }
+@font-face { font-family: "JJF Latin"; src: local("TimesNewRomanPS-BoldItalicMT"), local("Times New Roman Bold Italic"); font-style: italic; font-weight: 700; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015, U+2212; }
+/* Use the bold Western face at normal CSS weight so adjacent Chinese keeps its native black type. */
+@font-face { font-family: "JJF Latin Heading"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 400; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015, U+2212; }
 @font-face { font-family: "JJF Latin Bold"; src: local("TimesNewRomanPS-BoldMT"), local("Times New Roman Bold"); font-style: normal; font-weight: 700; unicode-range: U+0020-024F, U+1E00-1EFF, U+2010-2015; }
 @font-face { font-family: "JJF Fang"; src: local("FZFSK--GBK1-0"), local("方正仿宋_GBK"), local("方正仿宋_GBK Regular"); font-style: normal; font-weight: 400; }
 :root {
-  --font-body: "GB Song", "SimSun", "Songti SC", serif;
+  --jjf-song: "GB Song", "SimSun", "Songti SC", serif;
+  --font-body: var(--jjf-song);
+  --jjf-body-western: "JJF Latin";
+  --jjf-heading-western: "JJF Latin Heading";
   --font-head: "GB Hei", "SimHei", "Heiti SC", sans-serif;
   --font-title: "GB Cover", "SimSun", "Songti SC", serif;
   --jjf-western: "JJF Latin", "Times New Roman", serif;
@@ -115,18 +123,25 @@ h2 { font-size: 12pt; }
 .toc li.toc-level-2 .jjf-toc-number { min-width: 42.5pt; }
 .toc .jjf-toc-appendix { display: inline-block; min-width: 48pt; }
 .toc li a::after { width: 23pt; margin-left: 0; text-align: center; font: 12pt/1 var(--jjf-western); }
+main, .pagedjs_footnote_area {
+  --font-body: var(--jjf-body-western), var(--jjf-song);
+  font-family: var(--font-body);
+}
+main :is(h2:not(.front, .back, .toc-title), .gb-body-title) {
+  font-family: var(--jjf-heading-western), var(--font-head);
+}
 main > section { margin-bottom: 0; }
 main h2:not(.front, .appendix, .back, .body-start) { margin: 9pt 0; line-height: 18.05pt; }
 .gb-body-heading { margin-bottom: 9.25pt; }
 main h2.body-start { line-height: 18.05pt; }
-main :is(h3, h4, h5, h6) { margin: 0; font: 12pt/18.05pt "JJF Latin", var(--font-body); color: #000; }
+main :is(h3, h4, h5, h6) { margin: 0; font: 12pt/18.05pt var(--font-body); color: #000; }
 .toc-title, main h2.toc-title, h2.front { font-size: 22pt; letter-spacing: 2em; text-indent: 2em; }
 .toc-title, h2.front { transform: translateY(2.1pt); }
 table, thead th, tbody td, tbody td:first-child, tfoot td { font-size: 10.5pt; }
 main table p { font-size: 10.5pt; }
 main table { margin-block: 1.1pt 5pt; }
-table caption { font: 10.5pt/1.62 var(--font-head); padding-bottom: 1.1pt; }
-main p.jjf-table-group-title { font: 10.5pt/18.05pt var(--font-head); text-indent: 0; text-align: center; break-after: avoid; }
+main table caption { font: 10.5pt/1.62 var(--jjf-heading-western), var(--font-head); padding-bottom: 1.1pt; }
+main p.jjf-table-group-title { font: 10.5pt/18.05pt var(--jjf-heading-western), var(--font-head); text-indent: 0; text-align: center; break-after: avoid; }
 /* The official recording forms fit on A4 by wrapping
    labels inside cells. Leave ordinary Markdown table headers unchanged. */
 table:has(colgroup) :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: 1.3pt 2pt; line-height: 15.72pt; }
@@ -158,11 +173,11 @@ table:not(.gb-equation-legend, [role="presentation"]) > :is(thead, tbody) > tr.g
   column-gap: 15.5pt;
   break-inside: avoid;
   break-after: avoid;
-  font: 12pt/18.05pt "JJF Latin", var(--font-body);
+  font: 12pt/18.05pt var(--font-body);
 }
 .jjf-term-heading > div { font: inherit; text-indent: 0; }
 .jjf-term-heading .gb-term-number { white-space: nowrap; }
-.gb-term-definition, .gb-term-definition > .gb-unlabelled { font: 12pt/18.05pt "JJF Latin", var(--font-body); }
+.gb-term-definition, .gb-term-definition > .gb-unlabelled { font: 12pt/18.05pt var(--font-body); }
 .gb-term-definition > .gb-note:not(.gb-unlabelled) { line-height: 16.5pt; }
 main .gb-term-definition > .gb-note[data-gb-note-align="left"] > p {
   display: block;
@@ -174,14 +189,14 @@ figure.fig svg .nodeLabel, figure.fig svg .nodeLabel p,
 figure.fig svg .edgeLabel, figure.fig svg .edgeLabel p {
   font: 9pt/1.35 var(--font-body) !important;
 }
-figure.fig > figcaption { font: 10.5pt/16pt "JJF Latin", var(--font-body); }
-.gb-note { font: 10.5pt/18.05pt "JJF Fang", var(--font-body); }
+figure.fig > figcaption { font: 10.5pt/16pt var(--font-body); }
+.gb-note { font: 10.5pt/18.05pt var(--jjf-body-western), "JJF Fang", var(--font-body); }
 .gb-note .gb-label { font-family: inherit; }
 .gb-figure-note, .gb-figure-footnote { font: 9pt/16.5pt var(--font-body); }
 .gb-figure-note .gb-label, .gb-figure-footnote .gb-label { font-family: inherit; }
 main .gb-figure-note p { text-align: center; justify-content: center; padding-left: 0; }
 main .gb-figure-note .gb-note-text { flex: 0 1 auto; }
-.gb-table-note { font: 10.5pt/16.9pt "JJF Fang", var(--font-body); }
+.gb-table-note { font: 10.5pt/16.9pt var(--jjf-body-western), "JJF Fang", var(--font-body); }
 .gb-table-note .gb-label { font-family: inherit; }
 main .gb-table-note[data-gb-note-align="left"] > p {
   display: block;
@@ -196,16 +211,16 @@ main .gb-equation table.gb-equation-legend tbody :is(td, td:first-child) { font:
 main .gb-equation table.gb-equation-legend tbody td.gb-equation-dash { padding-right: 0; }
 main mjx-container[display="true"] { margin-block: .35em !important; }
 main .gb-equation-formula mjx-container[display="true"] { margin-block: .26em !important; }
-.gb-footnote, .gb-footnote-repeat { font-family: "JJF Fang", var(--font-body); font-size: 9pt; }
+.gb-footnote, .gb-footnote-repeat { font-family: var(--jjf-body-western), "JJF Fang", var(--font-body); font-size: 9pt; }
 .pagedjs_footnote_content { border-top: 0 !important; }
 
 .toc:has(+ main > section:first-child > .gb-body-heading) { break-after: page; }
-h2.appendix { margin: 0 0 17.24pt; padding-top: 2.4pt; text-align: left; font: 14pt/18.05pt var(--font-head); }
+main h2.appendix { margin: 0 0 17.24pt; padding-top: 2.4pt; text-align: left; font: 14pt/18.05pt var(--jjf-heading-western), var(--font-head); }
 .gb-appendix-title { margin-top: 19.3pt; text-align: center; }
 main:has(> section:first-child > .gb-body-heading) { page: gb-body; }
 main > section:first-child:has(> .gb-body-heading) { break-before: auto; }
 main > section:has(> h2[data-gb-role="additional"]) { break-before: auto; }
-h2[data-gb-role="additional"] { text-align: left; letter-spacing: 0; font: 12pt/1.6 var(--font-head); margin: 1.6em 0 0; }
+h2[data-gb-role="additional"] { text-align: left; letter-spacing: 0; font: 12pt/1.6 var(--jjf-heading-western), var(--font-head); margin: 1.6em 0 0; }
 
 /* Appendix report cover, instructions sheet and certificate fields. */
 .jjf-form { break-inside: avoid; }

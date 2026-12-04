@@ -1215,7 +1215,7 @@ export async function render(src, options = {}, context = {}) {
   // 省略 / 非有限数字回落到 1.9 —— 与旧硬编码一致。GB 固定值由 themes/gb.css 的
   // body{line-height:1.62} 直接覆盖，且 server 拒绝为 gb 传入 lineHeight。
   const effLineHeight = Number.isFinite(eff.lineHeight) ? eff.lineHeight : 1.9;
-  const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc);
+  const fontPlan = documentFonts(eff.fonts, profile.gbDoc && !profile.jjfDoc, profile.jjfDoc);
   const fontChecks = [...(profile.jjfDoc ? JJF_FONT_CHECKS : profile.gbDoc ? GB_FONT_CHECKS : []), ...fontPlan.checks];
   const fontScript = fontChecks.length ? '<script>\nwindow.__md2pdfFontsReady=false;\n' + requireGbFonts.toString() + '\nwindow.__md2pdfFontCheck=requireGbFonts(' + JSON.stringify(fontChecks) + ');\nwindow.__md2pdfFontCheck.then(function(){window.__md2pdfFontsReady=true;},function(){window.__md2pdfFontsReady=true;});\n</script>\n' : '';
   const css = (base + '\n' + theme + (profile.gbDoc ? '\n' + GB_EQUATION_CSS : ''))
