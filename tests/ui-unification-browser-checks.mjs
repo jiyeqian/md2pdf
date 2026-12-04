@@ -76,9 +76,11 @@ try {
           const row = active.closest('.md-draft-row');
           const left = el => el.getBoundingClientRect().left;
           const menuText = left(menu.firstElementChild) + parseFloat(getComputedStyle(menu.firstElementChild).paddingLeft);
+          const select = row.querySelector('.md-draft-select').getBoundingClientRect();
+          const titleLeft = select.right + parseFloat(getComputedStyle(row).columnGap);
           return [getComputedStyle(row).backgroundColor, !menu.querySelector('.md-draft-mark'),
-            Math.abs(left(active.querySelector('.md-draft-title')) - menuText) < 1,
-            Math.abs(left(active.querySelector('small')) - menuText) < 1];
+            Math.abs(select.left - menuText) < 1 && Math.abs(left(active.querySelector('.md-draft-title')) - titleLeft) < 1,
+            Math.abs(left(active.querySelector('small')) - titleLeft) < 1];
         })()`), ['rgb(225, 234, 245)', true, true, true]);
         await evaluate(`${openFile}.click()`);
         await wait('!' + drafts);

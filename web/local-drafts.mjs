@@ -1,5 +1,5 @@
 import { formatOneDriveSize } from './onedrive-ui.mjs';
-import { openDraftStore, DRAFT_LIST_LIMIT, DraftConflict } from './draft-store.mjs';
+import { openDraftStore, DraftConflict } from './draft-store.mjs';
 
 const signature = record => JSON.stringify([record.md, record.opts, record.templateId, record.previewType, record.filename]);
 const newId = () => {
@@ -48,7 +48,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = '', timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null;
-  let showingAll = false, selectionMode = false, searchText = '';
+  let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
   const selection = new Map();
   let channel;
   try { channel = new BroadcastChannel('md2pdf-drafts'); } catch { /* 旧浏览器在重新激活页面时复核。 */ }
@@ -148,7 +148,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       notify();
       await renderMenu();
       if (!menu.hidden && !menu.contains(menu.ownerDocument.activeElement)) {
-        (menu.querySelector('.md-drafts-search') || menu.querySelector('[data-draft-open]') || menu.querySelector('button'))?.focus();
+        (menu.querySelector('.md-drafts-search:not([hidden])') || menu.querySelector('[data-draft-open]') || menu.querySelector('button'))?.focus();
       }
     });
   }
@@ -185,15 +185,11 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const width = view?.width || win.innerWidth, height = view?.height || win.innerHeight;
     menu.style.maxHeight = Math.max(60, height - 16) + 'px';
     menu.style.fontSize = menuFontSize() + 'px';
-    let desired = 400;
-    if (!showingAll) {
-      const context = owner.createElement('canvas').getContext('2d');
-      if (context) context.font = win.getComputedStyle(menu).font;
-      const titles = [...menu.querySelectorAll('.md-draft-title')];
-      desired = titles.reduce((max, title) => Math.max(max, context ? context.measureText(title.textContent).width + 62 : 220), 220);
-    }
+    const context = owner.createElement('canvas').getContext('2d');
+    if (context) context.font = win.getComputedStyle(menu).font;
+    const desired = draftTitles.reduce((max, title) => Math.max(max, context ? context.measureText(title).width + 90 : 240), 240);
     menu.style.width = Math.min(desired, 400, width - 16) + 'px';
-    menu.style.minWidth = Math.min(220, width - 16) + 'px';
+    menu.style.minWidth = Math.min(240, width - 16) + 'px';
     menu.style.maxWidth = Math.min(400, width - 16) + 'px';
     if (trigger.closest('.md-focus-popup') && window.mdPositionToolbarSubmenu) { window.mdPositionToolbarSubmenu(trigger, menu, false); return; }
     menu.style.left = Math.max(left + 8, Math.min(bounds.left, left + width - menu.offsetWidth - 8)) + 'px';
@@ -202,7 +198,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function draftRow(record, addSelection) {
     const row = document.createElement('div');
     row.className = 'md-draft-row';
-    if (addSelection) row.append(addSelection(record));
+    row.append(addSelection(record));
     const open = button('', () => restore(record.id));
     open.dataset.draftOpen = record.id;
     open.setAttribute('aria-label', record.title);
@@ -229,33 +225,50 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     message.textContent = text;
     return message;
   }
-  function switchDraftView(showAll) {
-    showingAll = showAll;
-    searchText = '';
-    selection.clear();
-    selectionMode = false;
-    return renderMenu().then(() => {
-      if (menu.hidden) return;
-      const touch = menu.ownerDocument.defaultView.matchMedia('(any-hover:none), (pointer:coarse)').matches;
-      const selector = showAll ? (touch ? '.md-draft-touch-select' : '.md-drafts-search') : '.md-drafts-browse';
-      (menu.querySelector(selector) || menu).focus({preventScroll:true});
-    });
-  }
-  function renderLibrary(records) {
+  async function renderMenu() {
+    const records = await store.list();
+    if (menu.hidden) return;
+    const focused = menu.ownerDocument.activeElement;
+    const searchPosition = focused?.matches('.md-drafts-search') ? [focused.selectionStart, focused.selectionEnd] : null;
+    const scrollTop = menu.querySelector('.md-draft-results')?.scrollTop || 0;
+    draftTitles = records.map(record => record.title);
+    const available = new Set(records.map(record => record.id));
+    for (const id of selection.keys()) if (!available.has(id)) selection.delete(id);
+
     const toolbar = document.createElement('div');
-    toolbar.className = 'md-drafts-toolbar';
-    const back = button('返回', () => switchDraftView(false));
+    toolbar.className = 'md-drafts-heading md-drafts-toolbar';
     const heading = document.createElement('span');
-    heading.textContent = `全部草稿 · ${records.length}`;
+    heading.textContent = `已保存本地草稿 · ${records.length}`;
+    const searchToggle = button('', () => {
+      searchOpen = !searchOpen;
+      search.hidden = !searchOpen;
+      searchToggle.setAttribute('aria-expanded', String(searchOpen));
+      if (searchOpen) search.focus({preventScroll:true});
+      else {
+        search.value = searchText = '';
+        renderResults();
+        results.scrollTop = 0;
+        searchToggle.focus({preventScroll:true});
+      }
+      positionMenu();
+    });
+    searchToggle.className = 'md-drafts-search-toggle';
+    searchToggle.setAttribute('aria-label', '搜索草稿');
+    searchToggle.setAttribute('aria-controls', 'md-drafts-search');
+    searchToggle.setAttribute('aria-expanded', String(searchOpen));
+    searchToggle.title = '搜索草稿';
+    searchToggle.append(window.mdUi.icon(searchToggle.ownerDocument, 'search'));
     const select = button('', () => {
       selectionMode = !selectionMode;
       if (!selectionMode) selection.clear();
       syncSelection();
     });
     select.className = 'md-draft-touch-select';
-    toolbar.append(back, heading, select);
+    toolbar.append(heading);
+    if (records.length) toolbar.append(searchToggle, select);
     const search = document.createElement('input');
-    search.type = 'search'; search.className = 'md-drafts-search';
+    search.type = 'search'; search.className = 'md-drafts-search'; search.id = 'md-drafts-search';
+    search.hidden = !records.length || !searchOpen;
     search.placeholder = '搜索草稿'; search.setAttribute('aria-label', '搜索草稿'); search.value = searchText;
     const results = document.createElement('div');
     results.className = 'md-draft-results';
@@ -271,8 +284,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       for (const control of results.querySelectorAll('[data-draft-select]')) {
         control.setAttribute('aria-checked', String(selection.has(control.dataset.draftSelect)));
       }
-      removeSelected.textContent = selection.size ? `删除所选 ${selection.size} 份` : '删除所选';
-      removeSelected.disabled = !selection.size;
+      removeSelected.textContent = `删除所选 ${selection.size} 份`;
+      removeSelected.hidden = !selection.size;
     }
     function checkbox(record) {
       const control = button('', () => {
@@ -302,49 +315,23 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       renderResults();
       results.scrollTop = 0;
     });
-    menu.replaceChildren(toolbar, search, results, removeSelected);
+    menu.replaceChildren(
+      button('从本地打开', () => { closeMenu(); input.click(); }),
+      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
+      toolbar, search, results, removeSelected,
+    );
     renderResults();
-    return results;
-  }
-  async function renderMenu() {
-    const records = await store.list();
-    if (menu.hidden) return;
-    const focused = menu.ownerDocument.activeElement;
-    const searchPosition = focused?.matches('.md-drafts-search') ? [focused.selectionStart, focused.selectionEnd] : null;
-    const scrollTop = menu.querySelector('.md-draft-results')?.scrollTop || 0;
-    menu.dataset.allDrafts = String(showingAll);
-    const available = new Set(records.map(record => record.id));
-    for (const id of selection.keys()) if (!available.has(id)) selection.delete(id);
-    if (showingAll) {
-      const results = renderLibrary(records);
-      positionMenu();
-      results.scrollTop = scrollTop;
-      if (searchPosition) {
-        const search = menu.querySelector('.md-drafts-search');
-        search.focus({preventScroll:true}); search.setSelectionRange(...searchPosition);
-      }
-      return;
-    }
-
-    menu.replaceChildren(button('从本地打开', () => { closeMenu(); input.click(); }),
-      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }));
-    const heading = document.createElement('div');
-    heading.className = 'md-drafts-heading';
-    heading.textContent = `已保存本地草稿 · ${records.length}`;
-    menu.append(heading);
-    const recent = records.slice(0, DRAFT_LIST_LIMIT);
-    if (recent.length) {
-      menu.append(...recent.map(record => draftRow(record)));
-      const browse = button(records.length > DRAFT_LIST_LIMIT ? `查看全部 ${records.length} 份草稿` : '管理草稿', () => switchDraftView(true));
-      browse.className = 'md-drafts-browse';
-      menu.append(browse);
-    } else menu.append(emptyList('暂无已保存本地草稿'));
     positionMenu();
+    results.scrollTop = scrollTop;
+    if (searchPosition && !search.hidden) {
+      search.focus({preventScroll:true});
+      search.setSelectionRange(...searchPosition);
+    }
   }
   async function openMenu(anchor, fileInput) {
     if (menu && !menu.hidden) { closeMenu(true); return; }
     trigger = anchor;
-    showingAll = false;
+    searchOpen = false;
     selectionMode = false;
     searchText = '';
     selection.clear();
@@ -360,10 +347,15 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       document.body.append(menu);
       menu.addEventListener('keydown', event => {
         if (event.isComposing) return;
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (searchOpen && event.target.matches('.md-drafts-search')) menu.querySelector('.md-drafts-search-toggle').click();
+          else closeMenu(true);
+        }
         if (!event.target.matches?.('input') && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
           event.preventDefault();
-          const buttons = [...menu.querySelectorAll('button:not(:disabled)')].filter(control => control.getClientRects().length);
+          const buttons = [...menu.querySelectorAll('button:not(:disabled)')].filter(control => control.getClientRects().length && menu.ownerDocument.defaultView.getComputedStyle(control).visibility !== 'hidden');
           const index = buttons.indexOf(menu.ownerDocument.activeElement);
           buttons[index < 0 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1) : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
         }
@@ -387,6 +379,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       menu.addEventListener('md-toolbar-dismiss', () => closeMenu());
       (window.mdWorkspaceHosts?.on || document.addEventListener.bind(document))('md-preview-pointer-enter', () => { if (!menu.hidden) scheduleMenuLeave(); });
     }
+    menu.replaceChildren();
     menu.hidden = false;
     trigger.addEventListener('pointerleave', scheduleMenuLeave);
     trigger.addEventListener('pointerenter', cancelMenuLeave);

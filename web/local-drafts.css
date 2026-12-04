@@ -26,13 +26,24 @@
 .md-drafts-menu :is(.md-drafts-clear,.md-drafts-browse) { border-radius: 0 0 var(--md-menu-row-radius) var(--md-menu-row-radius); }
 .md-drafts-menu .md-drafts-clear { border-top: 1px solid var(--md-menu-separator); margin-top: var(--md-menu-group-gap); color: #9e3434; }
 .md-drafts-menu button:disabled { opacity: .5; cursor: default; }
-#md-drafts-menu[data-all-drafts="true"] { overflow:hidden; }
+#md-drafts-menu { overflow:hidden; }
+#md-drafts-menu > button { flex:none; }
+#md-drafts-menu > [hidden] { display:none; }
 .md-drafts-toolbar { display:flex; align-items:center; gap:var(--md-menu-icon-gap); flex:none; }
-.md-drafts-toolbar span { flex:1; min-width:0; color:#667789; }
+.md-drafts-toolbar > span { flex:1; min-width:0; color:#667789; }
 .md-drafts-toolbar button { padding:4px 8px; border:0; border-radius:var(--md-menu-row-radius); background:transparent; color:inherit; font:inherit; }
-.md-drafts-toolbar button:hover { background:var(--md-menu-hover); }
+.md-drafts-toolbar button:hover, .md-drafts-toolbar button[aria-expanded="true"] { background:var(--md-menu-hover); }
+.md-drafts-search-toggle .md-ui-icon { width:16px; height:16px; }
 .md-drafts-toolbar .md-draft-touch-select { display:none; }
-.md-drafts-search { flex:none; height:var(--md-menu-row-height); font:inherit; }
+.md-drafts-search {
+  flex:none;
+  width:calc(100% - var(--md-menu-inset) - var(--md-menu-inset));
+  margin:0 var(--md-menu-inset) var(--md-menu-group-gap);
+  height:var(--md-menu-row-height);
+  border-color:var(--md-menu-border);
+  font:inherit;
+}
+.md-drafts-search:focus { outline:none; box-shadow:none; border-color:var(--md-menu-border); }
 .md-draft-results { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .md-draft-select { display:grid; place-items:center; flex:0 0 24px; width:24px; min-height:var(--md-menu-row-height); padding:0; border:0; background:transparent; font:inherit; opacity:0; }
 .md-draft-select > span { display:grid; place-items:center; width:16px; height:16px; border:1px solid #72869c; border-radius:50%; color:transparent; line-height:1; }
