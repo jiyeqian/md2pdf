@@ -152,7 +152,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       }
     });
   }
-  let menuLeaveTimer;
+  let menuLeaveTimer, menuViewportEvents;
   function cancelMenuLeave() { clearTimeout(menuLeaveTimer); }
   function scheduleMenuLeave(event) {
     if ((event?.pointerType && event.pointerType !== 'mouse') || menu?.ownerDocument.querySelector('dialog[open]')) return;
@@ -161,6 +161,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   }
   function closeMenu(focus = false) {
     cancelMenuLeave();
+    menuViewportEvents?.abort();
     trigger?.removeEventListener('pointerleave', scheduleMenuLeave);
     trigger?.removeEventListener('pointerenter', cancelMenuLeave);
     if (menu) menu.hidden = true;
@@ -183,17 +184,39 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const view = win.visualViewport;
     const left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
     const width = view?.width || win.innerWidth, height = view?.height || win.innerHeight;
-    menu.style.maxHeight = Math.max(60, height - 16) + 'px';
     menu.style.fontSize = menuFontSize() + 'px';
     const context = owner.createElement('canvas').getContext('2d');
     if (context) context.font = win.getComputedStyle(menu).font;
     const desired = draftTitles.reduce((max, title) => Math.max(max, context ? context.measureText(title).width + 90 : 240), 240);
-    menu.style.width = Math.min(desired, 400, width - 16) + 'px';
-    menu.style.minWidth = Math.min(240, width - 16) + 'px';
-    menu.style.maxWidth = Math.min(400, width - 16) + 'px';
-    if (trigger.closest('.md-focus-popup') && window.mdPositionToolbarSubmenu) { window.mdPositionToolbarSubmenu(trigger, menu, false); return; }
-    menu.style.left = Math.max(left + 8, Math.min(bounds.left, left + width - menu.offsetWidth - 8)) + 'px';
-    menu.style.top = Math.max(top + 8, Math.min(bounds.bottom + 4, top + height - menu.offsetHeight - 8)) + 'px';
+    const menuWidth = Math.max(0, Math.min(desired, 400, width - 16));
+    menu.style.width = menuWidth + 'px';
+    const focusPopup = trigger.closest('.md-focus-popup')?.getBoundingClientRect();
+    const desiredLeft = focusPopup && focusPopup.right + menuWidth + 12 > left + width
+      ? focusPopup.left - menuWidth - 4 : (focusPopup ? focusPopup.right + 4 : bounds.left);
+    menu.style.left = Math.max(left + 8, Math.min(desiredLeft, left + width - menuWidth - 8)) + 'px';
+
+    const topbar = owner.querySelector('#app-topbar');
+    const workTop = Math.max(top + 8, (topbar?.getBoundingClientRect().bottom ?? 0) + 4);
+    const bottom = top + height - 8;
+    let menuTop = Math.max(workTop, (focusPopup ? bounds.top : bounds.bottom) + 4);
+    const results = menu.querySelector('.md-draft-results');
+    const scrollTop = results?.scrollTop;
+    menu.style.maxHeight = Math.max(0, bottom - menuTop) + 'px';
+    // Use the work area when there is too little room to browse below the trigger.
+    const rowHeight = results?.firstElementChild?.offsetHeight || 0;
+    if (results && results.clientHeight < Math.min(results.scrollHeight, 2 * rowHeight)) {
+      menuTop = workTop;
+      menu.style.maxHeight = Math.max(0, bottom - menuTop) + 'px';
+    }
+    menu.style.top = menuTop + 'px';
+    if (results) {
+      menu.style.setProperty('--md-draft-scrollbar', `${results.offsetWidth - results.clientWidth}px`);
+      results.scrollTop = scrollTop;
+      updateScrollCue(results);
+    }
+  }
+  function updateScrollCue(results) {
+    results.parentElement.toggleAttribute('data-more-below', results.scrollHeight - results.clientHeight - results.scrollTop > 1);
   }
   function draftRow(record, addSelection) {
     const row = document.createElement('div');
@@ -250,7 +273,6 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         results.scrollTop = 0;
         searchToggle.focus({preventScroll:true});
       }
-      positionMenu();
     });
     searchToggle.className = 'md-drafts-search-toggle';
     searchToggle.setAttribute('aria-label', '搜索草稿');
@@ -272,10 +294,17 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     search.placeholder = '搜索草稿'; search.setAttribute('aria-label', '搜索草稿'); search.value = searchText;
     const results = document.createElement('div');
     results.className = 'md-draft-results';
+    const list = document.createElement('div');
+    list.className = 'md-draft-list';
+    list.append(results);
+    results.addEventListener('scroll', () => updateScrollCue(results), {passive: true});
     const removeSelected = button('', () => {
       if (selection.size) return remove([...selection.values()], true);
     });
     removeSelected.className = 'md-drafts-clear';
+    const footer = document.createElement('div');
+    footer.className = 'md-drafts-footer';
+    footer.append(removeSelected);
 
     function syncSelection() {
       menu.dataset.selectDrafts = String(selectionMode);
@@ -285,7 +314,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         control.setAttribute('aria-checked', String(selection.has(control.dataset.draftSelect)));
       }
       removeSelected.textContent = `删除所选 ${selection.size} 份`;
-      removeSelected.hidden = !selection.size;
+      footer.hidden = removeSelected.hidden = !selection.size;
+      positionMenu();
     }
     function checkbox(record) {
       const control = button('', () => {
@@ -318,11 +348,11 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.replaceChildren(
       button('从本地打开', () => { closeMenu(); input.click(); }),
       button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
-      toolbar, search, results, removeSelected,
+      toolbar, search, list, footer,
     );
     renderResults();
-    positionMenu();
     results.scrollTop = scrollTop;
+    updateScrollCue(results);
     if (searchPosition && !search.hidden) {
       search.focus({preventScroll:true});
       search.setSelectionRange(...searchPosition);
@@ -372,15 +402,18 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         window.addEventListener('resize', positionMenu);
         window.addEventListener('scroll', positionMenu, true);
       }
-      window.visualViewport?.addEventListener('resize', positionMenu);
-      window.visualViewport?.addEventListener('scroll', positionMenu);
       menu.addEventListener('pointerleave', scheduleMenuLeave);
       menu.addEventListener('pointerenter', cancelMenuLeave);
       menu.addEventListener('md-toolbar-dismiss', () => closeMenu());
       (window.mdWorkspaceHosts?.on || document.addEventListener.bind(document))('md-preview-pointer-enter', () => { if (!menu.hidden) scheduleMenuLeave(); });
     }
     menu.replaceChildren();
+    menuViewportEvents?.abort();
+    menuViewportEvents = new AbortController();
+    const viewport = anchor.ownerDocument.defaultView.visualViewport;
+    for (const type of ['resize', 'scroll']) viewport?.addEventListener(type, positionMenu, {signal: menuViewportEvents.signal});
     menu.hidden = false;
+    positionMenu();
     trigger.addEventListener('pointerleave', scheduleMenuLeave);
     trigger.addEventListener('pointerenter', cancelMenuLeave);
     trigger.setAttribute('aria-controls', menu.id);

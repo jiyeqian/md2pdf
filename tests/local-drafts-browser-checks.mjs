@@ -72,6 +72,10 @@ async function run(url) {
   await openMenu();
   const shortMenuWidth=await evaluate(`document.querySelector('#md-drafts-menu').getBoundingClientRect().width`);
   assert.ok(shortMenuWidth>=220&&shortMenuWidth<276);
+  assert.ok(await evaluate(`(() => {
+    const list=document.querySelector('.md-draft-results');
+    return list.scrollHeight === list.clientHeight && !list.parentElement.hasAttribute('data-more-below');
+  })()`));
   assert.match(await evaluate(`document.querySelector('.md-draft-row small').textContent`), /(?:B|KiB|MiB) · .+/);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-draft-row:has([aria-current="true"])')).backgroundColor`), 'rgb(225, 234, 245)');
   await evaluate(`document.querySelector('[data-draft-open="${firstId}"]').click()`);
@@ -107,6 +111,42 @@ async function run(url) {
     await wait(`document.querySelector('.md-drafts-search')===document.activeElement`);
   };
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-draft-open]')].map(node=>node.dataset.draftOpen)`),ordered.map(draft=>draft.id));
+  const placement = `(() => {
+    const menu = document.querySelector('#md-drafts-menu');
+    const trigger = document.querySelector('button[aria-label="打开 Markdown"]');
+    const list = menu.querySelector('.md-draft-results');
+    const center = rect => (rect.left + rect.right) / 2;
+    const box = menu.getBoundingClientRect();
+    return {
+      top: box.top, bottom: box.bottom, anchor: trigger.getBoundingClientRect().bottom,
+      topbar: document.querySelector('#app-topbar').getBoundingClientRect().bottom,
+      viewportBottom: visualViewport.offsetTop + visualViewport.height,
+      rows: list.clientHeight / list.firstElementChild.offsetHeight,
+      selectionOffset: list.querySelector('.md-draft-select > span').getBoundingClientRect().left
+        - menu.querySelector('.md-drafts-toolbar > span').getBoundingClientRect().left,
+      iconOffset: center(menu.querySelector('.md-drafts-search-toggle svg').getBoundingClientRect())
+        - center(list.querySelector('.md-draft-delete svg').getBoundingClientRect())
+    };
+  })()`;
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:540,deviceScaleFactor:1,mobile:false});
+  await wait(`(() => {const p=${placement};return p.viewportBottom===540 && p.bottom<=p.viewportBottom-7;})()`);
+  const desktop = await evaluate(placement);
+  assert.ok(Math.abs(desktop.top-desktop.anchor-4)<1 && desktop.bottom<=desktop.viewportBottom-7, JSON.stringify(desktop));
+  assert.ok(Math.abs(desktop.selectionOffset)<1 && Math.abs(desktop.iconOffset)<1, JSON.stringify(desktop));
+  await evaluate(`document.querySelector('.md-draft-results').scrollTop=99999`);
+  await wait(`!document.querySelector('.md-draft-list').hasAttribute('data-more-below')`);
+  assert.ok(await evaluate(`(() => {
+    const list=document.querySelector('.md-draft-results');
+    return list.lastElementChild.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom+1;
+  })()`));
+  await evaluate(`document.querySelector('.md-draft-results').scrollTop=0`);
+  await wait(`document.querySelector('.md-draft-list').hasAttribute('data-more-below')`);
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:240,deviceScaleFactor:1,mobile:false});
+  await wait(`(() => {const p=${placement};return p.viewportBottom===240 && p.bottom<=p.viewportBottom-7;})()`);
+  const compact = await evaluate(placement);
+  assert.ok(compact.top>=compact.topbar && compact.bottom<=compact.viewportBottom-7 && compact.rows>=1, JSON.stringify(compact));
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:540,deviceScaleFactor:1,mobile:false});
+  await wait(`(() => {const p=${placement};return p.viewportBottom===540 && Math.abs(p.top-p.anchor-4)<1 && p.rows>2;})()`);
   const hoverRow = "document.querySelector('.md-draft-results .md-draft-row')";
   const titleLeft = await evaluate(`${hoverRow}.querySelector('.md-draft-title').getBoundingClientRect().left`);
   const point = await evaluate(`(() => {
@@ -161,6 +201,7 @@ async function run(url) {
   await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await wait(`${firstCheckbox}.getAttribute('aria-checked')==='true' && !document.querySelector('.md-drafts-clear').hidden`);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-drafts-footer')).paddingTop`),'6px');
   const beforeScroll = await evaluate(geometry);
   await evaluate(`${list}.scrollTop=0`);
   assert.deepEqual(await evaluate(geometry),beforeScroll);
@@ -200,6 +241,7 @@ async function run(url) {
   // Mobile menu stays inside the visual viewport and names remain bounded with a full tooltip.
   await browser.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
   await browser.send('Emulation.setDeviceMetricsOverride', { width:390, height:720, deviceScaleFactor:1, mobile:true });
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
   await evaluate(`document.querySelector('#md-drafts-menu').hidden=true;await mdDrafts.openFile('# '+ '超长草稿标题'.repeat(20),'long.md')`);
   await openMenu();
   assert.ok(await evaluate(`document.querySelector('#md-drafts-menu').getBoundingClientRect().width`)>shortMenuWidth);
@@ -215,8 +257,7 @@ async function run(url) {
   await evaluate(`document.querySelector('#md-drafts-menu').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'touch'}))`);
   assert.equal(await evaluate(`document.querySelector('#md-drafts-menu').hidden`),false);
   await evaluate(`document.querySelector('#md-drafts-menu').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))`);
-  await new Promise(resolve => setTimeout(resolve, 350));
-  assert.equal(await evaluate(`document.querySelector('#md-drafts-menu').hidden`),true);
+  await wait(`document.querySelector('#md-drafts-menu').hidden`);
   await openMenu();
   await evaluate(`document.querySelector('button[aria-label="打开 Markdown"]').click(); await mdDrafts.flush()`);
   assert.deepEqual(await evaluate(`(async()=>{
@@ -240,6 +281,11 @@ async function run(url) {
   await showSearch();
   const mobileSearch = await evaluate(searchGeometry);
   assert.ok(mobileSearch.left>=16 && mobileSearch.right>=16 && mobileSearch.outline==='none');
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:390,height:340,deviceScaleFactor:1,mobile:true});
+  await wait(`(() => {const p=${placement};return p.viewportBottom===340 && p.bottom<=p.viewportBottom-7;})()`);
+  const keyboard = await evaluate(placement);
+  assert.ok(keyboard.top>=keyboard.topbar && keyboard.rows>=1, JSON.stringify(keyboard));
+  assert.ok(await evaluate(`document.activeElement===document.querySelector('.md-drafts-search')`));
   assert.equal(await evaluate(`(() => {
     const menu=document.querySelector('#md-drafts-menu'),r=menu.getBoundingClientRect(),v=visualViewport;
     return r.right<=v.offsetLeft+v.width+1&&r.bottom<=v.offsetTop+v.height+1;
