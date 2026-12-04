@@ -16,7 +16,7 @@ async function status(client, reply = client) {
   await pin(client.id, name);
   const currentReady = Boolean(await caches.match(new URL('.__ready', base), {cacheName:current}));
   const pinnedReady = name === current ? currentReady : Boolean(await caches.match(base, {cacheName:name}));
-  reply.postMessage({type:'APP_CACHE_STATUS', current, pinned:name, currentReady, pinnedReady, ready:pinnedReady});
+  reply.postMessage({type:'APP_CACHE_STATUS', version:VERSION, current, pinned:name, currentReady, pinnedReady, ready:pinnedReady});
 }
 const marker = new URL('.__ready', base);
 const prepare = createOfflineResourcePreparation({

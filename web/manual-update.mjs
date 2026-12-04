@@ -91,11 +91,11 @@ export function versionStatus(data) {
   // A supported older worker could only report the tab's pinned version.
   const currentReady = data.currentReady ?? (current === pinned && pinnedReady);
   if (typeof currentReady !== 'boolean') throw new UpdateCheckError('updateState');
-  return {current, pinned, pinnedReady, currentReady};
+  return {current, pinned, pinnedReady, currentReady, version:data.version};
 }
 
 export function bindManualUpdate({ getRegistration, statusType, applyUpdate, updateRegistration = registration => registration.update(),
-  repair, installationIssue, onStatus,
+  repair, installationIssue, onStatus, probeCurrent,
   window: win = window, document: doc = document, queryStatus = workerStatus, activation = false }) {
   const footer = win.mdFooterStatus;
   let busy = false, noticeTimer;
@@ -111,12 +111,17 @@ export function bindManualUpdate({ getRegistration, statusType, applyUpdate, upd
       const registration = await getRegistration();
       if (!registration) throw new UpdateCheckError('updateUnavailable');
       phase = 'updateRequest';
-      await updateRegistration(registration);
-      phase = 'updateInstall';
-      candidate = await waitForCandidate(registration);
-      await waitForInstallation(candidate, 120000, activation || (!registration.active && !registration.waiting));
-      phase = 'updateState';
-      let status = versionStatus(await queryStatus(candidate, statusType));
+      const probe = await probeCurrent?.(registration);
+      let status = probe?.status;
+      if (probe) candidate = probe.worker;
+      else {
+        await updateRegistration(registration);
+        phase = 'updateInstall';
+        candidate = await waitForCandidate(registration);
+        await waitForInstallation(candidate, 120000, activation || (!registration.active && !registration.waiting));
+        phase = 'updateState';
+        status = versionStatus(await queryStatus(candidate, statusType));
+      }
       if (!status.currentReady && repair) status = await repair(candidate);
       if (!status.currentReady) throw new UpdateCheckError('updateNotReady');
       onStatus?.(status);
@@ -227,6 +232,25 @@ export function bindAppUpdates({ script, scope, statusType, activation }) {
     return checking;
   }
 
+  async function probeCurrent(value) {
+    const worker = value.active;
+    if (!worker || workers.controller !== worker || value.waiting || value.installing) return null;
+    try {
+      // Compare the built worker fingerprint, which also changes for same-version asset edits.
+      const [data, source] = await Promise.all([
+        workerStatus(worker, statusType, 800),
+        fetch(script, {cache:'no-store', redirect:'error', signal:AbortSignal.timeout(800)}).then(response =>
+          response.ok ? response.text() : ''),
+      ]);
+      const status = versionStatus(data);
+      const version = source.match(/^const (?:APP_)?VERSION="([0-9a-f]{20})";/m)?.[1];
+      if (version && version === status.version && value.active === worker && !value.waiting && !value.installing) {
+        return {worker,status};
+      }
+    } catch { /* Let the browser perform its normal update check if the probe cannot verify the version. */ }
+    return null;
+  }
+
   function prepare(retry = false) {
     if (!window.isSecureContext || !workers) {
       footer.set('cache','unsupported');
@@ -264,7 +288,7 @@ export function bindAppUpdates({ script, scope, statusType, activation }) {
   });
   createCacheReadinessGate({window,document,start:prepare});
   bindManualUpdate({
-    getRegistration, statusType, applyUpdate, updateRegistration, repair, activation,
+    getRegistration, statusType, applyUpdate, updateRegistration, repair, activation, probeCurrent,
     installationIssue:worker => issues.get(worker), onStatus:report,
   });
 }

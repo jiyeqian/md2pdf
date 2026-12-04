@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activateUpdateWorker, bindManualUpdate, waitForInstallation, workerStatus } from '../web/manual-update.mjs';
 
-function fixture({ online = true, status = {ready:true,currentReady:true,current:'new',pinned:'old'}, update = async()=>{}, supported = true, available = true, queryStatus = async()=>status, repair, registration = {update, active:{state:'activated'}} } = {}) {
+function fixture({ online = true, status = {ready:true,currentReady:true,current:'new',pinned:'old'}, update = async()=>{}, supported = true, available = true, queryStatus = async()=>status, repair, probeCurrent, registration = {update, active:{state:'activated'}} } = {}) {
   const states = new Map(); let applied = 0, clicked;
   const check = bindManualUpdate({
     window:{navigator:{onLine:online,...(supported ? {serviceWorker:{}} : {})},mdFooterStatus:{set:(key,state)=>states.set(key,state),clear:key=>states.delete(key)}},
     document:{querySelector:()=>({addEventListener:(_,handler)=>{clicked=handler;}})},
-    getRegistration:async()=>available ? registration : null, queryStatus, repair,
+    getRegistration:async()=>available ? registration : null, queryStatus, repair, probeCurrent,
     applyUpdate:async()=>{applied++;},
   });
   return {check,states,get applied(){return applied;},get clicked(){return clicked;}};
@@ -62,6 +62,21 @@ test('checks the candidate cache independently from the tab cache', async()=>{
   await missing.check();
   assert.equal(missing.applied,0);
   assert.equal(missing.states.get('manual'),'updateNotReady');
+});
+
+test('uses a verified active version without requesting another worker update', async()=>{
+  const status={current:'current',pinned:'current',currentReady:true};
+  const worker={state:'activated'};
+  for (const current of [true,false]) {
+    let updates=0;
+    const f=fixture({
+      update:async()=>{ updates++; }, status:{...status,pinnedReady:true},
+      probeCurrent:async()=>current ? {worker,status} : null,
+    });
+    await f.check();
+    assert.equal(updates,current ? 0 : 1);
+    assert.equal(f.states.get('manual'),'latest');
+  }
 });
 
 test('repairs a missing candidate within the same check', async()=>{
