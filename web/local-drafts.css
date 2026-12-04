@@ -43,11 +43,11 @@
   font:inherit;
 }
 .md-drafts-search:focus { outline:none; box-shadow:none; border-color:var(--md-menu-border); }
-.md-draft-list { position:relative; display:flex; flex-direction:column; min-height:0; }
-.md-draft-list[data-more-below]::after { content:""; position:absolute; inset:auto 0 0; height:6px; box-shadow:inset 0 -6px 6px -6px var(--md-menu-focus); pointer-events:none; }
-.md-draft-results { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.md-draft-results { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:#91a4bb transparent; }
 .md-draft-select { display:grid; justify-items:start; align-items:center; flex:0 0 24px; width:24px; min-height:var(--md-menu-row-height); padding:0; border:0; background:transparent; font:inherit; opacity:0; }
 .md-draft-select > span { display:grid; place-items:center; width:16px; height:16px; border:1px solid #72869c; border-radius:50%; color:transparent; line-height:1; }
+.md-draft-select:not([aria-checked="true"]) > span:hover,
+.md-draft-select:not([aria-checked="true"]):focus-visible > span { color:#617386; }
 .md-draft-select[aria-checked="true"] > span { color:#233e60; border-color:var(--md-menu-focus); background:var(--md-menu-selected); }
 .md-draft-row:hover > .md-draft-select, .md-draft-select:focus-visible, .md-draft-select[aria-checked="true"] { opacity:1; }
 .md-drafts-footer { flex:none; border-top:1px solid var(--md-menu-separator); margin-top:var(--md-menu-group-gap); padding-top:6px; }
@@ -59,7 +59,10 @@
   #md-drafts-menu[data-select-drafts="true"] .md-draft-select { opacity:1; }
 }
 @media (forced-colors:active) {
+  .md-draft-results { scrollbar-color:auto; }
   .md-draft-select:not([aria-checked="true"]) > span { border-color:ButtonText; color:transparent; forced-color-adjust:none; }
+  .md-draft-select:not([aria-checked="true"]) > span:hover,
+  .md-draft-select:not([aria-checked="true"]):focus-visible > span { color:ButtonText; }
 }
 
 #draft-save-status { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; color: #617386; font: 11px/16px system-ui, sans-serif; text-align: right; white-space: nowrap; }

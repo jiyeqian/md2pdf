@@ -152,7 +152,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       }
     });
   }
-  let menuLeaveTimer, menuViewportEvents;
+  let menuLeaveTimer, menuViewportEvents, menuLayoutObserver;
   function cancelMenuLeave() { clearTimeout(menuLeaveTimer); }
   function scheduleMenuLeave(event) {
     if ((event?.pointerType && event.pointerType !== 'mouse') || menu?.ownerDocument.querySelector('dialog[open]')) return;
@@ -162,6 +162,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function closeMenu(focus = false) {
     cancelMenuLeave();
     menuViewportEvents?.abort();
+    menuLayoutObserver?.disconnect();
     trigger?.removeEventListener('pointerleave', scheduleMenuLeave);
     trigger?.removeEventListener('pointerenter', cancelMenuLeave);
     if (menu) menu.hidden = true;
@@ -175,6 +176,15 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     node.addEventListener('click', () => Promise.resolve().then(action).catch(error => state(error.message, true)));
     return node;
   };
+  function menuBoundaries(anchor) {
+    const panel = anchor.closest('.editor-panel, .preview-panel');
+    const owner = anchor.ownerDocument;
+    return {
+      panel,
+      topbar: owner.querySelector('#app-topbar'),
+      footers: [panel?.querySelector('.editor-footer, .preview-footer'), owner.querySelector('.app-bottom')].filter(Boolean),
+    };
+  }
   function positionMenu(event) {
     if (event?.type === 'scroll' && event.target?.nodeType && menu?.contains(event.target)) return;
     if (!menu || menu.hidden) return;
@@ -188,16 +198,21 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const context = owner.createElement('canvas').getContext('2d');
     if (context) context.font = win.getComputedStyle(menu).font;
     const desired = draftTitles.reduce((max, title) => Math.max(max, context ? context.measureText(title).width + 90 : 240), 240);
-    const menuWidth = Math.max(0, Math.min(desired, 400, width - 16));
+    const {panel, topbar, footers} = menuBoundaries(trigger);
+    const panelBounds = panel?.getBoundingClientRect();
+    const workLeft = Math.max(left + 8, (panelBounds?.left ?? -Infinity) + 4);
+    const workRight = Math.min(left + width - 8, (panelBounds?.right ?? Infinity) - 4);
+    const menuWidth = Math.max(0, Math.min(desired, 400, workRight - workLeft));
     menu.style.width = menuWidth + 'px';
     const focusPopup = trigger.closest('.md-focus-popup')?.getBoundingClientRect();
-    const desiredLeft = focusPopup && focusPopup.right + menuWidth + 12 > left + width
+    const desiredLeft = focusPopup && focusPopup.right + menuWidth + 4 > workRight
       ? focusPopup.left - menuWidth - 4 : (focusPopup ? focusPopup.right + 4 : bounds.left);
-    menu.style.left = Math.max(left + 8, Math.min(desiredLeft, left + width - menuWidth - 8)) + 'px';
+    menu.style.left = Math.max(workLeft, Math.min(desiredLeft, workRight - menuWidth)) + 'px';
 
-    const topbar = owner.querySelector('#app-topbar');
-    const workTop = Math.max(top + 8, (topbar?.getBoundingClientRect().bottom ?? 0) + 4);
-    const bottom = top + height - 8;
+    const workTop = Math.max(top + 8, (topbar?.getBoundingClientRect().bottom ?? 0) + 4, (panelBounds?.top ?? -Infinity) + 4);
+    const bottom = Math.min(top + height - 8, ...footers
+      .filter(footer => footer.getClientRects().length)
+      .map(footer => footer.getBoundingClientRect().top - 8));
     let menuTop = Math.max(workTop, (focusPopup ? bounds.top : bounds.bottom) + 4);
     const results = menu.querySelector('.md-draft-results');
     const scrollTop = results?.scrollTop;
@@ -212,11 +227,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (results) {
       menu.style.setProperty('--md-draft-scrollbar', `${results.offsetWidth - results.clientWidth}px`);
       results.scrollTop = scrollTop;
-      updateScrollCue(results);
     }
-  }
-  function updateScrollCue(results) {
-    results.parentElement.toggleAttribute('data-more-below', results.scrollHeight - results.clientHeight - results.scrollTop > 1);
   }
   function draftRow(record, addSelection) {
     const row = document.createElement('div');
@@ -294,10 +305,6 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     search.placeholder = '搜索草稿'; search.setAttribute('aria-label', '搜索草稿'); search.value = searchText;
     const results = document.createElement('div');
     results.className = 'md-draft-results';
-    const list = document.createElement('div');
-    list.className = 'md-draft-list';
-    list.append(results);
-    results.addEventListener('scroll', () => updateScrollCue(results), {passive: true});
     const removeSelected = button('', () => {
       if (selection.size) return remove([...selection.values()], true);
     });
@@ -348,11 +355,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.replaceChildren(
       button('从本地打开', () => { closeMenu(); input.click(); }),
       button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
-      toolbar, search, list, footer,
+      toolbar, search, results, footer,
     );
     renderResults();
     results.scrollTop = scrollTop;
-    updateScrollCue(results);
     if (searchPosition && !search.hidden) {
       search.focus({preventScroll:true});
       search.setSelectionRange(...searchPosition);
@@ -410,8 +416,13 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.replaceChildren();
     menuViewportEvents?.abort();
     menuViewportEvents = new AbortController();
-    const viewport = anchor.ownerDocument.defaultView.visualViewport;
+    const host = anchor.ownerDocument.defaultView;
+    const viewport = host.visualViewport;
     for (const type of ['resize', 'scroll']) viewport?.addEventListener(type, positionMenu, {signal: menuViewportEvents.signal});
+    menuLayoutObserver?.disconnect();
+    const {panel, topbar, footers} = menuBoundaries(anchor);
+    menuLayoutObserver = new host.ResizeObserver(() => positionMenu());
+    for (const element of [panel, topbar, ...footers].filter(Boolean)) menuLayoutObserver.observe(element);
     menu.hidden = false;
     positionMenu();
     trigger.addEventListener('pointerleave', scheduleMenuLeave);

@@ -74,7 +74,7 @@ async function run(url) {
   assert.ok(shortMenuWidth>=220&&shortMenuWidth<276);
   assert.ok(await evaluate(`(() => {
     const list=document.querySelector('.md-draft-results');
-    return list.scrollHeight === list.clientHeight && !list.parentElement.hasAttribute('data-more-below');
+    return list.scrollHeight === list.clientHeight;
   })()`));
   assert.match(await evaluate(`document.querySelector('.md-draft-row small').textContent`), /(?:B|KiB|MiB) · .+/);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-draft-row:has([aria-current="true"])')).backgroundColor`), 'rgb(225, 234, 245)');
@@ -117,9 +117,13 @@ async function run(url) {
     const list = menu.querySelector('.md-draft-results');
     const center = rect => (rect.left + rect.right) / 2;
     const box = menu.getBoundingClientRect();
+    const panel = trigger.closest('.editor-panel').getBoundingClientRect();
     return {
       top: box.top, bottom: box.bottom, anchor: trigger.getBoundingClientRect().bottom,
       topbar: document.querySelector('#app-topbar').getBoundingClientRect().bottom,
+      editorFooter: document.querySelector('.editor-footer').getBoundingClientRect().top,
+      systemFooter: document.querySelector('.app-bottom').getBoundingClientRect().top,
+      panelInsets: [box.left-panel.left, panel.right-box.right],
       viewportBottom: visualViewport.offsetTop + visualViewport.height,
       rows: list.clientHeight / list.firstElementChild.offsetHeight,
       selectionOffset: list.querySelector('.md-draft-select > span').getBoundingClientRect().left
@@ -129,34 +133,57 @@ async function run(url) {
     };
   })()`;
   await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:540,deviceScaleFactor:1,mobile:false});
-  await wait(`(() => {const p=${placement};return p.viewportBottom===540 && p.bottom<=p.viewportBottom-7;})()`);
+  await wait(`(() => {const p=${placement};return p.viewportBottom===540 && p.bottom<=Math.min(p.editorFooter,p.systemFooter,p.viewportBottom)-7;})()`);
   const desktop = await evaluate(placement);
   assert.ok(Math.abs(desktop.top-desktop.anchor-4)<1 && desktop.bottom<=desktop.viewportBottom-7, JSON.stringify(desktop));
+  assert.ok(desktop.bottom<=Math.min(desktop.editorFooter,desktop.systemFooter)-7 && desktop.panelInsets.every(inset=>inset>=3), JSON.stringify(desktop));
   assert.ok(Math.abs(desktop.selectionOffset)<1 && Math.abs(desktop.iconOffset)<1, JSON.stringify(desktop));
+  assert.deepEqual(await evaluate(`(() => {
+    const list=document.querySelector('.md-draft-results'), style=getComputedStyle(list);
+    return [style.scrollbarWidth, style.scrollbarColor];
+  })()`),['thin','rgb(145, 164, 187) rgba(0, 0, 0, 0)']);
+  await evaluate(`document.querySelector('.editor-footer').style.paddingBottom='32px'`);
+  await wait(`(() => {const p=${placement};return p.editorFooter<${desktop.editorFooter} && p.bottom<=p.editorFooter-7;})()`);
+  await evaluate(`document.querySelector('.editor-footer').style.removeProperty('padding-bottom')`);
   await evaluate(`document.querySelector('.md-draft-results').scrollTop=99999`);
-  await wait(`!document.querySelector('.md-draft-list').hasAttribute('data-more-below')`);
   assert.ok(await evaluate(`(() => {
     const list=document.querySelector('.md-draft-results');
     return list.lastElementChild.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom+1;
   })()`));
   await evaluate(`document.querySelector('.md-draft-results').scrollTop=0`);
-  await wait(`document.querySelector('.md-draft-list').hasAttribute('data-more-below')`);
   await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:240,deviceScaleFactor:1,mobile:false});
-  await wait(`(() => {const p=${placement};return p.viewportBottom===240 && p.bottom<=p.viewportBottom-7;})()`);
+  await wait(`(() => {const p=${placement};return p.viewportBottom===240 && p.bottom<=Math.min(p.editorFooter,p.systemFooter,p.viewportBottom)-7;})()`);
   const compact = await evaluate(placement);
   assert.ok(compact.top>=compact.topbar && compact.bottom<=compact.viewportBottom-7 && compact.rows>=1, JSON.stringify(compact));
+  assert.ok(compact.bottom<=Math.min(compact.editorFooter,compact.systemFooter)-7, JSON.stringify(compact));
   await browser.send('Emulation.setDeviceMetricsOverride', {width:1280,height:540,deviceScaleFactor:1,mobile:false});
   await wait(`(() => {const p=${placement};return p.viewportBottom===540 && Math.abs(p.top-p.anchor-4)<1 && p.rows>2;})()`);
   const hoverRow = "document.querySelector('.md-draft-results .md-draft-row')";
   const titleLeft = await evaluate(`${hoverRow}.querySelector('.md-draft-title').getBoundingClientRect().left`);
   const point = await evaluate(`(() => {
     const box=${hoverRow}.getBoundingClientRect();
-    return {x:box.left+12,y:box.top+box.height/2};
+    return {x:box.left+85,y:box.top+box.height/2};
   })()`);
   assert.equal(await evaluate(`getComputedStyle(${hoverRow}.querySelector('.md-draft-select')).opacity`),'0');
   await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
   await wait(`getComputedStyle(${hoverRow}.querySelector('.md-draft-select')).opacity==='1'`);
   assert.equal(await evaluate(`${hoverRow}.querySelector('.md-draft-title').getBoundingClientRect().left`),titleLeft);
+  const hoverCheckbox = `${hoverRow}.querySelector('.md-draft-select')`;
+  const hoverMark = `${hoverCheckbox}.firstElementChild`;
+  assert.equal(await evaluate(`getComputedStyle(${hoverMark}).color`),'rgba(0, 0, 0, 0)');
+  const markPoint = await evaluate(`(() => {
+    const box=${hoverMark}.getBoundingClientRect();
+    return {x:box.left+box.width/2,y:box.top+box.height/2};
+  })()`);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...markPoint});
+  await wait(`getComputedStyle(${hoverMark}).color==='rgb(97, 115, 134)'`);
+  assert.equal(await evaluate(`${hoverCheckbox}.getAttribute('aria-checked')`),'false');
+  await evaluate(`${hoverCheckbox}.click()`);
+  await wait(`${hoverCheckbox}.getAttribute('aria-checked')==='true'`);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+  assert.equal(await evaluate(`getComputedStyle(${hoverMark}).color`),'rgb(35, 62, 96)');
+  await evaluate(`${hoverCheckbox}.click()`);
+  await wait(`${hoverCheckbox}.getAttribute('aria-checked')==='false'`);
   await showSearch();
   const searchGeometry = `(() => {
     const menu=document.querySelector('#md-drafts-menu'), input=menu.querySelector('.md-drafts-search');
@@ -203,6 +230,8 @@ async function run(url) {
   await wait(`${firstCheckbox}.getAttribute('aria-checked')==='true' && !document.querySelector('.md-drafts-clear').hidden`);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-drafts-footer')).paddingTop`),'6px');
   const beforeScroll = await evaluate(geometry);
+  const selectedPlacement = await evaluate(placement);
+  assert.ok(selectedPlacement.bottom<=Math.min(selectedPlacement.editorFooter,selectedPlacement.systemFooter)-7, JSON.stringify(selectedPlacement));
   await evaluate(`${list}.scrollTop=0`);
   assert.deepEqual(await evaluate(geometry),beforeScroll);
   assert.equal(await evaluate(`${firstCheckbox}.getAttribute('aria-checked')`),'true');
