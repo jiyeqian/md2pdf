@@ -226,7 +226,7 @@ try {
       ['coverDates', '.jjf-cover-dates time'], ['publisher', '.jjf-cover-publisher'],
       ['publishLabel', '.jjf-cover-publisher small'], ['title', '.jjf-title-name'],
       ['titleEnglish', '.jjf-title-en'], ['titleCode', '.jjf-title-code-text > div'],
-      ['replacedCode', '.jjf-replaced-number'],
+      ['replacedCode', '.jjf-replaced-number'], ['replacementLabel', '.jjf-replaced-label'],
       ['titleLabel', '.jjf-title-meta dt'], ['titleValue', '.jjf-title-meta dd'],
       ['draftLabel', '.jjf-author-label'], ['draftValue', '.jjf-author-name'],
       ['tocTitle', '.toc-title'], ['tocRow', '.toc li'], ['intro', 'main h2.front'],
@@ -240,7 +240,7 @@ try {
     ].map(([key,selector]) => {
       const element = root.querySelector(selector);
       const style = getComputedStyle(element);
-      return [key, [style.fontFamily, pt(parseFloat(style.fontSize))]];
+      return [key, [style.fontFamily, pt(parseFloat(style.fontSize)), style.fontWeight]];
     }));
     const header = root.querySelector('.jjf-fixed-header');
     const headerParts = [header.firstElementChild.textContent, header.lastChild.textContent];
@@ -322,17 +322,18 @@ try {
   const fontGroups = [
     ['GB Cover', 26, 'coverBanner'], ['GB Cover', 18, 'publisher'],
     ['GB Hei', 26, 'coverTitle'], ['GB Hei', 22, 'title tocTitle intro'],
-    ['GB Hei', 16, 'bodyTitle'], ['JJF Latin Bold', 14, 'coverCode coverEnglish titleEnglish titleCode'],
+    ['GB Hei', 16, 'bodyTitle'], ['JJF Latin Bold', 14, 'coverCode coverEnglish titleEnglish titleCode replacedCode'],
     ['JJF Latin Bold', 10.5, 'headerPrefix'],
-    ['GB Hei', 14, 'coverDates publishLabel titleLabel draftLabel appendix replacedCode'],
+    ['GB Hei', 14, 'coverDates publishLabel titleLabel draftLabel appendix'],
     ['GB Hei', 12, 'chapter'], ['GB Hei', 10.5, 'header tableCaption'],
-    ['GB Song', 14, 'titleValue draftValue'], ['GB Song', 12, 'tocRow clause'],
+    ['GB Song', 14, 'titleValue draftValue replacementLabel'], ['GB Song', 12, 'tocRow clause'],
     ['GB Song', 10.5, 'figureCaption tableCell'], ['GB Song', 9, 'figureNote figureText'],
     ['JJF Fang', 10.5, 'note'], ['JJF Fang', 9, 'footnote']
   ];
   for (const [family, size, keys] of fontGroups) {
     for (const key of keys.split(' ')) {
-      const [actualFamily, actualSize] = typography.fontMatrix[key];
+      const [actualFamily, actualSize, actualWeight] = typography.fontMatrix[key];
+      if (family === 'JJF Latin Bold') assert.equal(actualWeight, '700', key);
       assert.ok(actualFamily.includes(family), key + ': ' + actualFamily);
       assert.ok(Math.abs(actualSize - size) < .02, key + ': ' + actualSize);
     }

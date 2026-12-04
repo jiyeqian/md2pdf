@@ -64,7 +64,7 @@ body { font-size: 12pt; line-height: 18.05pt; }
 .jjf-title-code { position: absolute; top: 49.28pt; right: 2.55pt; width: 138.93pt; min-height: 62.56pt; display: grid; place-items: center; text-align: center; padding: 4pt 5pt; }
 .jjf-title-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .jjf-title-code-text { position: relative; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font: 14pt/19.96pt var(--font-head); letter-spacing: .36pt; }
-.jjf-title-code-text > div { font-family: var(--jjf-western-bold); font-weight: 700; }
+.jjf-title-code-text > div, .jjf-replaced-number { font-family: var(--jjf-western-bold); font-weight: 700; }
 .jjf-title-code-text p { margin: 0; font: inherit; letter-spacing: -.25pt; text-align: center; }
 .jjf-title-code-text .jjf-replaced-label { font: 14pt var(--font-body); letter-spacing: 0; white-space: nowrap; }
 .jjf-replaced-number { white-space: nowrap; }
