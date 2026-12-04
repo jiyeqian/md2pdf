@@ -20,7 +20,12 @@ try{
   await wait(`[...document.querySelectorAll('.md-cloud-panel-button')].some(x=>x.textContent==='连接 OneDrive'&&!x.disabled)`);
   await evaluate(`[...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
   await wait(`document.querySelector('.md-cloud-panel-file')`); assert.deepEqual(await geometry(),before);
-  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('已打开')`);
+  await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);
+  if (width <= 600) {
+    await wait(`document.querySelector('#editor-assistant').hidden && mdEditor.getValue()==='# 云端文档'`);
+    await evaluate("mdOneDrive.open('editor')");
+  }
+  await wait(`document.querySelector('.md-cloud-panel-status')?.textContent.includes('已打开')`);
   await wait(`cloudMotions.some(x=>x[0]==='0px'&&x[1]==='28px') && cloudMotions.some(x=>x[0]==='28px'&&x[1]==='0px')`);
   await wait(`document.querySelector('.md-cloud-panel-status').dataset.visible==='false'`);
   if(width===1440){
@@ -39,19 +44,23 @@ try{
     await wait(`!document.querySelector('.md-cloud-panel-error') && document.querySelector('#status').textContent==='预览排版完成。'`);
   }
   await evaluate(`testMode='long';window.mdOneDrive.open()`);await wait(`document.querySelector('.md-cloud-panel-file')`);const opened=await geometry();
+  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   const tips=await evaluate(`(() => {
     const name = document.querySelector('.md-cloud-panel-name');
     const stem = name.firstElementChild;
-    const hover = () => {
-      name.dispatchEvent(new PointerEvent('pointerenter'));
-      return name.getAttribute('title');
+    name.tabIndex = -1;
+    const focusTip = () => {
+      name.focus({preventScroll:true});
+      const text = document.querySelector('.md-ui-tip')?.textContent ?? null;
+      name.blur();
+      return text;
     };
-    const complete = hover();
+    const complete = focusTip();
     stem.style.maxWidth = '1px';
-    const clipped = hover();
+    const clipped = focusTip();
     stem.style.maxWidth = '';
-    name.dispatchEvent(new PointerEvent('pointerleave'));
-    return {complete, clipped, filename:name.textContent, cleared:!name.hasAttribute('title')};
+    return {complete, clipped, filename:name.textContent, cleared:!document.querySelector('.md-ui-tip')};
   })()`);
   assert.deepEqual(tips,{complete:null,clipped:tips.filename,filename:tips.filename,cleared:true});
   await evaluate(`document.querySelector('.md-cloud-panel-file').click()`);await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('下载地址不受支持')`);assert.deepEqual(await geometry(),opened);
