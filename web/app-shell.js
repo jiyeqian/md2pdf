@@ -1,6 +1,6 @@
 /* WebApp 共用安装与缓存；主屏模式按需适配视口和文件分享。 */
 import { createCacheReadinessGate } from './cache-readiness.mjs';
-import { bindManualUpdate } from './manual-update.mjs';
+import { activateUpdateWorker, bindManualUpdate } from './manual-update.mjs';
 
 (() => {
   const root = document.documentElement;
@@ -82,13 +82,12 @@ import { bindManualUpdate } from './manual-update.mjs';
     share.focus();
     return true;
   }
-  let registration, reloadForUpdate = false, checking = false;
+  let registration, checking = false;
   const footer = window.mdFooterStatus;
   async function applyUpdate() {
     await footer.saveAndUpdate(async()=>{
-      reloadForUpdate = true;
-      if (registration?.waiting) registration.waiting.postMessage({ type:'APP_ACTIVATE' });
-      else location.reload();
+      if (registration?.waiting) await activateUpdateWorker(navigator.serviceWorker, registration.waiting);
+      location.reload();
     });
   }
   function updateAvailable() { footer.set('update','update',applyUpdate); }
@@ -97,7 +96,7 @@ import { bindManualUpdate } from './manual-update.mjs';
     if (!registration || !navigator.onLine || checking) return;
     checking = true;
     try { await registration.update(); footer.clear('check'); if (registration.waiting) updateAvailable(); }
-    catch { footer.set('check','checkError',checkUpdate); }
+    catch { footer.set('check','updateRequest',checkUpdate); }
     finally { checking = false; }
   }
   function retryPrepare() {
@@ -122,10 +121,7 @@ import { bindManualUpdate } from './manual-update.mjs';
         if (event.data.ready) footer.clear('cache');
         else footer.set('cache','retry',retryPrepare);
       });
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloadForUpdate) location.reload();
-        else requestStatus();
-      });
+      navigator.serviceWorker.addEventListener('controllerchange', requestStatus);
     }
     footer.set('cache','preparing');
     try {

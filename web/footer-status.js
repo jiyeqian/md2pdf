@@ -3,17 +3,49 @@
   const states = new Map();
   const labels = {
     preparing:'获取离线资源…', update:'发现新版本，可保存并更新。', retry:'离线资源获取失败。',
-    saveError:'保存失败，请重试。', checkError:'检查更新失败。', unsupported:'当前环境不支持离线启动。',
-    checking:'检查更新…', latest:'已是最新版本。',
+    unsupported:'当前环境不支持离线启动。', checking:'检查更新…', latest:'已是最新版本。',
+    applying:'保存草稿并更新…',
   };
-  const actionLabels = {update:'保存并更新', retry:'点击重试', saveError:'重试保存', checkError:'重新检查更新'};
-  const priority = {saveError:8, checking:7, checkError:6, latest:6, retry:5, update:4, preparing:2, unsupported:1};
-  const levels = {preparing:'info', update:'info', retry:'warning', saveError:'error', checkError:'error', unsupported:'warning', checking:'info', latest:'success'};
-  let busy = false;
+  const actionLabels = {update:'保存并更新', retry:'点击重试'};
+  const priority = {applying:9, saveError:8, updateSwitch:8, checking:7, latest:6, retry:5, update:4, preparing:2};
+  const levels = {preparing:'info', update:'info', retry:'warning', unsupported:'warning', checking:'info', latest:'success', applying:'info'};
+  const failures = {
+    updateOffline: ['当前离线，无法检查更新。', '恢复网络连接后，重试检查更新。', '重试检查', 'warning'],
+    updateUnsupported: ['当前环境不支持检查更新。', '通过 HTTPS 或 localhost 打开应用，并确认浏览器支持 Service Worker。', null, 'warning'],
+    updateUnavailable: ['更新组件未就绪。', '等待页面加载完成后重试检查。若仍失败，先保存文档，再重新打开应用。', '重试检查', 'warning'],
+    updateNotReady: ['更新资源尚未就绪。', '等待资源准备完成后，重试检查更新。', '重试检查', 'warning'],
+    updateRequest: ['更新请求失败。', '检查网络和站点是否可访问，再重试检查更新。', '重试检查'],
+    updateInstall: ['新版资源安装失败。', '检查网络连接和浏览器存储空间，再重试检查更新。', '重试检查'],
+    updateInstallTimeout: ['新版资源安装超时。', '等待新版资源准备完成后，重试检查更新。', '重试检查'],
+    updateQueryTimeout: ['获取版本状态超时。', '等待更新组件响应后，重试检查更新。', '重试检查'],
+    updateState: ['无法读取版本状态。', '重试检查更新。若仍失败，先保存文档，再重新打开应用。', '重试检查'],
+    saveError: ['草稿保存失败，更新已暂停。', '检查浏览器存储空间和设置，再重试保存。保存成功后将继续更新。', '重试保存'],
+    updateSwitch: ['切换到新版失败。', '草稿已保存到浏览器。重试切换到新版。', '重试更新'],
+  };
+  const unresolved = new Map();
+  let busy = false, applying = false;
+  function updateDetails(state, entry) {
+    const failure = failures[state];
+    if (!failure) return;
+    const [text, detailsText, actionLabel] = failure;
+    return {
+      text, detailsText, hideSummary:true, actionLabel, action:entry?.action,
+      canRetry:() => states.get(entry?.group) === entry && !busy && !applying,
+    };
+  }
+  function rank(entry) { return priority[entry.state] ?? 6; }
+  function resolve(group) {
+    for (const state of unresolved.get(group) || []) {
+      if (![...unresolved].some(([other, reasons]) => other !== group && reasons.has(state))) {
+        window.mdMessages?.resolve?.('system', state);
+      }
+    }
+    unresolved.delete(group);
+  }
   function render() {
     const node = document.querySelector('#app-resource-status');
     if (!node) return;
-    const current = [...states.values()].filter(entry=>entry.state!=='unsupported').sort((a,b)=>priority[b.state]-priority[a.state])[0];
+    const current = [...states.values()].filter(entry=>entry.state!=='unsupported').sort((a,b)=>rank(b)-rank(a))[0];
     node.replaceChildren();
     const center = node.closest('.app-bottom-center');
     if (center) {
@@ -21,19 +53,23 @@
       center.title = [...states.values()].some(entry => entry.state === 'unsupported') ? labels.unsupported : '';
     }
     if (!current) return;
-    const control = document.createElement(current.action ? 'button' : 'span');
-    if (current.action) {
+    const details = updateDetails(current.state, current);
+    const level = failures[current.state]?.[3] || (details ? 'error' : levels[current.state]);
+    const control = document.createElement(details || current.action ? 'button' : 'span');
+    if (details || current.action) {
       control.type = 'button';
       control.disabled = busy;
-      if (actionLabels[current.state]) control.title = actionLabels[current.state];
+      if (details) control.setAttribute('aria-haspopup', 'dialog');
+      else if (actionLabels[current.state]) control.title = actionLabels[current.state];
     }
-    const icon = window.mdStatus.icon(document, levels[current.state]);
-    control.dataset.level = levels[current.state];
+    const icon = window.mdStatus.icon(document, level);
+    control.dataset.level = level;
     const text = document.createElement('span');
     text.className = 'md-status-text';
-    text.textContent = labels[current.state];
+    text.textContent = details?.text || labels[current.state];
     control.append(icon,text);node.append(control);
-    if (current.action) control.addEventListener('click',async()=>{
+    if (details) control.addEventListener('click', () => window.mdStatus.showDetails(control, details));
+    else if (current.action) control.addEventListener('click',async()=>{
       if(busy)return;
       busy=true;render();
       try { await current.action(); }
@@ -43,20 +79,43 @@
   }
   function set(group,state,action) {
     const changed = states.get(group)?.state !== state;
-    if (changed && levels[state]) window.mdMessages?.publish({category:'system', level:levels[state], text:labels[state], key:state});
-    states.set(group,{state,action});
+    const entry = {group,state,action};
+    states.set(group,entry);
+    if (state === 'latest') resolve(group);
+    const dialog = updateDetails(state, entry);
+    const level = failures[state]?.[3] || (dialog ? 'error' : levels[state]);
+    const message = {category:'system', level, text:dialog?.text || labels[state], key:state, dialog};
+    if (dialog) {
+      if (!unresolved.has(group)) unresolved.set(group, new Set());
+      unresolved.get(group).add(state);
+    }
+    if (changed && level) window.mdMessages?.publish(message);
+    else if (dialog) window.mdMessages?.updateDetails?.(message);
     render();
   }
-  function clear(group) {states.delete(group);render();}
-  async function saveAndUpdate(activate) {
-    try {
-      if(!window.mdDrafts)throw new Error('草稿尚未就绪');
-      await window.mdDrafts.flush();
-    } catch {set('save','saveError',()=>saveAndUpdate(activate));return;}
-    clear('save');
-    await activate();
+  function clear(group) {
+    states.delete(group);
+    resolve(group);
+    render();
   }
-  window.mdFooterStatus={set,clear,saveAndUpdate};
+  async function saveAndUpdate(activate) {
+    if (applying) return;
+    applying = true;
+    const retry = () => saveAndUpdate(activate);
+    set('save','applying');
+    try {
+      try {
+        if (!window.mdDrafts) throw new Error('草稿尚未就绪');
+        await window.mdDrafts.flush();
+      } catch { set('save','saveError',retry); return; }
+      try {
+        await activate();
+      } catch { set('save','updateSwitch',retry); return; }
+      clear('update');
+      clear('save');
+    } finally { applying = false; }
+  }
+  window.mdFooterStatus={set,clear,saveAndUpdate,updateDetails};
 })();
 
 
@@ -116,6 +175,18 @@
     button.textContent = '关闭';
     button.addEventListener('click', () => close());
     actions.append(button);
+    if (entry.actionLabel && entry.action && (!entry.canRetry || entry.canRetry())) {
+      const retry = doc.createElement('button');
+      retry.type = 'button';
+      retry.className = 'primary';
+      retry.textContent = entry.actionLabel;
+      retry.addEventListener('click', () => {
+        const allowed = !entry.canRetry || entry.canRetry();
+        close({restoreFocus:!allowed});
+        if (allowed) entry.action();
+      });
+      actions.append(retry);
+    }
     dialog.append(actions);
     doc.body.append(dialog);
     dialog.addEventListener('close', () => {

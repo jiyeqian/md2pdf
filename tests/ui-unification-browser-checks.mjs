@@ -47,7 +47,7 @@ try {
       await chrome.send('Page.navigate', { url });
       await wait(`window.mdUi && window.mdTips && ${save} && !${pdf}.disabled`);
       await wait("document.querySelector('#app-version:not([disabled]):not([hidden])')");
-      assert.equal(await evaluate("document.querySelector('#app-version').title"), '点击检查更新');
+      assert.equal(await evaluate("document.querySelector('#app-version').title"), '检查并更新');
       assert.equal(await evaluate("document.querySelector('#app-check-update')"), null);
       const gutter = "document.querySelector('#editor-gutter-toggle')";
       assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '显示行号');

@@ -37,7 +37,7 @@ async function check() {
   if(!navigator.onLine || !registration || checking)return;
   checking=true;
   try {await registration.update();footer.clear('check');status();}
-  catch {footer.set('check','checkError',check);}
+  catch {footer.set('check','updateRequest',check);}
   finally {checking=false;}
 }
 window.addEventListener('online',check);

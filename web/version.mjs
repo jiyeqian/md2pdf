@@ -5,6 +5,6 @@ try {
   if (!response.ok) throw new Error('版本信息不可用');
   const info = await response.json();
   node.textContent = `${info.deployment === 'static' ? '静态版' : '服务器版'} v${info.version}`;
-  node.setAttribute('aria-label', node.textContent + '，检查更新');
+  node.setAttribute('aria-label', node.textContent + '，检查并更新');
   node.hidden = false;
 } catch { /* 版本加载失败不影响编辑与草稿恢复。 */ }

@@ -109,6 +109,6 @@ body:has(> .md-messages-panel:not([hidden])) { height:100dvh; overflow:hidden; }
   .md-messages-time-dialog { width:calc(100vw - 12px); padding:8px; }
 }
 
-.md-status-details .template-confirm-actions .template-confirm-cancel {
+.md-status-details .template-confirm-actions button {
   min-height:28px; padding:3px 10px; border-radius:5px; font-size:12px; line-height:1.4;
 }

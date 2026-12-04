@@ -400,6 +400,23 @@ try {
         mdStatus.set('templates','footer-test','');`);
       await wait(`document.querySelector('#app-template-status').textContent === '' && document.querySelector('#list-status').checkVisibility()`);
       assert.equal(await evaluate(`document.querySelector('#list-status').textContent`), '5 个模板');
+      await evaluate(`document.querySelector('#editor-link-top').click();
+        mdFooterStatus.set('footer-test','updateRequest',()=>{});
+        mdFooterStatus.set('footer-test','updateQueryTimeout',()=>{window.updateRetries=(window.updateRetries || 0)+1;});`);
+      const updateDialog = "document.querySelector('.md-status-details[open]')";
+      await evaluate(`document.querySelector('#app-resource-status button').click()`);
+      const footerDetail = await evaluate(`${updateDialog}.textContent`);
+      assert.match(footerDetail, /等待更新组件响应后，重试检查更新。.*重试检查/);
+      await evaluate(`${updateDialog}.querySelector('.template-confirm-cancel').click();${trigger}.click()`);
+      await wait(`!${panel}.hidden`);
+      await evaluate(`${panel}.querySelector('.md-messages-viewport').scrollTop=0`);
+      const summary = text => `[...${panel}.querySelectorAll('.md-messages-summary')].find(node=>node.textContent===${JSON.stringify(text)})`;
+      await wait(`!!(${summary('获取版本状态超时。')})`);
+      assert.ok(await evaluate(`!!(${summary('更新请求失败。')})`));
+      await evaluate(`${summary('获取版本状态超时。')}.click()`);
+      assert.equal(await evaluate(`${updateDialog}.textContent`),footerDetail);
+      await evaluate(`${updateDialog}.querySelector('.primary').click()`);
+      assert.equal(await evaluate('window.updateRetries'),1);
       console.log('PASS message center, template copy and page-specific status footer:', name);
     } finally { await browser.stop(); }
   }

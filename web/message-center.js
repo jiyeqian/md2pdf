@@ -525,7 +525,7 @@
     if (item.source === 'templates') return '返回模板库重试当前操作。加载仍失败时，检查网络连接后重新打开模板库。';
     if (item.key === 'retry') return '恢复网络后，点击全局底栏的离线提示，重新获取离线资源。';
     if (item.key === 'unsupported') return '如需离线使用，请通过 HTTPS 或 localhost 打开应用。';
-    return '检查网络连接后，点击全局底栏对应提示或左上角应用图标重试。';
+    return '检查网络连接后，点击全局底栏对应提示或版本号重试。';
   }
   function showTimeline(list, entries) {
     const rowHeight = 27;
@@ -617,7 +617,8 @@
     const details = timelineOnly ? {
       label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
       renderDetails:dialog => appendTimeline(dialog, item)
-    } : liveDialogs.get(record.id) || {
+    } : liveDialogs.get(record.id)
+      || (record.source === 'system' && !record.resolved ? window.mdFooterStatus?.updateDetails(record.key) : null) || {
       text:record.plainDialog || record.source === 'cloud' ? record.text : strategy(item)
     };
     window.mdStatus.showDetails(button, {...details, focusFallback:viewport});
