@@ -55,8 +55,10 @@
 .md-onedrive-label { display: grid; gap: 6px; margin-top: 16px; color: #677389; font-size: 13px; }
 
 .md-action-menu { width: max-content; }
-.md-action-menu button span { display: inline-block; white-space: nowrap; }
-.md-action-menu button span:first-child { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.md-action-menu button { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
+.md-action-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.md-action-shortcut { flex:none; color:#526a86; font:inherit; white-space:nowrap; text-align:right; }
+.md-draft-delete .md-ui-icon { width:14px; height:14px; }
 
 /* Match the preview menu's checkmark column, so the visible labels align. */
 #md-create-menu > button, #md-create-menu > a, #md-create-menu > .md-drafts-heading { padding-left: calc(var(--panel-button, 28px) / 2 + 5.5px); }

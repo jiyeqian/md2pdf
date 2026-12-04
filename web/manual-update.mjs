@@ -65,9 +65,10 @@ export function bindManualUpdate({ getRegistration, statusType, applyUpdate,
     } catch { footer.set('manual', 'checkError', check); }
     finally { busy = false; }
   }
-  doc.querySelector('.brand-icon')?.addEventListener('click', event => {
-    event.preventDefault();
-    void check();
-  });
+  const control = doc.querySelector('#app-check-update');
+  if (control) {
+    control.hidden = false;
+    control.addEventListener('click', check);
+  }
   return check;
 }

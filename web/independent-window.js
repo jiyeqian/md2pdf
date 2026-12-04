@@ -172,7 +172,7 @@
       const shell = doc.createElement('main'); shell.className = 'workspace md-editor-workspace md-independent-workspace'; shell.id = 'independent-workspace';
       shell.style.cssText = 'padding:0;margin:0;max-width:none;';
       shell.innerHTML = '<p class="md-independent-wait" role="status">准备独立窗口…</p>';
-      const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'icon-button md-independent-cancel'; cancel.textContent = '×'; cancel.setAttribute('aria-label', '退出全屏'); cancel.title = '退出全屏'; cancel.addEventListener('click', () => exit(true)); shell.append(cancel);
+      const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'icon-button md-independent-cancel'; cancel.append(window.mdUi.icon(doc, 'close')); cancel.setAttribute('aria-label', '退出全屏'); cancel.title = '退出全屏'; cancel.addEventListener('click', () => exit(true)); shell.append(cancel);
       doc.body.append(shell);
       const script = doc.createElement('script'); script.textContent = '(' + popupRelay.toString() + ')(' + JSON.stringify(channel) + ',' + JSON.stringify(location.origin) + ');'; doc.body.append(script);
       hosts.add(doc);

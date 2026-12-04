@@ -426,3 +426,5 @@ body.md-focus-mode #app-topbar, body.md-focus-mode .app-bottom { display: none; 
 .workspace.md-editor-workspace .md-focus-popup .preview-toolbar { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; width: max-content; gap: 4px; padding: 6px; border: 0; background: #fff; }
 .md-focus-popup .md-wt-group, .md-focus-popup .md-wt-mount { display: contents; }
 .md-focus-popup .range-popover { position: fixed; }
+
+.workspace.md-editor-workspace .md-wt-overflow-trigger[aria-expanded="true"] { background:#e9eff7; border-color:#8da2bb; color:#294d73; }

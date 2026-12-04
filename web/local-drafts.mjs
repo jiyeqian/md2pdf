@@ -220,7 +220,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       const time = document.createElement('small');
       time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' + new Date(record.savedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
       open.append(mark, title, time);
-      const del = button('×', () => remove([record]));
+      const del = button('', () => remove([record]));
+      del.append(window.mdUi.icon(del.ownerDocument, 'trash'));
       del.className = 'md-draft-delete';
       del.setAttribute('aria-label', `删除草稿“${record.title}”`);
       del.title = `删除草稿“${record.title}”`;

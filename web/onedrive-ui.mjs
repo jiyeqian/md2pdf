@@ -41,27 +41,12 @@ export function initializeOneDrive() {
   let sidebar, cloudPane, wantOpen = false, preparing, connectionPromise, initializing = false, connecting = false;
   let rootId = '', folders = [], creatingFolder = false, confirmDelete = '', renameId = '', renameDraft = '', items = [], nextLink = '', loading = false, listError = '', info = '', retryPage = false, retryOpenItem = null;
   let listGeneration = 0, openGeneration = 0, visited = new Set(), lastHighlight = '', mutationBusy = false, closeMenu = null, closeRenameKey = null;
-  let cloudTooltip, infoTimer, imageError = '';
+  let infoTimer, imageError = '';
   function expireInfo() {
     clearTimeout(infoTimer);
     if (info && !loading && !mutationBusy && !info.endsWith('…')) { const shown = info; infoTimer = setTimeout(() => { if (info === shown) { info = ''; renderCloud(); } }, 4000); }
   }
-  function hideTooltip() { cloudTooltip?.remove(); cloudTooltip = null; }
-  function addTooltip(button, label) {
-    button.dataset.tooltip = label;
-    const show = () => {
-      hideTooltip();
-      const doc = button.ownerDocument, tip = doc.createElement('div');
-      tip.className = 'md-cloud-tooltip'; tip.textContent = label; tip.setAttribute('role', 'tooltip');
-      doc.body.append(tip); cloudTooltip = tip;
-      const rect = button.getBoundingClientRect(), box = tip.getBoundingClientRect(), win = doc.defaultView;
-      tip.style.left = Math.max(4, Math.min(rect.left, win.innerWidth - box.width - 4)) + 'px';
-      tip.style.top = (rect.bottom + box.height + 4 <= win.innerHeight ? rect.bottom + 4 : Math.max(4, rect.top - box.height - 4)) + 'px';
-    };
-    button.addEventListener('mouseenter', show); button.addEventListener('focus', show);
-    button.addEventListener('mouseleave', () => { if (button.ownerDocument.activeElement !== button) hideTooltip(); });
-    button.addEventListener('blur', hideTooltip);
-  }
+  function addTooltip(button, label) { button.title = label; }
   let lastNotice = '';
   function renderCloud() {
     const error = listError || imageError;
@@ -76,7 +61,7 @@ export function initializeOneDrive() {
     if (!cloudPane) return;
     if (auth && !auth.connected() && (items.length || rootId || binding)) { rootId = ''; folders = []; items = []; nextLink = ''; visited.clear(); binding = null; imageError = ''; ++openGeneration; }
     const doc = cloudPane.ownerDocument;
-    hideTooltip(); closeMenu?.(); closeRenameKey?.();
+    window.mdTips?.hide(doc); closeMenu?.(); closeRenameKey?.();
     const previousStatus = cloudPane.querySelector('.md-cloud-panel-status');
     cloudPane.replaceChildren();
     const addButton = (text, action, disabled = false, parent = cloudPane) => {
@@ -132,11 +117,11 @@ export function initializeOneDrive() {
       window.mdOverflowTip?.(account, {text: () => username});
     }
     const actions = doc.createElement('div'); actions.className = 'md-cloud-panel-actions'; cloudPane.append(actions);
-    const action = (label, path, fn, disabled = false) => { const button = doc.createElement('button'); button.type = 'button'; button.className = 'icon-button md-cloud-icon-button'; addTooltip(button, label); button.setAttribute('aria-label', label); button.disabled = disabled; button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; button.addEventListener('click', fn); actions.append(button); };
-    action('刷新', 'M20 7v5h-5 M4 17v-5h5 M5 9a7 7 0 0 1 12-3l3 3 M19 15a7 7 0 0 1-12 3l-3-3', () => { void refresh('云文件列表已刷新。'); });
-    action('保存到 OneDrive', 'M5 3h12l3 3v15H4V3z M8 3v6h8V3 M8 21v-8h8v8', () => { void save(); }, mutationBusy || busy);
+    const action = (label, path, fn, disabled = false) => { const button = doc.createElement('button'); button.type = 'button'; button.className = 'icon-button md-cloud-icon-button'; addTooltip(button, label); button.setAttribute('aria-label', label); button.disabled = disabled; if (path.startsWith('M')) button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; else button.append(window.mdUi.icon(doc, path)); button.addEventListener('click', fn); actions.append(button); };
+    action('刷新云文件', 'refresh', () => { void refresh('云文件列表已刷新。'); });
+    action('保存到 OneDrive', 'save', () => { void save(); }, mutationBusy || busy);
     action('新建文件夹', 'M3 6h7l2 2h9v11H3z M12 10v7 M8.5 13.5h7', () => { if (!mutationBusy && !busy) { creatingFolder = true; renderCloud(); } }, mutationBusy || busy);
-    action('断开', 'M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10', () => { void logout(); });
+    action('断开', 'disconnect', () => { void logout(); });
     if (folders.length) {
       const nav = doc.createElement('nav'); nav.className = 'md-cloud-breadcrumb'; nav.setAttribute('aria-label', '云文件路径'); nav.dataset.nested = String(folders.length > 1); cloudPane.append(nav);
       for (const label of ['我的文件','Apps']) { const part=doc.createElement('span'); part.className=label==='Apps'?'md-cloud-prefix-apps':'md-cloud-prefix-home'; part.textContent=label; const separator=doc.createElement('span'); separator.className='md-cloud-separator'; separator.textContent=' › '; nav.append(part,separator); }

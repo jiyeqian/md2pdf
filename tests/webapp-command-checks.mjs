@@ -37,10 +37,11 @@ test('npm ships the web assets and each topbar ends with the safe GitHub link', 
   }
 });
 
-test('brand icons expose the editor update and template return actions', () => {
+test('brand icons return to the editor and the footer owns manual updates', () => {
   for (const name of ['index.html', 'examples.html']) {
     const html = readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
-    const action = name === 'index.html' ? '检查并更新' : '返回编辑器';
+    const action = '返回编辑器';
+    if (name === 'index.html') assert.match(html, /id="app-check-update"[^>]*>检查更新/);
     assert.match(html, new RegExp('<a class="brand-icon" href="/"[^>]*aria-label="' + action + '" title="' + action + '">M↓</a>'));
     assert.doesNotMatch(html, /class="brand-icon"[^>]*aria-hidden/);
   }

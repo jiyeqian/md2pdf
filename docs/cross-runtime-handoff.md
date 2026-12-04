@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## WebApp 共用界面
+
+纯图标操作提供悬停和键盘提示，完整的可见文字省略重复提示，截断时补全名称。菜单项左对齐操作名，右对齐按平台显示的快捷键。菜单与对话框复用现有按钮、焦点和选中状态；左侧行号开关和右侧侧栏开关使用互为镜像的图标。手动检查更新在底栏版本旁，顶栏标志返回编辑器。
+
+在任务工作区运行 `node tests/ui-unification-browser-checks.mjs`，核对服务器版和静态版的快捷键、键盘、窄屏及帮助页。用 `node tests/onedrive-sidebar-browser-checks.mjs` 验收模拟账户的侧栏交互。
+
 ## WebApp 消息中心
 
 固定栏位、级别图标、历史与现场文案见 [WebApp 消息设计规范](webapp-message-design.md)。

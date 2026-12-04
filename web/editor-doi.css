@@ -8,12 +8,12 @@
 .md-doi-dialog {
   width: min(560px, calc(100vw - 32px));
   padding: 0;
-  border: 1px solid #dfe5ed;
-  border-radius: 10px;
+  border: 1px solid var(--md-dialog-border);
+  border-radius: var(--md-dialog-radius);
   background: #fff;
   color: #35445a;
   font-size: 13px;
-  box-shadow: 0 18px 48px rgba(24, 42, 68, .18);
+  box-shadow: var(--md-dialog-shadow);
 }
 .md-doi-dialog::backdrop { background: rgba(24, 34, 50, .34); }
 .md-doi-dialog form { display: flex; flex-direction: column; }
@@ -37,6 +37,7 @@
   font-size: 17px;
   padding: 0;
 }
+.md-doi-dialog-close .md-ui-icon { margin:auto; width:16px; height:16px; }
 .md-doi-dialog-close:hover:not(:disabled) { background: #f2f6fb; border-color: #dbe2ec; }
 
 .md-doi-dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }

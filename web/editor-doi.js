@@ -115,7 +115,8 @@ function buildDialog() {
 
   var head = el('div', { class: 'md-doi-dialog-head' });
   head.appendChild(el('h2', { id: 'md-doi-title', text: '按 DOI 插入参考文献' }));
-  var close = el('button', { type: 'button', class: 'md-doi-dialog-close', 'aria-label': '关闭 DOI 引用对话框' }, '×');
+  var close = el('button', { type: 'button', class: 'md-doi-dialog-close', 'aria-label': '关闭 DOI 引用对话框', title: '关闭 DOI 引用对话框' });
+  close.append(window.mdUi.icon(close.ownerDocument, 'close'));
   close.addEventListener('click', function () { closeDialog(); });
   head.appendChild(close);
 

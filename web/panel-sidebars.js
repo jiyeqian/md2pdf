@@ -12,7 +12,7 @@
     button.type = 'button'; button.className = 'icon-button md-sidebar-toggle';
     button.id = id + '-toggle'; button.title = title; button.setAttribute('aria-label', title);
     button.setAttribute('aria-controls', id); button.setAttribute('aria-expanded', 'false');
-    button.innerHTML = '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M14 3v18M6 8h5M6 12h5M6 16h3"/></svg>';
+    button.append(window.mdUi.icon(document, 'sidebar'));
     const place = () => { const next = actions.querySelector('[data-panel-independent]') || actions.querySelector('[data-panel-fullscreen]'); if (next && button.nextElementSibling !== next) actions.insertBefore(button, next); };
     actions.append(button); new MutationObserver(place).observe(actions, { childList: true }); place();
     const element = document.createElement('aside'); element.id = id; element.className = 'md-panel-sidebar'; element.hidden = true;
@@ -20,7 +20,7 @@
     const header = document.createElement('div'); header.className = 'md-sidebar-header';
     const tabs = document.createElement('div'); tabs.className = 'md-sidebar-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', title + '内容');
     const views = new Map(); let selectedView = null;
-    const closeButton = document.createElement('button'); closeButton.type = 'button'; closeButton.className = 'md-sidebar-close'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', '关闭' + title);
+    const closeButton = document.createElement('button'); closeButton.type = 'button'; closeButton.className = 'md-sidebar-close'; closeButton.append(window.mdUi.icon(document, 'close')); closeButton.title = '关闭' + title; closeButton.setAttribute('aria-label', closeButton.title);
     header.append(tabs, closeButton);
     const body = document.createElement('div'); body.className = 'md-sidebar-content'; if (content) body.append(content);
     const resize = document.createElement('div'); resize.className = 'md-sidebar-resize'; resize.tabIndex = 0; resize.setAttribute('role', 'separator'); resize.setAttribute('aria-orientation', 'vertical'); resize.setAttribute('aria-label', '调整' + title + '宽度');

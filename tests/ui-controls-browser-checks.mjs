@@ -110,8 +110,10 @@ try {
   assert.match(await evaluate(`document.querySelector('#md-wt-basic-menu [aria-label="标题降级"]').title`),/无选区时调整全文/);
   await evaluate(`document.querySelector('.md-wt-toolbar [aria-label="查找与替换"]').click()`);
   await wait('document.querySelector(".cm-search input[type=checkbox]")');
+  await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   const feedback = await evaluate(`Array.from(document.querySelectorAll('.cm-search input,.cm-search button,.topbar-actions a, .md-wt-toolbar button, .preview-toolbar summary')).filter(e=>!e.disabled).map(e=>{e.focus();const style=getComputedStyle(e);return {label:e.getAttribute('aria-label')||e.name||e.textContent,outline:style.outlineStyle,shadow:style.boxShadow}})`);
-  for (const row of feedback) assert.deepEqual([row.outline,row.shadow],['none','none'],JSON.stringify(row));
+  assert.ok(feedback.some(row => row.outline !== 'none' || row.shadow !== 'none'), 'keyboard focus is visible on shared controls');
   await evaluate(`document.querySelector('#examples-link-top').click()`);
   await wait('document.querySelector("[data-view=editor]").hidden');
   assert.equal(await evaluate('document.title'),'模板库 · md2pdf');

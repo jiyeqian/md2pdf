@@ -18,7 +18,7 @@
   button.id = 'editor-gutter-toggle';
   button.className = 'editor-gutter-toggle';
   button.type = 'button';
-  button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 12h1M5.5 16h1M12 8h6M12 12h6M12 16h6"/></svg>';
+  button.append(global.mdUi.icon(doc, 'lines'));
   footer.prepend(button);
   let frame = 0;
   let buttonSlot = 28;

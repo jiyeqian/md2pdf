@@ -52,6 +52,7 @@
       card.dataset.currentTemplate = String(example.current);
       const badge = card.querySelector('.type-badge');
       badge.classList.toggle('is-current', example.current);
+      card.querySelector('.template-current-label').hidden = !example.current;
       updateBadgeTip(badge, example);
     }
   }
@@ -152,9 +153,8 @@
 
   function updateBadgeTip(badge, example) {
     const fullTitle = example.title || example.id;
-    if (example.current) badge.title = `当前模板：${fullTitle}`;
-    else if (fullTitle !== badge.textContent) badge.title = fullTitle;
-    else badge.removeAttribute('title');
+    if (fullTitle !== badge.textContent) badge.title = fullTitle;
+    else badge.title = '';
   }
 
   function createCard(example) {
@@ -173,7 +173,12 @@
     const templateName = shortTemplateNames[example.id] || Array.from(example.title || example.id).slice(0, 4).join('');
     badge.textContent = templateName;
     updateBadgeTip(badge, example);
+    badge.dataset.mdTip = '';
     if (example.current) badge.classList.add('is-current');
+    const currentLabel = document.createElement('span');
+    currentLabel.className = 'template-current-label';
+    currentLabel.textContent = '当前模板';
+    currentLabel.hidden = !example.current;
     const title = document.createElement('h3');
     title.textContent = example.title || example.id;
     window.mdOverflowTip?.(title);
@@ -189,41 +194,26 @@
     create.disabled = false;
     create.setAttribute('aria-label', '从该模板创建');
     create.title = '从该模板创建';
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.classList.add('btn-icon');
-    icon.setAttribute('viewBox', '0 0 20 20');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('focusable', 'false');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '1.6');
-    icon.setAttribute('stroke-linecap', 'round');
-    icon.setAttribute('stroke-linejoin', 'round');
-    for (const d of [
-      'M3 3h14v14H3zM3 7h14M8 7v10',
-      'M10.5 12h4M12.5 10v4',
-    ]) {
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', d);
-      icon.append(path);
-    }
-    create.append(icon);
+    create.append(window.mdUi.icon(document, 'create'));
     const toggleLabel = document.createElement('label');
     toggleLabel.className = 'template-preview-toggle';
+    toggleLabel.dataset.mdTip = '';
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.setAttribute('role', 'switch');
     toggle.setAttribute('aria-label', '实时预览');
     toggle.checked = previewChoices.get(example.id) ?? example.id === 'general';
     const hint = document.createElement('span');
-    hint.className = 'template-preview-hint';
+    hint.className = 'sr-only';
     hint.textContent = '实时预览 · 开启后可滚动查看全文';
     hint.id = `preview-hint-${example.id}`;
     toggle.setAttribute('aria-describedby', hint.id);
-    toggleLabel.addEventListener('click', () => toggleLabel.classList.add('hint-dismissed'));
-    toggleLabel.addEventListener('mouseleave', () => toggleLabel.classList.remove('hint-dismissed'));
+    toggleLabel.title = hint.textContent;
     toggleLabel.append(toggle, hint);
-    heading.append(badge, toggleLabel, create);
+    const type = document.createElement('div');
+    type.className = 'template-type-labels';
+    type.append(badge, currentLabel);
+    heading.append(type, toggleLabel, create);
 
     const preview = document.createElement('div');
     preview.className = 'template-card-preview';

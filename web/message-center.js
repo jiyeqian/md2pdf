@@ -431,6 +431,7 @@
       badge.className = 'md-messages-count';
       badge.setAttribute('aria-haspopup', 'dialog');
       badge.setAttribute('aria-label', '查看 ' + timeCount + ' 次发生时间');
+      badge.title = badge.getAttribute('aria-label');
       cell.append(badge);
     }
     if (item.resolved) {
@@ -440,7 +441,8 @@
     }
     const actions = messageCell(document.createElement('div'));
     actions.className = 'md-messages-row-actions';
-    const remove = action('×', {remove:item.id});
+    const remove = action('', {remove:item.id});
+    remove.append(window.mdUi.icon(document, 'trash'));
     remove.className = 'md-messages-remove';
     remove.title = '删除此条消息';
     remove.setAttribute('aria-label', '删除此条消息');
@@ -560,7 +562,6 @@
         row.append(sequence, clock, zone);
         if (entry.resolved) {
           const recovered = window.mdStatus.icon(document, 'success');
-          recovered.title = '已恢复';
           recovered.setAttribute('role', 'img');
           recovered.removeAttribute('aria-hidden');
           recovered.setAttribute('aria-label', '已恢复');

@@ -8,6 +8,7 @@
 .md-sidebar-content{overflow:auto;min-height:0;flex:1;padding:8px}
 .md-sidebar-resize{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;touch-action:none;border-radius:6px;z-index:1}
 .md-sidebar-resize:hover,.md-sidebar-resize:focus-visible{background:#657e9b55;outline:none}
+.md-sidebar-close .md-ui-icon { margin:auto; width:16px; height:16px; }
 .md-sidebar-toggle[aria-expanded=true]{background:#e9eff7;border-color:#8da2bb}
 .md-preview-outline button{display:block;width:100%;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;line-height:1.5;padding:5px 7px;border-radius:4px;cursor:pointer}
 .md-preview-outline button:hover,.md-preview-outline button.is-current{background:#e9eff7}
@@ -62,7 +63,6 @@
 .md-cloud-panel.is-disconnected { text-align:center; }
 .md-cloud-panel.is-disconnected > .md-cloud-panel-button { margin:8px auto; }
 .md-cloud-icon-button { position:relative; cursor:pointer; }
-.md-cloud-tooltip { position:fixed; z-index:1000; padding:3px 6px; border-radius:4px; background:#354a63; color:#fff; font:12px/1.4 system-ui,sans-serif; white-space:nowrap; pointer-events:none; }
 .md-cloud-icon-button svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round; }
 .md-cloud-icon-button:disabled { opacity:.5; }
 .md-cloud-breadcrumb { display:flex;align-items:center;min-width:0;width:100%;max-width:100%;box-sizing:border-box;white-space:nowrap;overflow:visible;gap:2px;color:#677b92;font:inherit; }

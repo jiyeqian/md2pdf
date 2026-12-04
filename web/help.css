@@ -1,0 +1,10 @@
+body { max-width:48rem; margin:clamp(1.25rem, 5vw, 3rem) auto; padding:0 1.25rem; color:#26394f; background:#fff; font:16px/1.8 system-ui,sans-serif; }
+h1 { color:#233e60; font-size:1.6rem; line-height:1.35; }
+h2 { color:#233e60; font-size:1.2rem; margin-top:1.7em; }
+a { color:#42648b; text-underline-offset:.2em; }
+a:focus-visible { outline:2px solid #6f93bc; outline-offset:2px; }
+pre { overflow:auto; padding:12px; border-radius:8px; background:#f3f6fa; }
+code { font:0.9em ui-monospace,monospace; }
+.help-back { display:inline-block; padding:2px 9px; border:1px solid #dbe2ec; border-radius:6px; text-decoration:none; font-size:.88em; }
+.help-back:hover { background:#edf3f9; }
+.help-status { padding:12px 16px; border:1px solid #dfe5ed; border-radius:10px; background:#f6f8fb; }
