@@ -72,14 +72,12 @@
 .md-cloud-breadcrumb > .md-cloud-crumb:last-child { flex:1 1 auto; min-width:38px; }
 .md-cloud-path-more { position:relative;flex:none; }
 .md-cloud-path-more summary { cursor:pointer; }
-.md-cloud-path-more[open] > span { position:fixed;z-index:6;background:#fff;border:1px solid #d6dfea;max-width:180px;white-space:normal;padding:5px; }
+.md-cloud-path-more[open] > span { position:fixed;z-index:6;max-width:180px;white-space:normal;padding:var(--md-menu-panel-inset); }
 .md-cloud-panel-row { position:relative; }
 .md-cloud-row-menu { flex:none;width:28px;height:28px;border:0;background:transparent;color:#42648b;border-radius:4px;cursor:pointer;opacity:0; }
 .md-cloud-panel-row:hover .md-cloud-row-menu,.md-cloud-panel-row:focus-within .md-cloud-row-menu { opacity:1; }
 @media (hover:none) { .md-cloud-row-menu { opacity:1; } }
-.md-cloud-popup { position:fixed;z-index:5;min-width:140px;background:#fff;border:1px solid #d6dfea;border-radius:5px;box-shadow:0 3px 10px #0002;padding:4px; }
-.md-cloud-popup button { display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px;cursor:pointer; }
-.md-cloud-popup button:hover,.md-cloud-popup button:focus-visible { background:#edf2f8; }
+.md-cloud-popup { position:fixed;z-index:5;min-width:140px;display:grid;gap:var(--md-menu-row-gap);padding:var(--md-menu-panel-inset); }
 .md-cloud-rename { display:flex;align-items:center;gap:3px;min-width:0;height:1.5em; }
 .md-cloud-rename input { box-sizing:border-box;min-width:0;flex:1;height:100%;font:inherit;padding:0 3px;border:1px solid #92a8c3;border-radius:4px;color:inherit; }
 
@@ -95,7 +93,6 @@
 .md-cloud-breadcrumb { flex-wrap:wrap;white-space:normal; }
 .md-cloud-breadcrumb > .md-cloud-crumb:last-child { overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere; }
 
-.md-cloud-popup:has(button:hover) button:focus-visible:not(:hover) { background:transparent; }
 
 /* 云文件工具、状态、列表与账户保持稳定的层次。 */
 .md-sidebar-content:has(.md-cloud-panel:not(.is-disconnected)) { overflow: hidden; display: flex; }

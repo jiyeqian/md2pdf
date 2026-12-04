@@ -54,7 +54,7 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 .range-trigger::-webkit-details-marker{display:none}
 .range-trigger::after{content:"▾";color:#8290a2;font-size:11px;line-height:1}
 .range-trigger:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
-.range-popover{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:max(260px,100%);max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;background:#fff;border:1px solid #d9e0e9;border-radius:10px;box-shadow:0 10px 30px rgba(36,51,72,.16)}
+.range-popover{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:max(260px,100%);max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:var(--md-menu-inset)}
 /* 直尺滑块（.ruler-control / .ruler-slider / .ruler-scale 为共享类，可供面板缩放等复用）：
  * 圆角灰轨道，保留 min/max 文字；thumb 中性灰且不填充进度。 */
 .ruler-control{display:flex;align-items:center;gap:8px;width:100%}
@@ -87,8 +87,8 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 @supports (appearance:base-select){
   .toolbar select,.toolbar select::picker(select){appearance:base-select}
   .toolbar select{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .toolbar select::picker(select){margin-top:6px;padding:5px;background:#fff;color:#26394f;border:1px solid #d9e0e9;border-radius:10px;box-shadow:0 10px 30px rgba(36,51,72,.16)}
-  .toolbar select option{min-height:32px;padding:7px 9px;border-radius:5px;font-size:13px}
+  .toolbar select::picker(select){margin-top:6px;padding:var(--md-menu-panel-inset);background:#fff;color:#26394f;border:1px solid var(--md-menu-border);border-radius:var(--md-menu-radius);box-shadow:var(--md-menu-shadow)}
+  .toolbar select option{min-height:var(--md-menu-row-height);padding:4px var(--md-menu-inset);border-radius:var(--md-menu-row-radius);font-size:13px}
   .toolbar select option:checked{background:var(--md-menu-selected);color:#233e60}
   .toolbar select option:not(:checked):hover{background:var(--md-menu-hover)}
   .toolbar select option:focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
@@ -131,11 +131,33 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 
 @media(max-width:600px){.preview-toolbar .range-trigger{width:28px;height:28px}}
 
-.preview-toolbar .option-popover{width:max-content;min-width:0;max-width:calc(100vw - 24px);padding:5px;gap:2px}
-.option-choice{display:block;box-sizing:border-box;width:100%;padding:3.5px var(--md-menu-inset);border:0;border-radius:5px;background:transparent;color:#33465e;font-size:12px;line-height:1.5;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.option-choice:hover{background:var(--md-menu-hover)}
+.preview-toolbar .option-popover{width:max-content;min-width:0;max-width:calc(100vw - 24px);padding:var(--md-menu-panel-inset);gap:var(--md-menu-row-gap)}
+:is(.md-drafts-menu,.range-popover,.md-cloud-popup,.md-cloud-path-more[open] > span,
+    .md-wt-basic-menu,.md-wt-overflow-background,.md-focus-popup,.md-quick-actions,.md-fold-menu,.md-messages-overflow) {
+  background:#fff;
+  border:1px solid var(--md-menu-border);
+  border-radius:var(--md-menu-radius);
+  box-shadow:var(--md-menu-shadow);
+}
+:where(.md-drafts-menu > :is(button,a),.option-choice,.md-cloud-popup > button) {
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  min-height:var(--md-menu-row-height);
+  padding:4px var(--md-menu-inset);
+  border:0;
+  border-radius:var(--md-menu-row-radius);
+  background:transparent;
+  color:inherit;
+  font:inherit;
+  text-align:start;
+  text-decoration:none;
+  cursor:pointer;
+}
+:where(.md-drafts-menu > :is(button,a),.option-choice,.md-cloud-popup > button):hover{background:var(--md-menu-hover)}
+:is(.md-drafts-menu > :is(button,a),.option-choice,.md-cloud-popup > button):focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
+.option-choice{color:#33465e;font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 .option-choice[aria-checked="true"]{background:var(--md-menu-selected);color:#233e60}
-.option-choice:focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
 
 .preview-toolbar select[hidden]{display:none!important}
 
@@ -153,7 +175,10 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 
 
 /* Header and footer frame a compact workspace without covering document content. */
-:root{--app-inset:16px;--md-menu-inset:8px;--md-menu-selected:#e1eaf5;--md-menu-hover:#f2f6fb;--md-menu-focus:#376ba0;--md-dialog-border:#dfe5ed;--md-dialog-radius:12px;--md-dialog-shadow:0 18px 60px #233e6033}
+:root{--app-inset:16px;--md-menu-inset:12px;--md-menu-panel-inset:5px;--md-menu-row-height:28px;--md-menu-row-gap:2px;
+  --md-menu-icon-inset:8px;--md-menu-icon-gap:4px;--md-menu-group-gap:4px;--md-menu-row-radius:5px;
+  --md-menu-border:#d9e0e9;--md-menu-radius:10px;--md-menu-separator:#e5e9ef;--md-menu-shadow:0 10px 30px #24334426;
+  --md-menu-selected:#e1eaf5;--md-menu-hover:#f2f6fb;--md-menu-focus:#376ba0;--md-dialog-border:#dfe5ed;--md-dialog-radius:12px;--md-dialog-shadow:0 18px 60px #233e6033}
 body{min-height:100dvh;display:flex;flex-direction:column}
 .topbar{position:relative;overflow:hidden;flex-shrink:0}
 .topbar .brand{position:relative;min-width:42px}
@@ -162,6 +187,7 @@ body{min-height:100dvh;display:flex;flex-direction:column}
 [data-view="editor"]{display:flex;flex:1;flex-direction:column;min-height:0}
 [data-view="editor"][hidden]{display:none}
 main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-inset);flex:1 0 auto}
+@media(max-width:480px){:root{--md-menu-icon-inset:6px}}
 @media(max-width:700px){:root{--app-inset:12px}main.editor-main{padding-top:8px;padding-bottom:8px}}
 
 /* 国家标准固定排版，预览工具栏仅保留打开文件与模板选择。 */

@@ -849,7 +849,9 @@
     }
     function position() {
       if (!open) return;
-      var view = bar.ownerDocument.defaultView, rect = more.getBoundingClientRect(), margin = 4, gap = 4;
+      var view = bar.ownerDocument.defaultView, rect = more.getBoundingClientRect(), margin = 4;
+      var metrics = view.getComputedStyle(background);
+      var gap = parseFloat(metrics.getPropertyValue('--md-menu-icon-gap')) || 4;
       var viewport = view.visualViewport;
       var viewLeft = viewport ? viewport.offsetLeft : 0, viewTop = viewport ? viewport.offsetTop : 0;
       var viewRight = viewLeft + (viewport ? viewport.width : view.innerWidth);
@@ -859,7 +861,8 @@
       var rightBound = Math.min(viewRight - margin, panelRect.right - margin);
       if (rightBound <= leftBound) { leftBound = viewLeft + margin; rightBound = viewRight - margin; }
       var buttonWidth = rect.width || 28, buttonHeight = rect.height || 28;
-      var padding = view.innerWidth <= 480 ? 6 : 8, inset = padding + 1;
+      var padding = parseFloat(metrics.getPropertyValue('--md-menu-icon-inset')) || 8;
+      var inset = padding + (parseFloat(metrics.borderLeftWidth) || 1);
       var available = rightBound - leftBound;
       inset = Math.max(0, Math.min(inset, (available - buttonWidth) / 2));
       var columns = Math.max(1, Math.min(overflow.length, Math.floor((available - 2 * inset + gap) / (buttonWidth + gap))));

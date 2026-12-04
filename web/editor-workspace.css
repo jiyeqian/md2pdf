@@ -44,25 +44,20 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 8px;
+  padding: var(--md-menu-icon-inset);
   width: max-content;
   min-width: 0;
   max-width: min(92vw, 380px);
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(36, 51, 72, .14);
   animation: md-wt-menu-in .12s ease-out;
 }
 .md-wt-basic-menu[hidden] { display: none; }
-.md-wt-menu-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 4px; }
+.md-wt-menu-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--md-menu-icon-gap); }
 .md-wt-basic-menu[data-menu-align="right"] .md-wt-menu-row { justify-content: flex-end; }
-.md-wt-menu-row + .md-wt-menu-row { margin-top: 4px; padding-top: 4px; border-top: 1px solid #f0f3f7; }
+.md-wt-menu-row + .md-wt-menu-row { margin-top: var(--md-menu-group-gap); padding-top: var(--md-menu-group-gap); border-top: 1px solid var(--md-menu-separator); }
 .md-wt-basic-menu .md-wt-menu-item { width: 30px; height: 30px; flex: 0 0 auto; }
 @keyframes md-wt-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .md-wt-basic-menu { animation: none; } }
 @media (max-width: 480px) {
-  .md-wt-basic-menu { padding: 6px; }
   .md-wt-basic-menu .md-wt-menu-item { width: 28px; height: 28px; }
 }
 
@@ -407,12 +402,12 @@
 .workspace.md-editor-workspace .preview-toolbar { grid-auto-flow: column; grid-auto-columns: var(--panel-button, 28px); grid-template-rows: var(--panel-button, 28px); }
 .workspace.md-editor-workspace .md-wt-overflow-trigger[hidden], .workspace.md-editor-workspace .md-wt-overflow-background[hidden] { display: none; }
 .workspace.md-editor-workspace .md-wt-overflow-trigger { width: var(--panel-button, 28px); height: var(--panel-button, 28px); padding: 0; border: 1px solid #dbe2ec; border-radius: 6px; background: #fff; color: #33465e; font-size: 20px; line-height: 1; }
-.workspace.md-editor-workspace .md-wt-overflow-background { position: fixed; z-index: 49; background: #fff; border: 1px solid #dbe2ec; border-radius: 8px; box-shadow: 0 10px 30px rgba(36,51,72,.16); }
+.workspace.md-editor-workspace .md-wt-overflow-background { position: fixed; z-index: 49; }
 .workspace.md-editor-workspace .md-wt-overflow-item { position: fixed; left: var(--md-overflow-left); top: var(--md-overflow-top); z-index: 50; visibility: hidden; pointer-events: none; }
 .workspace.md-editor-workspace .md-wt-overflow-item.md-wt-overflow-open { visibility: visible; pointer-events: auto; }
 
 .md-preview-format-menu { position: fixed; flex-direction: column; }
-.md-preview-format-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.md-preview-format-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--md-menu-icon-gap); }
 .md-preview-format-menu button:disabled { opacity: .4; cursor: default; }
 
 /* 专注模式保留面板标题栏，通过单列浮层使用原工具条。 */
@@ -421,9 +416,9 @@ body.md-focus-mode #app-topbar, body.md-focus-mode .app-bottom { display: none; 
 .workspace.md-editor-workspace .md-focus-tools { font-size: 20px; line-height: 1; padding: 0; }
 .workspace.md-editor-workspace .md-focus-tools[hidden], .md-focus-popup[hidden] { display: none !important; }
 .workspace.md-editor-workspace .md-focus-toggle[aria-pressed="true"] { background: #e7eef7; border-color: #b7c6da; }
-.md-focus-popup { position: fixed; z-index: 55; width: max-content; overflow-y: auto; overflow-x: visible; background: #fff; border: 1px solid #dbe2ec; border-radius: 8px; box-shadow: 0 10px 30px rgba(36,51,72,.16); }
+.md-focus-popup { position: fixed; z-index: 55; width: max-content; overflow-y: auto; overflow-x: visible; }
 .workspace.md-editor-workspace .md-focus-popup .md-wt-toolbar,
-.workspace.md-editor-workspace .md-focus-popup .preview-toolbar { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; width: max-content; gap: 4px; padding: 6px; border: 0; background: #fff; }
+.workspace.md-editor-workspace .md-focus-popup .preview-toolbar { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; width: max-content; gap: var(--md-menu-icon-gap); padding: var(--md-menu-icon-inset); border: 0; background: #fff; }
 .md-focus-popup .md-wt-group, .md-focus-popup .md-wt-mount { display: contents; }
 .md-focus-popup .range-popover { position: fixed; }
 

@@ -53,6 +53,7 @@ try{
 
  assert.equal(await evalJS(`document.querySelectorAll('.md-cloud-item-icon').length`),2);
  await evalJS(`document.querySelector('[data-cloud-id="one"]').closest('.md-cloud-panel-row').querySelector('.md-cloud-row-menu').click()`);
+ assert.deepEqual(await evalJS(`(()=>{const popup=document.querySelector('.md-cloud-popup'), row=getComputedStyle(popup.querySelector('button'));return [row.paddingInlineStart,row.paddingInlineEnd,row.minHeight,getComputedStyle(popup).rowGap,getComputedStyle(popup).borderRadius]})()`),['12px','12px','28px','2px','10px']);
  const menuPoint=await evalJS(`(()=>{const r=document.querySelectorAll('.md-cloud-popup button')[1].getBoundingClientRect();return {x:r.left+10,y:r.top+10}})()`);
  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...menuPoint});
  assert.equal(await evalJS(`getComputedStyle(document.querySelector('.md-cloud-popup button')).backgroundColor`),'rgba(0, 0, 0, 0)');

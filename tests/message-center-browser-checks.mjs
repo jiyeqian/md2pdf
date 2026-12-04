@@ -62,20 +62,22 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
-      const checkMessageTips = `(async () => {
+      await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      const checkMessageTips = `(() => {
         const row = [...${panel}.querySelectorAll('.md-messages-item')].find(item => item.textContent.includes('预览警告。'));
         const summary = row.querySelector('.md-messages-summary');
         const time = row.querySelector('time');
-        const hover = async node => {
-          node.dispatchEvent(new PointerEvent('pointerover', {pointerType:'mouse',bubbles:true}));
-          await new Promise(resolve => setTimeout(resolve, 330));
+        time.tabIndex = -1;
+        const focus = node => {
+          node.focus({preventScroll:true});
           const text = document.querySelector('.md-ui-tip')?.textContent ?? null;
-          node.dispatchEvent(new PointerEvent('pointerout', {pointerType:'mouse',bubbles:true}));
+          node.blur();
           return text;
         };
-        const complete = [await hover(summary), await hover(time)];
+        const complete = [focus(summary), focus(time)];
         summary.style.maxWidth = '1em';
-        const clipped = await hover(summary);
+        const clipped = focus(summary);
         return {complete, clipped, cleared: !document.querySelector('.md-ui-tip'), icon: ${trigger}.title};
       })()`;
       assert.deepEqual(await evaluate(checkMessageTips), {

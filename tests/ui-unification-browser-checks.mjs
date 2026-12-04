@@ -34,7 +34,8 @@ try {
     const geometry = `(() => {
       const box = ${menu}.getBoundingClientRect();
       const keys = [...${menu}.querySelectorAll('kbd')];
-      return [keys.length, keys.every(key => !/[（）]/.test(key.textContent)),
+      const style = getComputedStyle(${menu}.firstElementChild);
+      return [style.paddingInlineStart, style.paddingInlineEnd, style.minHeight, getComputedStyle(${menu}).rowGap, keys.length, keys.every(key => !/[（）]/.test(key.textContent)),
         Math.abs(keys[0].getBoundingClientRect().right - keys[1].getBoundingClientRect().right) < 1,
         keys.every(key => getComputedStyle(key).whiteSpace === 'nowrap'),
         box.left >= 0 && box.right <= innerWidth];
@@ -64,7 +65,7 @@ try {
         assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '隐藏行号');
         await evaluate("document.querySelector('#create-markdown').scrollIntoView({block:'nearest'});document.querySelector('#create-markdown').click()");
         await wait("document.querySelector('#md-create-menu:not([hidden]) [data-template-id=gb]')");
-        assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('#md-create-menu [data-template-id=gb]')).paddingInlineEnd)"), 18);
+        assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('#md-create-menu [data-template-id=gb]')).paddingInlineEnd)"), 12);
         await evaluate("document.querySelector('#create-markdown').click()");
         const drafts = "document.querySelector('#md-drafts-menu:not([hidden])')";
         const openFile = "document.querySelector('.editor-panel button[aria-label=\"打开 Markdown\"]')";
@@ -93,7 +94,7 @@ try {
         for (const button of [save, pdf]) {
           await evaluate(`${button}.scrollIntoView({block:'nearest'});${button}.click()`);
           await wait(menu);
-          assert.deepEqual(await evaluate(geometry), [2, true, true, true, true]);
+          assert.deepEqual(await evaluate(geometry), ['12px', '12px', '28px', '2px', 2, true, true, true, true]);
           await evaluate(`${menu}.querySelector('button').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
           await wait('!' + menu);
         }
