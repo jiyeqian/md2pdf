@@ -181,9 +181,17 @@ async function run(url) {
   await evaluate(`${hoverCheckbox}.click()`);
   await wait(`${hoverCheckbox}.getAttribute('aria-checked')==='true'`);
   await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
-  assert.equal(await evaluate(`getComputedStyle(${hoverMark}).color`),'rgb(35, 62, 96)');
+  assert.deepEqual(await evaluate(`(() => {
+    const mark=getComputedStyle(${hoverMark});
+    return [mark.color, mark.backgroundColor, mark.borderColor];
+  })()`),['rgb(255, 255, 255)','rgb(55, 107, 160)','rgb(55, 107, 160)']);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...markPoint});
   await evaluate(`${hoverCheckbox}.click()`);
   await wait(`${hoverCheckbox}.getAttribute('aria-checked')==='false'`);
+  assert.deepEqual(await evaluate(`(() => {
+    const mark=getComputedStyle(${hoverMark});
+    return [mark.color, mark.backgroundColor];
+  })()`),['rgb(97, 115, 134)','rgba(0, 0, 0, 0)']);
   await showSearch();
   const searchGeometry = `(() => {
     const menu=document.querySelector('#md-drafts-menu'), input=menu.querySelector('.md-drafts-search');
