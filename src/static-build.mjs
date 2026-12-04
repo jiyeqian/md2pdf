@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { serviceWorkerSource } from './app-cache.mjs';
 import { browserYaml } from './browser-yaml.mjs';
 // 只生成独立静态目录；不改写 CLI、WebApp 源文件或其资源。
 import { readFile, writeFile, mkdir, cp, readdir, rm, rename } from 'node:fs/promises';
@@ -96,7 +97,7 @@ for (const file of await files(out)) {
   const data = await readFile(file); bytes += data.length;
   entries.push({ url:path.relative(out, file).split(path.sep).join('/'), hash:createHash('sha256').update(data).digest('hex') });
 }
-const worker = await readFile(path.join(root, 'web/platform-static/cache.js'), 'utf8');
+const worker = await serviceWorkerSource(root, 'web/platform-static/cache.js');
 const version = createHash('sha256').update(JSON.stringify(entries) + worker).digest('hex').slice(0,20);
 await writeFile(path.join(out, 'service-worker.js'), `const VERSION=${JSON.stringify(version)};\nconst FILES=${JSON.stringify(entries)};\n` + worker);
 const info = { productVersion:product.version, commit:product.commit, version, files:entries.length, bytes, pdf:'system-print', sharedRenderer:'src/render.mjs', builtAt:new Date().toISOString() };

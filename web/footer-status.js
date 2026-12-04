@@ -24,12 +24,25 @@
   };
   const unresolved = new Map();
   let busy = false, applying = false;
+  function normalizeIssue(issue) {
+    if (!issue || !['request','integrity','storage'].includes(issue.stage)) return;
+    const path = typeof issue.resource === 'string' && /^\/[a-zA-Z0-9_./%-]{0,200}$/.test(issue.resource) ? issue.resource : '';
+    const reason = /^(?:redirect|mismatch|quota|[45][0-9]{2})$/.test(issue.reason) ? issue.reason : '';
+    return {stage:issue.stage, resource:path, reason};
+  }
   function updateDetails(state, entry) {
-    const failure = failures[state];
+    const issue = normalizeIssue(entry?.issue);
+    const failure = failures[state] || (state === 'retry' && issue && [
+      labels.retry, '检查网络和浏览器存储空间，再重试。', '重试获取离线资源',
+    ]);
     if (!failure) return;
-    const [text, detailsText, actionLabel] = failure;
+    const [text, guidance, actionLabel] = failure;
+    const stages = {request:'请求资源失败', integrity:'资源校验失败', storage:'写入浏览器缓存失败'};
+    const reasons = {redirect:'资源请求被重定向', mismatch:'内容与资源清单不一致', quota:'浏览器存储空间不足'};
+    const reason = issue?.reason && (reasons[issue.reason] || 'HTTP ' + issue.reason);
+    const diagnostic = issue ? [stages[issue.stage], issue.resource, reason].filter(Boolean).join('，') + '。' : '';
     return {
-      text, detailsText, hideSummary:true, actionLabel, action:entry?.action,
+      text, detailsText:diagnostic + guidance, hideSummary:true, actionLabel, action:entry?.action,
       canRetry:() => states.get(entry?.group) === entry && !busy && !applying,
     };
   }
@@ -54,7 +67,7 @@
     }
     if (!current) return;
     const details = updateDetails(current.state, current);
-    const level = failures[current.state]?.[3] || (details ? 'error' : levels[current.state]);
+    const level = failures[current.state]?.[3] || levels[current.state] || 'error';
     const control = document.createElement(details || current.action ? 'button' : 'span');
     if (details || current.action) {
       control.type = 'button';
@@ -77,14 +90,14 @@
       finally {busy=false;render();}
     });
   }
-  function set(group,state,action) {
+  function set(group,state,action,issue) {
     const changed = states.get(group)?.state !== state;
-    const entry = {group,state,action};
+    const entry = {group,state,action,issue};
     states.set(group,entry);
     if (state === 'latest') resolve(group);
     const dialog = updateDetails(state, entry);
-    const level = failures[state]?.[3] || (dialog ? 'error' : levels[state]);
-    const message = {category:'system', level, text:dialog?.text || labels[state], key:state, dialog};
+    const level = failures[state]?.[3] || levels[state] || (dialog ? 'error' : undefined);
+    const message = {category:'system', level, text:dialog?.text || labels[state], key:state, dialog, updateIssue:normalizeIssue(issue)};
     if (dialog) {
       if (!unresolved.has(group)) unresolved.set(group, new Set());
       unresolved.get(group).add(state);
@@ -115,7 +128,7 @@
       clear('save');
     } finally { applying = false; }
   }
-  window.mdFooterStatus={set,clear,saveAndUpdate,updateDetails};
+  window.mdFooterStatus={set,clear,saveAndUpdate,updateDetails,normalizeIssue};
 })();
 
 

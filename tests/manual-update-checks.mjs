@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activateUpdateWorker, bindManualUpdate, waitForInstallation, workerStatus } from '../web/manual-update.mjs';
 
-function fixture({ online = true, status = {ready:true,current:'new',pinned:'old'}, update = async()=>{}, supported = true, available = true, queryStatus = async()=>status } = {}) {
+function fixture({ online = true, status = {ready:true,currentReady:true,current:'new',pinned:'old'}, update = async()=>{}, supported = true, available = true, queryStatus = async()=>status, repair, registration = {update, active:{state:'activated'}} } = {}) {
   const states = new Map(); let applied = 0, clicked;
-  const registration = {update, active:{state:'activated'}};
   const check = bindManualUpdate({
     window:{navigator:{onLine:online,...(supported ? {serviceWorker:{}} : {})},mdFooterStatus:{set:(key,state)=>states.set(key,state),clear:key=>states.delete(key)}},
     document:{querySelector:()=>({addEventListener:(_,handler)=>{clicked=handler;}})},
-    getRegistration:async()=>available ? registration : null, queryStatus,
+    getRegistration:async()=>available ? registration : null, queryStatus, repair,
     applyUpdate:async()=>{applied++;},
   });
   return {check,states,get applied(){return applied;},get clicked(){return clicked;}};
@@ -40,6 +39,43 @@ test('failed checks preserve the page and identify the failed stage', async()=>{
     assert.equal(f.states.get('manual'),reason);
   }
 });
+test('waits for the browser to expose the first worker', async()=>{
+  const registration=new EventTarget();
+  registration.update=async()=>{};
+  const f=fixture({registration});
+  const checking=f.check();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(f.states.get('manual'),'checking');
+  registration.active={state:'activated'};
+  registration.dispatchEvent(new Event('updatefound'));
+  await checking;
+  assert.equal(f.applied,1);
+});
+
+test('checks the candidate cache independently from the tab cache', async()=>{
+  const status={pinnedReady:false,currentReady:true,current:'new',pinned:'old'};
+  const healthy=fixture({status});
+  await healthy.check();
+  assert.equal(healthy.applied,1);
+  const missing=fixture({status:{...status,pinnedReady:true,currentReady:false}});
+  await missing.check();
+  assert.equal(missing.applied,0);
+  assert.equal(missing.states.get('manual'),'updateNotReady');
+});
+
+test('repairs a missing candidate within the same check', async()=>{
+  const status={pinnedReady:true,currentReady:false,current:'new',pinned:'old'};
+  let repairs=0;
+  const recovered=fixture({status,repair:async()=>{
+    repairs++;
+    return {...status,currentReady:true};
+  }});
+  await recovered.check();
+  assert.equal(repairs,1);
+  assert.equal(recovered.applied,1);
+});
+
 test('installation waits for complete assets and rejects a failed or timed-out worker',async()=>{
   const worker=new EventTarget();worker.state='installing';
   let finished=false;

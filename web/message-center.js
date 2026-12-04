@@ -29,6 +29,7 @@
       run: typeof item.run === 'string' ? item.run : '',
       resolved: item.resolved === true,
       plainDialog: item.plainDialog === true,
+      updateIssue: (item.source || item.category) === 'system' ? window.mdFooterStatus?.normalizeIssue?.(item.updateIssue) : undefined,
       legacyTime: Number(item.legacyTime) || (item.recorded ? 0 : time),
       recorded: Number(item.recorded) || 0,
       order: Number(item.order) || time
@@ -271,7 +272,8 @@
               recorded: current.recorded + 1,
               time: Math.max(current.time, item.time),
               order: Math.max(current.order, item.order),
-              plainDialog: current.plainDialog || item.plainDialog
+              plainDialog: current.plainDialog || item.plainDialog,
+              updateIssue: item.updateIssue || current.updateIssue
             });
           } else if (change.merge) {
             store.put(combine(current, item));
@@ -618,7 +620,7 @@
       label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
       renderDetails:dialog => appendTimeline(dialog, item)
     } : liveDialogs.get(record.id)
-      || (record.source === 'system' && !record.resolved ? window.mdFooterStatus?.updateDetails(record.key) : null) || {
+      || (record.source === 'system' && (!record.resolved || record.updateIssue) ? window.mdFooterStatus?.updateDetails(record.key,{issue:record.updateIssue}) : null) || {
       text:record.plainDialog || record.source === 'cloud' ? record.text : strategy(item)
     };
     window.mdStatus.showDetails(button, {...details, focusFallback:viewport});
@@ -668,7 +670,13 @@
     const item = items.find(item =>
       !item.resolved && item.source === input.category && item.key === input.key
       && item.text === input.text && item.level === input.level && item.run === (input.run || ''));
-    if (item) updateDialog(item, input.dialog);
+    if (!item) return;
+    updateDialog(item, input.dialog);
+    const issue = window.mdFooterStatus?.normalizeIssue?.(input.updateIssue);
+    if (issue && JSON.stringify(issue) !== JSON.stringify(item.updateIssue)) {
+      item.updateIssue = issue;
+      save([item], [], {fields:['updateIssue']});
+    }
   }
   function resolve(category, key, scope) {
     if (!initialized) { startup.push(() => resolve(category, key, scope)); return; }

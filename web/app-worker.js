@@ -24,30 +24,10 @@ async function cleanup() {
     if (name.startsWith(PREFIX) && name !== META && !keep.has(name)) await caches.delete(name);
   }
 }
-let preparing;
-async function prepare() {
-  if (preparing) return preparing;
-  preparing = (async () => {
-    const staging = CURRENT + '-download';
-    await caches.delete(staging);
-    const cache = await caches.open(staging);
-    try {
-      for (const entry of APP_FILES) {
-        const response = await fetch(entry.url, { cache:'reload', credentials:'same-origin' });
-        if (!response.ok || response.redirected) throw new Error('资源下载失败：' + entry.url);
-        const bytes = await response.clone().arrayBuffer();
-        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
-        if (hash !== entry.hash) throw new Error('资源版本发生变化，请稍后重试。');
-        await cache.put(entry.url, response);
-      }
-      const target = await caches.open(CURRENT);
-      for (const request of await cache.keys()) await target.put(request, await cache.match(request));
-      await target.put('/__ready', new Response(APP_VERSION));
-    } finally { await caches.delete(staging); }
-  })().finally(() => { preparing = null; });
-  return preparing;
-}
-self.addEventListener('install', event => event.waitUntil(prepare()));
+const prepare = createOfflineResourcePreparation({
+  name:CURRENT, version:APP_VERSION, entries:APP_FILES, base:self.location.origin, marker:'/__ready',
+});
+self.addEventListener('install', event => event.waitUntil(installOfflineResources(prepare, client => new URL(client.url).pathname === '/')));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   await cleanup();
   await self.clients.claim();
@@ -58,14 +38,16 @@ self.addEventListener('message', event => {
   if (source.origin !== self.location.origin || source.pathname !== '/') return;
   if (event.data?.type === 'APP_ACTIVATE') event.waitUntil(self.skipWaiting());
   if (['APP_STATUS', 'APP_PREPARE'].includes(event.data?.type)) event.waitUntil((async () => {
+    const reply = event.ports?.[0] || event.source;
     if (event.data.type === 'APP_PREPARE') {
       try { await prepare(); }
-      catch { event.source.postMessage({ type:'APP_ERROR' }); return; }
+      catch (error) { reply.postMessage({type:'APP_ERROR', issue:error.issue}); return; }
     }
     const name = await pinned(event.source.id);
     await pin(event.source.id, name);
-    const ready = Boolean(await (await caches.open(name)).match('/__ready'));
-    (event.ports?.[0] || event.source).postMessage({ type:'APP_STATUS', version:APP_VERSION, pinned:name, cache:CURRENT, ready });
+    const currentReady = Boolean(await caches.match('/__ready', {cacheName:CURRENT}));
+    const pinnedReady = name === CURRENT ? currentReady : Boolean(await caches.match('/__ready', {cacheName:name}));
+    reply.postMessage({type:'APP_STATUS', version:APP_VERSION, pinned:name, cache:CURRENT, currentReady, pinnedReady, ready:pinnedReady});
   })());
 });
 self.addEventListener('fetch', event => {
