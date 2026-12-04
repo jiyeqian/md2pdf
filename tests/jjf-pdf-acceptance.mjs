@@ -498,8 +498,11 @@ body:
       const tops = [...number.children].flatMap(part => textRects(part).map(rect => rect.top));
       return Math.max(...tops) - Math.min(...tops) > 1;
     });
-    const remarks = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"] tbody td')]
-      .find(cell => cell.textContent.includes('有异常'));
+    const processTables = [...document.querySelectorAll('.pagedjs_pages table[data-gb-stable-key="tab:process"]')];
+    const processHeaders = processTables.flatMap(table => [...table.querySelectorAll('thead th')]);
+    const processCells = processTables.flatMap(table => [...table.querySelectorAll('tbody td')]);
+    const remarks = processCells.find(cell => cell.textContent.includes('有异常'));
+    const processTable = processTables.find(table => table.tHead?.rows[0]?.cells.length === 4);
     const sample = document.querySelector('.pagedjs_pages table[data-gb-stable-key="tab:records"]');
     const header = getComputedStyle(sample.tHead.rows[0].cells[0]);
     return {
@@ -509,7 +512,15 @@ body:
       headerPaddingBias: parseFloat(header.paddingTop) - parseFloat(header.paddingBottom),
       values: numbers.map(number => number.textContent),
       split: split.map(number => number.textContent),
+      processHeadersCentered: processHeaders.every(cell => getComputedStyle(cell).textAlign === 'center'),
+      processCellsAligned: processCells.every(cell => {
+        const style = getComputedStyle(cell);
+        return style.textAlign === 'left' && style.verticalAlign === 'middle';
+      }),
+      processWidths: [...processTable.tHead.rows[0].cells].map(cell =>
+        100 * cell.getBoundingClientRect().width / processTable.getBoundingClientRect().width),
       remarkLines: new Set(textRects(remarks).map(rect => rect.top)).size,
+      remarkBreak: remarks.querySelector('br')?.nextSibling?.textContent.trim(),
       manualBreak: !!document.querySelector('.pagedjs_pages table:has(.gb-decimal) th > br')
     };
   })()`;
@@ -525,7 +536,13 @@ body:
     assert.ok(layout.values.length >= 192 && ['10.000', '0.0005', '-0.001'].every(value => layout.values.includes(value)));
     assert.ok(layout.decimalDrift < .1, 'decimal points in a column line up');
     assert.ok(layout.borderDrift < 1, 'the table frame follows the table height');
-    assert.ok(layout.remarkLines > 1, 'long text in a cell still wraps');
+    assert.ok(layout.processHeadersCentered, 'process headers remain centered');
+    assert.ok(layout.processCellsAligned, 'process cells are left-aligned and vertically centered');
+    for (const [index, width] of [12, 24, 26, 38].entries()) {
+      assert.ok(Math.abs(layout.processWidths[index] - width) < 1, 'process column width ' + (index + 1));
+    }
+    assert.equal(layout.remarkLines, 2, 'both checkboxes fit above the remarks label');
+    assert.equal(layout.remarkBreak, '异常说明：');
     assert.ok(layout.manualBreak, 'manual line breaks in table labels are preserved');
     assert.equal(layout.records.flat().length, 64);
   }

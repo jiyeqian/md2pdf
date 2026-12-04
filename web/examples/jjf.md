@@ -449,8 +449,8 @@ $U_0$ | 同一量程下记录的零点示值，单位为伏特（V）。
 表：实施过程记录 {#tab:process}
 
 :::gb-table
-widths: 20 25 25 30
-aligns: left center right left
+widths: 12 24 26 38
+aligns: left left left left
 heights: auto 26 26 26 26 26 26
 head:
 | 阶段 | 操作 | 记录内容 | 结果或备注 |
@@ -460,7 +460,7 @@ body:
 | 连接 | 核对极性 | 连接和复核人 | □ 已复核　□ 待复核 |
 | 测量 | 设定各校准点 | 参考值和示值 | &nbsp; |
 | 重复 | 在 5 V 点重复读数 | 三次示值 | &nbsp; |
-| 结束 | 关闭输出并整理 | 异常及处理 | □ 无异常　□ 有异常，说明： |
+| 结束 | 关闭输出并整理 | 异常及处理 | {lines=true} □ 无异常　□ 有异常\n异常说明： |
 :::
 
 :::gb-note scope=table position=bottom
