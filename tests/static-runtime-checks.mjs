@@ -4,6 +4,11 @@ import { pathToFileURL } from 'node:url';
 import { buildStatic } from '../src/static-build.mjs';
 
 const build = await buildStatic();
+assert.equal(await readFile(build.directory + '/.nojekyll', 'utf8'), '', 'keep the Pages deployment marker');
+const worker = await readFile(build.directory + '/service-worker.js', 'utf8');
+const entries = JSON.parse(worker.match(/^const FILES=(.+);$/m)[1]);
+assert.ok(!entries.some(entry => entry.url === '.nojekyll'), 'do not fetch the Pages deployment marker during offline installation');
+assert.ok(entries.some(entry => entry.url === 'index.html' && /^[a-f0-9]{64}$/.test(entry.hash)), 'keep integrity checks for runtime assets');
 const nativeFetch = globalThis.fetch;
 const assetFetches = new Map();
 globalThis.fetch = async input => {
