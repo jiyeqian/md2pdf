@@ -22,7 +22,7 @@
 .md-draft-row > [data-draft-open] { flex: 1 1 auto; width: 0; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; padding: 4px 0; }
 .md-draft-title { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-draft-row small { display: block; color: #667789; font-size: .85em; }
-.md-draft-row .md-draft-delete { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: var(--md-menu-row-height); margin-inline-start: auto; padding: 0; border: 0; border-radius: var(--md-menu-row-radius); background: transparent; cursor: pointer; text-align: center; line-height: 1; color: #9e3434; }
+.md-draft-row .md-draft-delete { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: var(--md-menu-row-height); margin-inline-start: auto; padding: 0; border: 0; border-radius: var(--md-menu-row-radius); cursor: pointer; text-align: center; line-height: 1; }
 .md-drafts-menu button:disabled { opacity: .5; cursor: default; }
 #md-drafts-menu { overflow:hidden; }
 #md-drafts-menu > button { flex:none; }
@@ -92,7 +92,6 @@
 .md-action-menu button { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
 .md-action-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .md-action-shortcut { flex:none; color:#526a86; font:inherit; white-space:nowrap; text-align:right; }
-.md-draft-delete .md-ui-icon { width:14px; height:14px; }
 
 #md-create-menu button[data-template-id] { padding-inline-start: calc(2 * var(--md-menu-inset)); }
 

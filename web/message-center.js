@@ -445,7 +445,7 @@
     actions.className = 'md-messages-row-actions';
     const remove = action('', {remove:item.id});
     remove.append(window.mdUi.icon(document, 'trash'));
-    remove.className = 'md-messages-remove';
+    remove.className = 'md-messages-remove md-delete-icon-button';
     remove.title = '删除此条消息';
     remove.setAttribute('aria-label', '删除此条消息');
     actions.append(remove);

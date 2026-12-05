@@ -142,9 +142,9 @@ async function run(url) {
     const list=document.querySelector('.md-draft-results'), style=getComputedStyle(list);
     return [style.scrollbarWidth, style.scrollbarColor];
   })()`),['thin','rgb(145, 164, 187) rgba(0, 0, 0, 0)']);
-  await evaluate(`document.querySelector('.editor-footer').style.paddingBottom='32px'`);
+  await evaluate(`document.querySelector('.editor-footer').style.height='82px'`);
   await wait(`(() => {const p=${placement};return p.editorFooter<${desktop.editorFooter} && p.bottom<=p.editorFooter-7;})()`);
-  await evaluate(`document.querySelector('.editor-footer').style.removeProperty('padding-bottom')`);
+  await evaluate(`document.querySelector('.editor-footer').style.removeProperty('height')`);
   await evaluate(`document.querySelector('.md-draft-results').scrollTop=99999`);
   assert.ok(await evaluate(`(() => {
     const list=document.querySelector('.md-draft-results');
@@ -192,6 +192,15 @@ async function run(url) {
     const mark=getComputedStyle(${hoverMark});
     return [mark.color, mark.backgroundColor];
   })()`),['rgb(97, 115, 134)','rgba(0, 0, 0, 0)']);
+  const draftDelete = `${hoverRow}.querySelector('.md-draft-delete')`;
+  assert.equal(await evaluate(`getComputedStyle(${draftDelete}).color`),'rgb(96, 113, 136)');
+  const draftDeletePoint = await evaluate(`(() => {
+    const box=${draftDelete}.getBoundingClientRect();
+    return {x:box.left+box.width/2,y:box.top+box.height/2};
+  })()`);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...draftDeletePoint});
+  await wait(`getComputedStyle(${draftDelete}).color==='rgb(165, 52, 52)'`);
+  assert.equal(await evaluate(`getComputedStyle(${draftDelete}).backgroundColor`),'rgba(0, 0, 0, 0)');
   await showSearch();
   const searchGeometry = `(() => {
     const menu=document.querySelector('#md-drafts-menu'), input=menu.querySelector('.md-drafts-search');

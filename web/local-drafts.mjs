@@ -247,7 +247,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     open.append(title, time);
     const del = button('', () => remove([record]));
     del.append(window.mdUi.icon(del.ownerDocument, 'trash'));
-    del.className = 'md-draft-delete';
+    del.className = 'md-draft-delete md-delete-icon-button';
     del.setAttribute('aria-label', `删除草稿“${record.title}”`);
     del.title = `删除草稿“${record.title}”`;
     del.dataset.draftDelete = record.id;
