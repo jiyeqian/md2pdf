@@ -1,6 +1,5 @@
 import { firstHeadingTitle, frontmatterTitle } from './editor-files.mjs';
 
-export const DRAFT_LIST_LIMIT = 10;
 export function draftTitle({ md = '', filename = '', opts = {} }) {
   return frontmatterTitle(md, opts.type || '') || firstHeadingTitle(md) || filename.replace(/\.(md|markdown|mdown)$/i, '') || '未命名文档';
 }

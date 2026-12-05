@@ -62,6 +62,16 @@ try {
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
+      await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0});
+      const messageDelete = `${panel}.querySelector('.md-messages-remove')`;
+      assert.equal(await evaluate(`getComputedStyle(${messageDelete}).color`),'rgb(96, 113, 136)');
+      const messageDeletePoint = await evaluate(`(() => {
+        const box=${messageDelete}.getBoundingClientRect();
+        return {x:box.left+box.width/2,y:box.top+box.height/2};
+      })()`);
+      await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved',...messageDeletePoint});
+      await wait(`getComputedStyle(${messageDelete}).color==='rgb(165, 52, 52)'`);
+      assert.equal(await evaluate(`getComputedStyle(${messageDelete}).backgroundColor`),'rgba(0, 0, 0, 0)');
       await browser.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
       await browser.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
       const checkMessageTips = `(() => {
