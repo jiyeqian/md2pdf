@@ -142,7 +142,7 @@ try {
     await evaluate(`mockGraph.mode='ok'; [...document.querySelectorAll('.md-cloud-panel-button')].find(x=>x.textContent==='连接 OneDrive').click()`);
     await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
     assert.equal(await evaluate(`document.querySelector('.md-cloud-panel-status').textContent`),'已连接到 OneDrive。');
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-cloud-icon-button')].map(x=>x.getAttribute('aria-label'))`), ['刷新云文件','保存到 OneDrive','新建文件夹','断开']);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.md-cloud-panel-actions .md-cloud-icon-button')].map(x=>x.getAttribute('aria-label'))`), ['刷新云文件','保存到 OneDrive','新建文件夹','断开']);
     assert.equal(await evaluate(`document.querySelector('.md-cloud-panel').lastElementChild.matches('.md-cloud-panel-account')`),true,'account is at the bottom');
     assert.equal(await evaluate(`!!document.querySelector('.md-cloud-panel-status')`),true,'status row exists');
     assert.ok(await evaluate(`document.querySelector('.md-cloud-panel-account').textContent.startsWith('OneDrive 帐户 ')`));
@@ -169,6 +169,11 @@ try {
     await wait(`${editorCloud}.checkVisibility() && ${previewCloud}.checkVisibility()`);
     const viewFiles = `[...(SIDE).querySelectorAll('[data-cloud-id]')].map(item=>item.dataset.cloudId)`;
     assert.deepEqual(await evaluate(viewFiles.replace('SIDE',editorCloud)), await evaluate(viewFiles.replace('SIDE',previewCloud)));
+    assert.deepEqual(await evaluate(`[${editorCloud},${previewCloud}].map(view=>{
+      const nav=view.querySelector('.md-cloud-breadcrumb'), home=nav.firstElementChild;
+      return [nav.textContent,home.getAttribute('aria-label'),home.getAttribute('aria-current'),
+        !!home.querySelector('svg[aria-hidden="true"] path')];
+    })`),Array.from({length:2},()=>['','返回 md2pdf 应用目录','location',true]));
     assert.equal(await evaluate('mockGraph.popups'),2,'opening the second sidebar does not sign in again');
     assert.equal(await evaluate(`mockGraph.calls.filter(x=>x.url.includes('/children?')).length`),1,'opening the second sidebar reuses the loaded directory');
 
@@ -209,7 +214,7 @@ try {
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="newfolder"]'))`);
     await evaluate(`${previewCloud}.querySelector('[data-cloud-id="nested"]').click()`);
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="nested"][aria-current="true"]'))`);
-    await evaluate(`${previewCloud}.querySelector('.md-cloud-crumb').click()`);
+    await evaluate(`${previewCloud}.querySelector('.md-cloud-root').click()`);
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="sub"]'))`);
     await evaluate(`${previewCloud}.querySelector('[aria-label="两侧目录 更多操作"]').click();
       ${previewCloud}.querySelector('.md-cloud-popup button:last-child').click()`);
@@ -370,14 +375,14 @@ try {
     await wait('window.releaseCreate');
     const raceDraft=await evaluate('mdDrafts.current()');
     assert.equal(await evaluate(`document.querySelector('[data-cloud-id="nested"]').disabled`),true);
-    await evaluate(`[...document.querySelectorAll('.md-cloud-crumb')].find(x=>x.textContent==='md2pdf').click()`); await wait(`document.querySelector('[data-cloud-id="sub"]')`);
+    await evaluate(`document.querySelector('.md-cloud-root').click()`); await wait(`document.querySelector('[data-cloud-id="sub"]')`);
     await evaluate('window.releaseCreate()'); await new Promise(resolve=>setTimeout(resolve,100));
     assert.ok(await evaluate(`document.querySelector('[data-cloud-id="sub"]')`));
     assert.equal(await evaluate('mdDrafts.current()'),raceDraft); assert.equal(await evaluate('mdEditor.getValue()'),'# 云端原稿');
     await evaluate(`mockGraph.holdOpen=false;mockGraph.holdCreate=false;document.querySelector('[data-cloud-id="sub"]').click()`); await wait(`document.querySelector('[data-cloud-id="nested"]')`);
     await evaluate(`document.querySelector('[data-cloud-id="nested"]').click()`); await wait(`document.querySelector('[data-cloud-id="nested"][aria-current="true"]')`);
     const nestedDraft=await evaluate('mdDrafts.current()');
-    await evaluate(`[...document.querySelectorAll('.md-cloud-crumb')].find(x=>x.textContent==='md2pdf').click()`); await wait(`document.querySelector('[data-cloud-id="sub"]')`);
+    await evaluate(`document.querySelector('.md-cloud-root').click()`); await wait(`document.querySelector('[data-cloud-id="sub"]')`);
     await evaluate(`mockGraph.folderDeleteSuccess=true;document.querySelector('[aria-label="目录 更多操作"]').click(); [...document.querySelectorAll('.md-cloud-popup button')].find(x=>x.textContent==='移到回收站').click()`);
     await wait(`mockGraph.calls.filter(x=>x.url.endsWith('/items/sub')&&x.method==='DELETE').length===2`);
     await wait(`document.querySelector('.md-cloud-panel-status')?.dataset.visible==='false'`);
@@ -394,7 +399,7 @@ try {
     await evaluate(`document.querySelector('.md-cloud-path-more summary').click()`);assert.equal(await evaluate(`document.querySelector('.md-cloud-path-more').open`),true);
     await mkdir(visualDir,{recursive:true});const deepShot=await browser.send('Page.captureScreenshot',{format:'png'});await writeFile(`${visualDir}/${url.includes('/nested/')?'static':'node'}-deep-320.png`,Buffer.from(deepShot.data,'base64'));
     await browser.send('Emulation.clearDeviceMetricsOverride');
-    await evaluate(`mockGraph.deep=false; [...document.querySelectorAll('.md-cloud-crumb')].find(x=>x.textContent==='md2pdf').click()`);await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
+    await evaluate(`mockGraph.deep=false; document.querySelector('.md-cloud-root').click()`);await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
     await evaluate(`mockGraph.folderTest=false; document.querySelector('.md-cloud-icon-button[aria-label="刷新云文件"]').click()`); await wait(`document.querySelectorAll('.md-cloud-panel-file').length===15`);
     await evaluate(`mockGraph.mode='offline'; document.querySelector('.md-cloud-icon-button[aria-label="刷新云文件"]').click()`);
     await wait(`document.querySelector('.md-cloud-panel-error')?.textContent.includes('网络')`);

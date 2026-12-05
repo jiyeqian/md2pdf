@@ -5,6 +5,7 @@
     refresh: 'M19 9a7 7 0 1 0 0 6m0-11v5h-5',
     disconnect: 'M12 3v8m-4.5-5.5a7 7 0 1 0 9 0',
     close: 'M6 6l12 12M18 6 6 18',
+    home: 'M3 11l9-8 9 8M5 9.2V21h5v-6h4v6h5V9.2',
     trash: 'M4 7h16m-12 0V4h8v3m2 0-1 13H7L6 7m4 3v7m4-7v7'
   };
   function icon(doc, name) {
