@@ -169,7 +169,7 @@ export function initializeOneDrive() {
     action('保存到 OneDrive', 'save', () => { void save(target); }, mutationBusy || busy);
     action('新建文件夹', 'M3 6h7l2 2h9v11H3z M12 10v7 M8.5 13.5h7', () => { if (!mutationBusy && !busy) { view.folderName = ''; renderCloud(view); cloudPane.querySelector('.md-cloud-create-folder input')?.focus(); } }, mutationBusy || busy);
     action('断开', 'disconnect', () => { void logout(); });
-    if (folders.length) {
+    if (folders.length > 1) {
       const nav = doc.createElement('nav'); nav.className = 'md-cloud-breadcrumb'; nav.setAttribute('aria-label', '云文件路径'); cloudPane.append(nav);
       const home = doc.createElement('button');
       home.type = 'button';
@@ -177,7 +177,6 @@ export function initializeOneDrive() {
       home.setAttribute('aria-label', '返回 md2pdf 应用目录');
       addTooltip(home, '我的文件›Apps›md2pdf');
       home.append(window.mdUi.icon(doc, 'home'));
-      if (folders.length === 1) home.setAttribute('aria-current', 'location');
       home.addEventListener('click', () => navigateFolders(folders.slice(0, 1)));
       nav.append(home);
       const crumb = (index, container) => {
@@ -191,7 +190,8 @@ export function initializeOneDrive() {
       };
       if (folders.length>3) { nav.append(doc.createTextNode(' › ')); const details=doc.createElement('details'); details.className='md-cloud-path-more'; const summary=doc.createElement('summary'); summary.textContent='…'; summary.title=folders.slice(1,-1).map(folder=>folder.name).join(' › '); summary.setAttribute('aria-label','展开中间路径'); details.append(summary); const contents=doc.createElement('span'); for(let i=1;i<folders.length-1;i++){crumb(i,contents);contents.append(doc.createTextNode(' › '));} details.append(contents); details.addEventListener('toggle',()=>{if(!details.open)return;const r=summary.getBoundingClientRect(),box=contents.getBoundingClientRect();contents.style.left=Math.max(4,Math.min(r.left,doc.defaultView.innerWidth-box.width-4))+'px';contents.style.top=Math.max(4,Math.min(r.bottom,doc.defaultView.innerHeight-box.height-4))+'px';}); nav.append(details); }
       else for(let i=1;i<folders.length-1;i++){nav.append(doc.createTextNode(' › '));crumb(i,nav);}
-      if(folders.length>1){nav.append(doc.createTextNode(' › '));crumb(folders.length-1,nav);}
+      nav.append(doc.createTextNode(' › '));
+      crumb(folders.length - 1, nav);
     }
     if (view.folderName !== null) {
       const form = doc.createElement('form');

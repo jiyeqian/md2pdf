@@ -49,9 +49,7 @@ try{
  await browser.send('Emulation.setEmulatedMedia',{features:[]});
  await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});
  console.log('Cloud menu hover, keyboard and touch visibility passed');
- const rootPoint=await evalJS(`(()=>{const r=document.querySelector('.md-cloud-root').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
- await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...rootPoint});
- await wait(`document.querySelector('.md-ui-tip')?.textContent==='我的文件›Apps›md2pdf'`);
+ assert.equal(await evalJS(`!!document.querySelector('.md-cloud-breadcrumb')`),false);
 
  assert.equal(await evalJS(`document.querySelectorAll('.md-cloud-item-icon').length`),2);
  await evalJS(`document.querySelector('[data-cloud-id="one"]').closest('.md-cloud-panel-row').querySelector('.md-cloud-row-menu').click()`);
@@ -81,11 +79,15 @@ try{
  await wait(`document.querySelector('[data-cloud-id="sub"]')`);
  await evalJS(`document.querySelector('[data-cloud-id="sub"]').click()`);await wait(`document.querySelector('[data-cloud-id="nested"]')`);
  assert.ok(await evalJS(`document.querySelector('.md-cloud-panel').textContent.includes('项目')`));
+ const rootPoint=await evalJS(`(()=>{const r=document.querySelector('.md-cloud-root').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+ await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...rootPoint});
+ await wait(`document.querySelector('.md-ui-tip')?.textContent==='我的文件›Apps›md2pdf'`);
  await focusKeyboard('.md-cloud-root');
  await wait(`document.activeElement.matches('.md-cloud-root') && document.querySelector('.md-ui-tip')?.textContent==='我的文件›Apps›md2pdf'`);
  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
  await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
  await wait(`document.querySelector('[data-cloud-id="sub"]')`);
+ assert.equal(await evalJS(`!!document.querySelector('.md-cloud-breadcrumb')`),false);
  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:568,deviceScaleFactor:1,mobile:true}); await new Promise(resolve=>setTimeout(resolve,200));
  for(const selector of ['.md-cloud-icon-button[aria-label="保存到 OneDrive"]','.md-cloud-icon-button[aria-label="断开"]','.md-cloud-row-menu']) {
   assert.equal(await tipWithinViewport(selector),true,`narrow focus: ${selector}`);

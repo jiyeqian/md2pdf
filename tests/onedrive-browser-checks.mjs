@@ -169,11 +169,7 @@ try {
     await wait(`${editorCloud}.checkVisibility() && ${previewCloud}.checkVisibility()`);
     const viewFiles = `[...(SIDE).querySelectorAll('[data-cloud-id]')].map(item=>item.dataset.cloudId)`;
     assert.deepEqual(await evaluate(viewFiles.replace('SIDE',editorCloud)), await evaluate(viewFiles.replace('SIDE',previewCloud)));
-    assert.deepEqual(await evaluate(`[${editorCloud},${previewCloud}].map(view=>{
-      const nav=view.querySelector('.md-cloud-breadcrumb'), home=nav.firstElementChild;
-      return [nav.textContent,home.getAttribute('aria-label'),home.getAttribute('aria-current'),
-        !!home.querySelector('svg[aria-hidden="true"] path')];
-    })`),Array.from({length:2},()=>['','返回 md2pdf 应用目录','location',true]));
+    assert.ok(await evaluate(`[${editorCloud},${previewCloud}].every(view=>!view.querySelector('.md-cloud-breadcrumb'))`));
     assert.equal(await evaluate('mockGraph.popups'),2,'opening the second sidebar does not sign in again');
     assert.equal(await evaluate(`mockGraph.calls.filter(x=>x.url.includes('/children?')).length`),1,'opening the second sidebar reuses the loaded directory');
 
@@ -202,6 +198,8 @@ try {
     await evaluate(`${editorCloud}.querySelector('[data-cloud-id="sub"]').click()`);
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="nested"]') &&
       view.querySelector('.md-cloud-crumb:last-child').textContent==='两侧目录')`);
+    assert.ok(await evaluate(`[${editorCloud},${previewCloud}].every(view=>
+      view.querySelector('.md-cloud-root[aria-label="返回 md2pdf 应用目录"] svg[aria-hidden="true"] path'))`));
     await evaluate(`${editorCloud}.querySelector('[aria-label="新建文件夹"]').click()`);
     assert.equal(await evaluate(`!!${previewCloud}.querySelector('.md-cloud-create-folder')`),false);
     await evaluate(`mockGraph.holdCreate=true; ${editorCloud}.querySelector('.md-cloud-create-folder input').value='共享子文件夹';
@@ -216,6 +214,7 @@ try {
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="nested"][aria-current="true"]'))`);
     await evaluate(`${previewCloud}.querySelector('.md-cloud-root').click()`);
     await wait(`[${editorCloud},${previewCloud}].every(view=>view.querySelector('[data-cloud-id="sub"]'))`);
+    assert.ok(await evaluate(`[${editorCloud},${previewCloud}].every(view=>!view.querySelector('.md-cloud-breadcrumb'))`));
     await evaluate(`${previewCloud}.querySelector('[aria-label="两侧目录 更多操作"]').click();
       ${previewCloud}.querySelector('.md-cloud-popup button:last-child').click()`);
     await wait(`[${editorCloud},${previewCloud}].every(view=>!view.querySelector('[data-cloud-id="sub"]'))`);
