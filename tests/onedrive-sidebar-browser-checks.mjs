@@ -20,7 +20,7 @@ try{
  await evalJS('window.mdOneDrive.open()');await wait(`document.querySelector('#editor-assistant-tab-cloud[aria-selected="true"]')`);await wait(`[...document.querySelectorAll('.md-cloud-panel-button')].some(x=>x.textContent==='连接 OneDrive'&&!x.disabled)`);
  const connectSelector='.md-cloud-panel-button';assert.equal(await evalJS(`document.querySelector(${JSON.stringify(connectSelector)}).textContent`),'连接 OneDrive');await click(connectSelector);
  await wait(`document.querySelectorAll('.md-cloud-panel-file').length===2`);assert.equal(await evalJS(`fakeCalls.find(x=>x.popup).gesture`),true);
- assert.deepEqual(await evalJS(`[...document.querySelectorAll('.md-cloud-icon-button')].map(b=>b.getAttribute('aria-label'))`),['刷新云文件','保存到 OneDrive','新建文件夹','断开']);
+ assert.deepEqual(await evalJS(`[...document.querySelectorAll('.md-cloud-panel-actions .md-cloud-icon-button')].map(b=>b.getAttribute('aria-label'))`),['刷新云文件','保存到 OneDrive','新建文件夹','断开']);
  await focusKeyboard('.md-cloud-icon-button');
  await wait("document.querySelector('.md-ui-tip')");
  assert.equal(await evalJS(`document.querySelector('.md-ui-tip')?.textContent`),'刷新云文件');
@@ -49,7 +49,7 @@ try{
  await browser.send('Emulation.setEmulatedMedia',{features:[]});
  await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});
  console.log('Cloud menu hover, keyboard and touch visibility passed');
- assert.equal(await evalJS(`(()=>{const b=document.querySelector('.md-cloud-crumb');return b.textContent==='md2pdf' && b.scrollWidth<=b.clientWidth+1})()`),true,'root path must not truncate md2pdf');
+ assert.equal(await evalJS(`!!document.querySelector('.md-cloud-breadcrumb')`),false);
 
  assert.equal(await evalJS(`document.querySelectorAll('.md-cloud-item-icon').length`),2);
  await evalJS(`document.querySelector('[data-cloud-id="one"]').closest('.md-cloud-panel-row').querySelector('.md-cloud-row-menu').click()`);
@@ -79,7 +79,15 @@ try{
  await wait(`document.querySelector('[data-cloud-id="sub"]')`);
  await evalJS(`document.querySelector('[data-cloud-id="sub"]').click()`);await wait(`document.querySelector('[data-cloud-id="nested"]')`);
  assert.ok(await evalJS(`document.querySelector('.md-cloud-panel').textContent.includes('项目')`));
- await evalJS(`[...document.querySelectorAll('.md-cloud-crumb')].find(x=>x.textContent==='md2pdf').click()`);await wait(`document.querySelector('[data-cloud-id="sub"]')`);
+ const rootPoint=await evalJS(`(()=>{const r=document.querySelector('.md-cloud-root').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+ await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...rootPoint});
+ await wait(`document.querySelector('.md-ui-tip')?.textContent==='我的文件›Apps›md2pdf'`);
+ await focusKeyboard('.md-cloud-root');
+ await wait(`document.activeElement.matches('.md-cloud-root') && document.querySelector('.md-ui-tip')?.textContent==='我的文件›Apps›md2pdf'`);
+ await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+ await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+ await wait(`document.querySelector('[data-cloud-id="sub"]')`);
+ assert.equal(await evalJS(`!!document.querySelector('.md-cloud-breadcrumb')`),false);
  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:568,deviceScaleFactor:1,mobile:true}); await new Promise(resolve=>setTimeout(resolve,200));
  for(const selector of ['.md-cloud-icon-button[aria-label="保存到 OneDrive"]','.md-cloud-icon-button[aria-label="断开"]','.md-cloud-row-menu']) {
   assert.equal(await tipWithinViewport(selector),true,`narrow focus: ${selector}`);
