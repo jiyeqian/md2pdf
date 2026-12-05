@@ -84,7 +84,8 @@ async function files(dir) {
   for (const entry of await readdir(dir, { withFileTypes:true })) {
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) result.push(...await files(target));
-    else if (!['service-worker.js', 'build-info.json', 'onedrive-config.json'].includes(entry.name)) result.push(target);
+    // GitHub Pages uses .nojekyll during deployment and does not serve it as an asset.
+    else if (!['.nojekyll', 'service-worker.js', 'build-info.json', 'onedrive-config.json'].includes(entry.name)) result.push(target);
   }
   return result.sort();
 }
