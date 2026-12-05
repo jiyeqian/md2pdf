@@ -158,6 +158,9 @@ a.text-button:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 :is(.md-drafts-menu > :is(button,a),.option-choice,.md-cloud-popup > button):focus-visible{outline:2px solid var(--md-menu-focus);outline-offset:-2px}
 .option-choice{color:#33465e;font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 .option-choice[aria-checked="true"]{background:var(--md-menu-selected);color:#233e60}
+.md-delete-icon-button { background:transparent; color:#607188; }
+.md-delete-icon-button:is(:hover,:focus-visible) { color:#a53434; }
+.md-delete-icon-button .md-ui-icon { width:14px; height:14px; }
 
 .preview-toolbar select[hidden]{display:none!important}
 
