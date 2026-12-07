@@ -67,6 +67,21 @@ try {
       for (const width of [1440, 390]) {
         await browser.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
         await wait(`innerWidth===${width} && document.querySelector('.workspace').offsetWidth>0`);
+        const statusGeometry = await evaluate(`['.editor-footer','.preview-footer','.app-bottom'].map(selector=>{
+          const node=document.querySelector(selector),style=getComputedStyle(node);
+          return [node.getBoundingClientRect().height,style.paddingTop,style.paddingBottom,style.borderTopWidth];
+        })`);
+        assert.deepEqual(statusGeometry, [32,32,width>700?32:53].map(height=>[height,'3px','3px','1px']));
+        if (width > 900) {
+          const sync = "document.querySelector('#md-wt-sync')";
+          const syncPoint=await evaluate(`(() => {
+            const box=${sync}.getBoundingClientRect();
+            return {x:box.left+box.width/2,y:box.top+box.height/2};
+          })()`);
+          await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...syncPoint});
+          await wait(`${sync}.matches(':hover')`);
+          assert.equal(await evaluate(`getComputedStyle(${sync}).backgroundColor`),'rgba(0, 0, 0, 0)');
+        }
         const original = await evaluate(shellGeometry);
         const editorGutter = width > 900 ? await gutter('.editor-panel','.preview-panel') : null;
         for (const view of ['templates','messages','editor']) {

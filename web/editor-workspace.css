@@ -272,7 +272,7 @@
 .workspace.md-editor-workspace>.md-wt-divider{grid-area:1/2}
 .workspace.md-editor-workspace>.preview-panel{grid-area:1/3}
 .md-panel-sync{grid-area:1/2;position:relative;top:8px;justify-self:center;align-self:start;z-index:5;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:#677389;padding:6px;cursor:pointer}
-.md-panel-sync:hover{background:#eef2f8}
+.md-panel-sync:hover{color:#33465e}
 .md-panel-sync:focus-visible{outline:2px solid #6f93bc;outline-offset:2px}
 .workspace.editor-focus .md-panel-sync,.workspace.preview-focus .md-panel-sync{display:none}
 .workspace.md-editor-workspace .panel-heading{position:relative;display:flex;justify-content:space-between}
