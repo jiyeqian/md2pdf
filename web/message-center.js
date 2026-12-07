@@ -50,32 +50,34 @@
   const panel = document.createElement('section');
   panel.id = 'md-messages-panel';
   panel.dataset.view = 'messages';
-  panel.className = 'md-messages-panel';
+  panel.className = 'md-messages-panel app-page-scroll';
   panel.hidden = true;
   panel.setAttribute('aria-label', '消息中心');
   panel.innerHTML = `
-    <main class="md-messages-main">
-      <div class="md-messages-controls">
-        <div class="md-messages-filters">
-          <div class="md-messages-strip">
-            <div class="md-messages-tags" role="group" aria-label="按来源筛选" data-filter-group="source"></div>
-            <div class="md-messages-tags" role="group" aria-label="按类别筛选" data-filter-group="level"></div>
-            <div class="md-messages-tags" role="group" aria-label="按阅读状态筛选" data-filter-group="reading"></div>
+    <main class="md-messages-main app-page-frame">
+      <div class="md-messages-surface">
+        <div class="md-messages-controls">
+          <div class="md-messages-filters">
+            <div class="md-messages-strip">
+              <div class="md-messages-tags" role="group" aria-label="按来源筛选" data-filter-group="source"></div>
+              <div class="md-messages-tags" role="group" aria-label="按类别筛选" data-filter-group="level"></div>
+              <div class="md-messages-tags" role="group" aria-label="按阅读状态筛选" data-filter-group="reading"></div>
+            </div>
+            <button type="button" class="md-messages-more" aria-label="更多筛选" aria-expanded="false" aria-controls="md-messages-overflow" hidden>⋯</button>
+            <div id="md-messages-overflow" class="md-messages-overflow" role="group" aria-label="更多筛选" hidden></div>
           </div>
-          <button type="button" class="md-messages-more" aria-label="更多筛选" aria-expanded="false" aria-controls="md-messages-overflow" hidden>⋯</button>
-          <div id="md-messages-overflow" class="md-messages-overflow" role="group" aria-label="更多筛选" hidden></div>
+          <div class="md-messages-actions">
+            <button type="button" data-action="read">已读全部</button>
+            <button type="button" data-action="clear">清空消息</button>
+            <button type="button" data-action="undo" hidden>撤销删除</button>
+          </div>
         </div>
-        <div class="md-messages-actions">
-          <button type="button" data-action="read">已读全部</button>
-          <button type="button" data-action="clear">清空消息</button>
-          <button type="button" data-action="undo" hidden>撤销删除</button>
-        </div>
-      </div>
-      <div class="md-messages-table" role="table" aria-label="消息列表">
-        <div class="md-messages-columns" role="row" aria-rowindex="1"></div>
-        <div class="md-messages-viewport" tabindex="0" aria-label="滚动查看消息">
-          <div class="md-messages-list" role="rowgroup"></div>
-          <p class="md-messages-empty" role="status" hidden>暂无消息</p>
+        <div class="md-messages-table" role="table" aria-label="消息列表">
+          <div class="md-messages-columns" role="row" aria-rowindex="1"></div>
+          <div class="md-messages-viewport" tabindex="0" aria-label="滚动查看消息">
+            <div class="md-messages-list" role="rowgroup"></div>
+            <p class="md-messages-empty" role="status" hidden>暂无消息</p>
+          </div>
         </div>
       </div>
     </main>`;
@@ -411,9 +413,7 @@
     const label = messageCell(document.createElement('span'));
     label.className = 'md-messages-level';
     const category = displayLevel(item.level);
-    const icon = window.mdStatus?.icon(document, category);
-    if (icon) label.append(icon);
-    label.append(levels[category]);
+    label.textContent = levels[category];
     if (item.unread) label.setAttribute('aria-label', levels[category] + '，未读');
     const cell = messageCell(document.createElement('div'));
     cell.className = 'md-messages-text';

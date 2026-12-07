@@ -75,12 +75,12 @@
       if (details) control.setAttribute('aria-haspopup', 'dialog');
       else if (actionLabels[current.state]) control.title = actionLabels[current.state];
     }
-    const icon = window.mdStatus.icon(document, level);
     control.dataset.level = level;
     const text = document.createElement('span');
     text.className = 'md-status-text';
     text.textContent = details?.text || labels[current.state];
-    control.append(icon,text);node.append(control);
+    if (level === 'warning' || level === 'error') control.append(window.mdStatus.icon(document, level));
+    control.append(text);node.append(control);
     if (details) control.addEventListener('click', () => window.mdStatus.showDetails(control, details));
     else if (current.action) control.addEventListener('click',async()=>{
       if(busy)return;
@@ -227,7 +227,8 @@
     const text = doc.createElement('span');
     text.className = 'md-status-text';
     text.textContent = entry.text;
-    control.append(icon(doc, entry.level), text);
+    if (entry.level === 'warning' || entry.level === 'error') control.append(icon(doc, entry.level));
+    control.append(text);
     if (hasDetails) {
       control.type = 'button';
       control.setAttribute('aria-haspopup', 'dialog');

@@ -132,7 +132,7 @@ try {
   assert.ok(Math.abs(cardGeometry.height-((cardGeometry.width-24)*297/210+24))<1,'template preview height fits one A4 page and equal gray margins');
   assert.deepEqual([cardGeometry.top,cardGeometry.left,cardGeometry.frameWidth],[0,0,cardGeometry.width]);
   assert.ok(Math.abs(cardGeometry.frameHeight-cardGeometry.height)<=1,'preview frame clips before the second page');
-  assert.match(await evaluate(`document.querySelector('.example-card[aria-current=true] .type-badge').title`),/^当前模板：/);
+  assert.equal(await evaluate(`document.querySelector('.example-card[aria-current=true] .template-current-label:not([hidden])').textContent`),'当前模板');
   assert.ok(await evaluate(`document.querySelector('.example-card[aria-current=true] .type-badge').classList.contains('is-current')`));
   await evaluate(`document.querySelector('#editor-link-top').click()`);
   await wait('document.querySelector("[data-view=editor]").hidden === false');
@@ -158,10 +158,10 @@ try {
 
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await wait('document.querySelector(".workspace").classList.contains("md-wt-stack-scroll")');
-  const phoneGeometry=await evaluate(`(()=>{const w=document.querySelector('.workspace'),e=document.querySelector('.editor-panel').getBoundingClientRect(),p=document.querySelector('.preview-panel').getBoundingClientRect(),s=document.querySelector('.md-panel-sync').getBoundingClientRect();return {editor:e.height,preview:p.height,gap:p.top-e.bottom,sync:s.height,viewport:visualViewport.height,document:document.documentElement.scrollHeight,panelCss:getComputedStyle(document.querySelector('.editor-panel')).height}})()`);
+  const phoneGeometry=await evaluate(`(()=>{const e=document.querySelector('.editor-panel').getBoundingClientRect(),p=document.querySelector('.preview-panel').getBoundingClientRect(),s=document.querySelector('.md-panel-sync').getBoundingClientRect(),page=document.querySelector('[data-view="editor"]');return {editor:e.height,preview:p.height,gap:p.top-e.bottom,sync:s.height,viewport:visualViewport.height,client:page.clientHeight,scroll:page.scrollHeight,document:document.documentElement.scrollHeight}})()`);
   assert.ok(Math.abs(phoneGeometry.editor-phoneGeometry.preview)<1,JSON.stringify(phoneGeometry));
   assert.ok(Math.abs(phoneGeometry.gap-32)<1 && Math.abs(phoneGeometry.sync-30)<1,JSON.stringify(phoneGeometry));
-  assert.ok(phoneGeometry.document>phoneGeometry.viewport,JSON.stringify(phoneGeometry));
+  assert.ok(phoneGeometry.scroll>phoneGeometry.client && phoneGeometry.document<=phoneGeometry.viewport+1,JSON.stringify(phoneGeometry));
   assert.ok(await evaluate(`document.querySelector('.cm-scroller').scrollHeight>document.querySelector('.cm-scroller').clientHeight`),'long document should scroll inside the editor panel');
 
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:720,deviceScaleFactor:1,mobile:true});
@@ -172,12 +172,19 @@ try {
   await evaluate(`document.querySelector('.md-panel-mode').click()`);
   assert.ok(await evaluate(`document.querySelector('.workspace').classList.contains('panels-reversed')`),'M/P must keep exchange available in vertical layout');
   assert.ok(await evaluate(`document.querySelector('.editor-panel').getBoundingClientRect().top>document.querySelector('.preview-panel').getBoundingClientRect().top`),'exchange should reverse the vertical panel order');
+  const splitScroll = await evaluate(`(() => {
+    const page=document.querySelector('[data-view="editor"]');
+    page.scrollTop=page.scrollHeight;
+    return page.scrollTop;
+  })()`);
+  assert.ok(splitScroll>0);
   await evaluate(`document.querySelector('.editor-panel button[aria-label="Markdown 全屏写作"]').click()`);
   await wait('document.querySelector(".workspace").classList.contains("editor-focus")');
   assert.equal(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),false,'fullscreen must bypass stacked panel sizing');
   await evaluate(`document.querySelector('.editor-panel button[aria-label="退出全屏"]').click()`);
   await wait('!document.querySelector(".workspace").classList.contains("editor-focus")');
   assert.ok(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),'exit fullscreen should restore visible-height mode');
+  assert.equal(await evaluate(`document.querySelector('[data-view="editor"]').scrollTop`),splitScroll);
   await evaluate(`document.querySelector('.preview-panel button[aria-label="预览全屏"]').click()`);
   await wait('document.querySelector(".workspace").classList.contains("preview-focus")');
   assert.equal(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),false);
@@ -188,6 +195,7 @@ try {
   await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
   const horizontalGeometry=await evaluate(`(()=>{const w=document.querySelector('.workspace'),e=document.querySelector('.editor-panel').getBoundingClientRect(),p=document.querySelector('.preview-panel').getBoundingClientRect();return {stack:w.classList.contains('md-wt-stack-fit')||w.classList.contains('md-wt-stack-scroll'),sameRow:Math.abs(e.top-p.top)<1,sameHeight:Math.abs(e.height-p.height)<1,overflow:document.documentElement.scrollWidth>innerWidth}})()`);
   assert.deepEqual(horizontalGeometry,{stack:false,sameRow:true,sameHeight:true,overflow:false});
+  assert.equal(await evaluate(`document.querySelector('.md-wt-divider').getBoundingClientRect().width`),12);
   await browser.send('Emulation.clearDeviceMetricsOverride');
   console.log('Chromium: document/iframe navigation, template selection, stacked viewport sizing, fullscreens, and horizontal layout passed');
 } catch (error) {

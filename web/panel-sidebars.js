@@ -79,7 +79,7 @@
   }
   function closeAll() { const open = sidebars.filter(s => s.isOpen()); open.forEach(s => s.close()); return open.length > 0; }
   (window.mdWorkspaceHosts ? window.mdWorkspaceHosts.on : document.addEventListener.bind(document))('keydown', event => { if (event.key === 'Escape' && closeAll()) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
-  const icons = { outline: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1', assistant: 'M4 3h13v18H4zM8 7h5M8 11h5M8 15l2 2 5-5', thumbnails: 'M6 3h13v17H6zM3 6v16h13M9 7h7v6H9zM9 16h7' };
+  const icons = { outline: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1', assistant: 'M4 3h13v18H4zM8 7h5M8 11h5M8 15l2 2 5-5', thumbnails: 'M6 3h8l4 4v14H6zM14 3v4h4' };
   window.mdPanelSidebars = { create, closeAll, icons };
   const panel = document.querySelector('.preview-panel');
   if (!panel || !preview) return;

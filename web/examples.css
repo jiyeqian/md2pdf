@@ -2,6 +2,8 @@ body.show-template-library{height:100dvh;overflow:hidden}
 .template-library-page:not([hidden]){flex:1 1 0;min-height:0;overflow:auto;background:#f7f9fc}
 .examples-main{max-width:1900px;margin:auto;padding:24px 32px 32px}
 .example-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:18px;align-items:start}
+.app-workspace-shell .example-cards{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--app-pane-gap)}
+@media(max-width:900px){.app-workspace-shell .example-cards{grid-template-columns:minmax(0,1fr)}}
 .example-card{min-width:0;overflow:hidden;border:1px solid #dfe5ed;border-radius:10px;background:#fff;container-type:inline-size}
 .example-card-heading{position:relative;height:48px;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 18px;border-bottom:1px solid #e7ebf0;background:#fff}
 .example-card-heading .type-badge{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:68px;height:26px;padding:0 8px;border-radius:6px;background:#e7edf6;color:#3a5677;font-size:11px;font-weight:600;white-space:nowrap}

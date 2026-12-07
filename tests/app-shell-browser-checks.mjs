@@ -67,7 +67,7 @@ try {
   assert.equal(await evaluate('mdEditor.getValue()'),'# 主屏恢复验收');
   await evaluate(`document.querySelector('.editor-panel [data-panel-fullscreen]').click()`);
   // Markdown uses the same export content, offering a fresh user gesture for sharing.
-  await evaluate(`document.querySelector('button[aria-label="下载 Markdown"]').click(); document.querySelector('[aria-label="保存 Markdown"] button').click()`);
+  await evaluate(`document.querySelector('button[aria-label="保存 Markdown"]').click(); document.querySelector('[aria-label="保存 Markdown"] button').click()`);
   await wait(`document.querySelector('dialog[aria-label="保存或分享文件"][open]')`);
   assert.match(await evaluate(`document.querySelector('dialog .app-file-name').textContent`),/^主屏恢复验收_.*\.md$/);
   assert.equal(await evaluate(`!!document.querySelector('dialog a[download]')`),true);

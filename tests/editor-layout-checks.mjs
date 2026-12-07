@@ -219,17 +219,16 @@ test('editor-workspace.css：紧凑图标按钮逐个换行、窄屏不溢出', 
 });
 
 // ---------------------------------------------------------------- editor-workspace.css
-test('editor-workspace.css：双全屏共享固定 viewport 模式且窄屏可用、括号平衡', () => {
+test('editor-workspace.css：双全屏共用页面外框且窄屏可用、括号平衡', () => {
   for (const token of [
     '.workspace.md-editor-workspace.editor-focus',
     '.workspace.md-editor-workspace.preview-focus',
-    'position: fixed', 'inset: 12px',
     '.editor-focus .preview-panel { display: none; }',
     '.preview-focus .editor-panel { display: none; }',
     'max-width: 900px',
   ]) assert.ok(wsCss.includes(token), '缺少：' + token);
-  assert.match(wsCss, /\.workspace\.md-editor-workspace\.editor-focus,[\s\S]*?\.workspace\.md-editor-workspace\.preview-focus\s*\{[^}]*position:\s*fixed/,
-    '两种全屏应共用同一固定 viewport 规则');
+  assert.match(wsCss, /\.workspace\.md-editor-workspace\.editor-focus,[\s\S]*?\.workspace\.md-editor-workspace\.preview-focus\s*\{[^}]*flex:\s*1 1 0/,
+    '两种全屏应填满现有页面外框');
   assert.match(wsCss, /preview-focus \.preview-panel \{ height: 100%/, '窄/全屏预览应占满高度');
   const open = (wsCss.match(/\{/g) || []).length;
   const close = (wsCss.match(/\}/g) || []).length;

@@ -13,26 +13,26 @@ test('gutter stays hidden until the user chooses to show it', () => {
   assert.equal(resolveVisible('shown'), true);
 });
 
-test('footer toggle stays aligned with the open button across visibility changes', () => {
-  let click, hidden = false, frame;
-  const style = {};
-  const button = {append(){},style:{setProperty:(key,value) => style[key] = value}, setAttribute(){}, addEventListener(type, handler){if(type === 'click') click = handler;}};
-  const footer = {prepend(){}, getBoundingClientRect:() => ({left:10})};
-  const openButton = {closest:() => null, getBoundingClientRect:() => ({left:20, width:28})};
-  const panel = {querySelector:selector => selector === '.editor-footer' ? footer : selector.includes('打开 Markdown') ? openButton : null, classList:{toggle:(name,value) => hidden = value}};
-  const context = vm.createContext({mdUi:{icon:()=>({})},document:{querySelector:() => panel, createElement:() => button, addEventListener(){}}, matchMedia:() => ({matches:false, addEventListener(){}}), localStorage:{getItem:() => null, setItem(){}}, ResizeObserver:class{observe(){} unobserve(){}}, MutationObserver:class{observe(){}}, requestAnimationFrame:callback => {frame = callback; return 1;}, addEventListener(){}});
+test('footer toggle updates accessibility and saves the chosen visibility', () => {
+  let click, hidden = false, saved;
+  const attributes = {};
+  const button = {append(){},setAttribute(key,value){attributes[key]=value;},addEventListener(type,handler){if(type==='click')click=handler;}};
+  const panel = {querySelector:() => ({prepend(){}}),classList:{toggle:(name,value)=>hidden=value}};
+  const context = vm.createContext({
+    mdUi:{icon:()=>({})},
+    document:{querySelector:()=>panel,createElement:()=>button,addEventListener(){}},
+    localStorage:{getItem:()=>null,setItem:(key,value)=>saved=value},
+  });
   vm.runInContext(source, context);
-  frame();
-  assert.equal(style['--gutter-button-slot'], '48px');
   assert.equal(hidden, true);
-  click(); frame();
+  assert.equal(attributes['aria-label'],'显示行号');
+  click();
   assert.equal(hidden, false);
-  assert.equal(style['--gutter-button-slot'], '48px');
-  frame();
-  assert.equal(style['--gutter-button-slot'], '48px');
-  click(); frame();
+  assert.equal(attributes['aria-pressed'],'true');
+  assert.equal(attributes['aria-label'],'隐藏行号');
+  assert.equal(saved,'shown');
+  click();
   assert.equal(hidden, true);
-  assert.equal(style['--gutter-button-slot'], '48px');
-  click(); frame();
-  assert.equal(style['--gutter-button-slot'], '48px');
+  assert.equal(attributes['aria-pressed'],'false');
+  assert.equal(saved,'hidden');
 });
