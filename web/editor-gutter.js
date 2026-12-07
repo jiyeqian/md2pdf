@@ -16,22 +16,6 @@
   button.type = 'button';
   button.append(global.mdUi.icon(doc, 'lines'));
   footer.prepend(button);
-  let frame = 0;
-  let buttonSlot = 28;
-  function align() {
-    frame = 0;
-    const openButton = panel.querySelector('.md-wt-toolbar [aria-label="打开 Markdown"]');
-    // 专注模式下打开按钮位于浮层，不能作为固定行号栏的对齐基准。
-    const anchorButton = openButton?.closest('.md-focus-popup') ? panel.querySelector('.md-panel-mode') : openButton;
-    const anchor = anchorButton && anchorButton.getBoundingClientRect();
-    const footerRect = footer.getBoundingClientRect();
-    // 底栏开关和顶部打开按钮共享中轴，行号宽度变化不移动开关。
-    if (anchor && anchor.width) buttonSlot = Math.max(28, (anchor.left + anchor.width / 2 - footerRect.left) * 2);
-    button.style.setProperty('--gutter-button-slot', buttonSlot + 'px');
-  }
-  function scheduleAlign() {
-    if (!frame) frame = global.requestAnimationFrame(align);
-  }
   function apply() {
     panel.classList.toggle('editor-gutters-hidden', !visible);
     button.setAttribute('aria-pressed', String(visible));
@@ -39,16 +23,12 @@
     button.setAttribute('aria-label', label);
     button.title = label;
     if (global.mdEditor && global.mdEditor.requestMeasure) global.mdEditor.requestMeasure();
-    scheduleAlign();
   }
   button.addEventListener('click', function () {
     visible = !visible;
     try { global.localStorage.setItem(storageKey, visible ? 'shown' : 'hidden'); } catch (_) { /* Keep the current session choice even without storage. */ }
     apply();
   });
-  new ResizeObserver(scheduleAlign).observe(panel);
-  new MutationObserver(scheduleAlign).observe(panel, { childList: true, subtree: true });
   doc.addEventListener('md-editor-ready', apply);
-  global.addEventListener('resize', scheduleAlign);
   apply();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

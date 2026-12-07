@@ -53,8 +53,22 @@ try {
       assert.equal(await evaluate(`${gutter}.getAttribute('aria-label')`), '显示行号');
       assert.equal(await evaluate(`document.querySelector('.editor-panel').classList.contains('editor-gutters-hidden')`), true);
       assert.deepEqual(await evaluate(`[${gutter}.querySelector('svg'),document.querySelector('#editor-assistant-toggle svg')].map(el=>el.getBoundingClientRect().width)`), [18,18]);
+      const gutterGeometry = `(() => {
+        const button=${gutter}, footer=button.closest('.editor-footer'), icon=button.querySelector('svg').getBoundingClientRect();
+        const box=footer.getBoundingClientRect(), style=getComputedStyle(button);
+        return {gaps:[icon.left-box.left,icon.top-box.top-parseFloat(getComputedStyle(footer).borderTopWidth),box.bottom-icon.bottom],
+          border:style.borderLeftWidth,background:style.backgroundColor};
+      })()`;
+      const beforeGutter = await evaluate(gutterGeometry);
+      assert.deepEqual(beforeGutter,{gaps:[6.5,6.5,6.5],border:'0px',background:'rgba(0, 0, 0, 0)'});
       await evaluate(`${gutter}.click()`);
       assert.equal(await evaluate("localStorage.getItem('md2pdf.editor.gutters')"), 'shown');
+      assert.deepEqual(await evaluate(gutterGeometry),beforeGutter);
+      assert.match(await evaluate(`document.querySelector('[data-nav-icon="templates"] path').getAttribute('d')`),/M6 8V5.*M9 5V2/);
+      assert.deepEqual(await evaluate(`(() => {
+        const svg=document.querySelector('#preview-outline-tab-thumbnails svg');
+        return [svg.getAttribute('fill'),svg.querySelector('path').getAttribute('d')];
+      })()`),['none','M6 3h8l4 4v14H6zM14 3v4h4']);
       assert.equal(await evaluate("document.querySelector('.brand-icon').getAttribute('aria-label')"), '返回编辑器');
       assert.equal(await evaluate(`${pdf}.querySelector('path').getAttribute('d').startsWith('M7 9V4h10')`), true);
       const mirror = await evaluate("document.querySelector('#preview-outline-toggle path').getAttribute('transform')");
