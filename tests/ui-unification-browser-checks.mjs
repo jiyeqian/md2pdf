@@ -64,7 +64,8 @@ try {
       await evaluate(`${gutter}.click()`);
       assert.equal(await evaluate("localStorage.getItem('md2pdf.editor.gutters')"), 'shown');
       assert.deepEqual(await evaluate(gutterGeometry),beforeGutter);
-      assert.match(await evaluate(`document.querySelector('[data-nav-icon="templates"] path').getAttribute('d')`),/M6 8V5.*M9 5V2/);
+      assert.match(await evaluate(`document.querySelector('[data-nav-icon="templates"] path').getAttribute('d')`),/M3\.5 7.*M7\.5 7V3/);
+      assert.match(await evaluate(`document.querySelector('[data-nav-icon="editor"] path').getAttribute('d')`),/M13 4H6.*M11 13l1-3/);
       assert.deepEqual(await evaluate(`(() => {
         const svg=document.querySelector('#preview-outline-tab-thumbnails svg');
         return [svg.getAttribute('fill'),svg.querySelector('path').getAttribute('d')];
