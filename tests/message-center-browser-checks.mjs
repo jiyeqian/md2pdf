@@ -59,18 +59,47 @@ try {
         const content = box('.app-page-scroll:not([hidden]) .app-page-frame > :first-child');
         return [nav.left, nav.top, nav.right, footer.top, footer.bottom, content.left, content.right, content.top];
       })()`;
+      const gutter = (left, right) => evaluate(`(() => {
+        const a=document.querySelector(${JSON.stringify(left)}).getBoundingClientRect();
+        const b=document.querySelector(${JSON.stringify(right)}).getBoundingClientRect();
+        return [a.right,b.left];
+      })()`);
       for (const width of [1440, 390]) {
         await browser.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
         await wait(`innerWidth===${width} && document.querySelector('.workspace').offsetWidth>0`);
         const original = await evaluate(shellGeometry);
+        const editorGutter = width > 900 ? await gutter('.editor-panel','.preview-panel') : null;
         for (const view of ['templates','messages','editor']) {
           await evaluate(`document.querySelector('.topbar-actions [data-view-link="${view}"]').click()`);
           await wait(`document.querySelector('.topbar-actions [data-view-link="${view}"]').getAttribute('aria-current')==='page'`);
           const current = await evaluate(shellGeometry);
           assert.ok(current.every((value,index)=>Math.abs(value-original[index])<=1), JSON.stringify({width,view,original,current}));
+          if (view === 'templates' && editorGutter) {
+            await wait(`document.querySelectorAll('.example-card').length>1`);
+            const templateGutter = await gutter('.example-card:nth-child(1)','.example-card:nth-child(2)');
+            assert.ok(templateGutter.every((value,index)=>Math.abs(value-editorGutter[index])<=1), JSON.stringify({editorGutter,templateGutter}));
+          }
         }
       }
       await browser.send('Emulation.setDeviceMetricsOverride', {width:1440,height:960,deviceScaleFactor:1,mobile:false});
+      await wait('innerWidth===1440');
+      const workspaceFrame = () => evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const box=document.querySelector('.workspace').getBoundingClientRect();resolve([box.left,box.top,box.right,box.bottom]);
+      })))`);
+      for (const focus of [false,true]) {
+        if (focus) await evaluate(`document.querySelector('.editor-panel .md-focus-toggle').click()`);
+        const split = await workspaceFrame();
+        for (const panelName of ['editor','preview']) {
+          const button = `document.querySelector('.${panelName}-panel [data-panel-fullscreen]')`;
+          await evaluate(`${button}.click()`);
+          await wait(`${button}.getAttribute('aria-pressed')==='true'`);
+          const full = await workspaceFrame();
+          assert.ok(full.every((value,index)=>Math.abs(value-split[index])<=1), JSON.stringify({focus,panelName,split,full}));
+          await evaluate(`${button}.click()`);
+          await wait(`${button}.getAttribute('aria-pressed')==='false'`);
+        }
+        if (focus) await evaluate(`document.querySelector('.editor-panel .md-focus-toggle').click()`);
+      }
       await evaluate(`mdMessages.publish({category:'editor',level:'error',text:'保存失败。',key:'save'});
         mdMessages.publish({category:'preview',level:'warning',text:'预览警告。',key:'preview'});`);
       await evaluate(`${trigger}.click()`);

@@ -172,12 +172,19 @@ try {
   await evaluate(`document.querySelector('.md-panel-mode').click()`);
   assert.ok(await evaluate(`document.querySelector('.workspace').classList.contains('panels-reversed')`),'M/P must keep exchange available in vertical layout');
   assert.ok(await evaluate(`document.querySelector('.editor-panel').getBoundingClientRect().top>document.querySelector('.preview-panel').getBoundingClientRect().top`),'exchange should reverse the vertical panel order');
+  const splitScroll = await evaluate(`(() => {
+    const page=document.querySelector('[data-view="editor"]');
+    page.scrollTop=page.scrollHeight;
+    return page.scrollTop;
+  })()`);
+  assert.ok(splitScroll>0);
   await evaluate(`document.querySelector('.editor-panel button[aria-label="Markdown 全屏写作"]').click()`);
   await wait('document.querySelector(".workspace").classList.contains("editor-focus")');
   assert.equal(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),false,'fullscreen must bypass stacked panel sizing');
   await evaluate(`document.querySelector('.editor-panel button[aria-label="退出全屏"]').click()`);
   await wait('!document.querySelector(".workspace").classList.contains("editor-focus")');
   assert.ok(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),'exit fullscreen should restore visible-height mode');
+  assert.equal(await evaluate(`document.querySelector('[data-view="editor"]').scrollTop`),splitScroll);
   await evaluate(`document.querySelector('.preview-panel button[aria-label="预览全屏"]').click()`);
   await wait('document.querySelector(".workspace").classList.contains("preview-focus")');
   assert.equal(await evaluate(`document.querySelector('.workspace').classList.contains('md-wt-stack-scroll')`),false);

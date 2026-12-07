@@ -25,7 +25,7 @@
   var PREVIEW_FOCUS_CLASS = 'preview-focus'; // 预览全屏
   var MIN_EDITOR = 300;                    // 与 app.css 的 minmax(300px, …) 对齐
   var MIN_PREVIEW = 380;                   // 与 app.css 的 minmax(380px, …) 对齐
-  var DIVIDER = 12;                        // 与 CSS 变量 --md-wt-divider 对齐
+  var DIVIDER = 12;                        // 与 CSS 变量 --app-pane-gap 对齐
   var CURSOR_DEBOUNCE = 200;
   var EDITOR_BASE_FONT = 13;               // 与 editor-core 主题 '&': { fontSize: '13px' } 对齐
   var ZOOM_MIN = 20, ZOOM_MAX = 200, ZOOM_STEP = 5, ZOOM_DEFAULT = 100;
@@ -1146,7 +1146,7 @@
   }
 
   // ---------------------------------------------------------------- 全屏（Markdown / 预览）
-  // 两种全屏共用同一固定 viewport 面板模式：只切换工作区状态类，互斥，
+  // 两种全屏共用页面外框，只切换工作区状态类，互斥，
   // 且不触碰 iframe 的 srcdoc 或编辑器实例，因此进出全屏都不重载、不丢状态。
   function nextFullscreenMode(current, requested) {
     return current === requested ? null : requested;
@@ -1173,6 +1173,7 @@
     } else finishFullscreen(id, null);
   }
 
+  var splitViewScrollTop = 0;
   function finishFullscreen(id, position) {
     if (!pendingLayout || pendingLayout.id !== id) return;
     var pending = pendingLayout;
@@ -1180,11 +1181,14 @@
     if (pending.previous !== 'editor' && position) lastPreviewPosition = position;
     position = pending.previous === 'editor' ? lastPreviewPosition : position;
     var mode = pending.mode;
+    var page = workspace.closest('.app-page-scroll');
+    if (page && !pending.previous && mode) splitViewScrollTop = page.scrollTop;
     var editorOn = mode === 'editor';
     var previewOn = mode === 'preview';
     workspace.classList.toggle(FOCUS_CLASS, editorOn);
     workspace.classList.toggle(PREVIEW_FOCUS_CLASS, previewOn);
     updateStackLayout();
+    if (page && pending.previous && !mode) page.scrollTop = splitViewScrollTop;
     if (editorFullscreenBtn) {
       editorFullscreenBtn.setAttribute('aria-pressed', String(editorOn));
       editorFullscreenBtn.textContent = '';
