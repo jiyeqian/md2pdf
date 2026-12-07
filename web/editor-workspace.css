@@ -11,9 +11,9 @@
 .workspace.md-editor-workspace {
   min-height: 360px;
   height: max(360px, var(--md-wt-available-height, calc(100dvh - 116px)));
-  --md-wt-divider: 10px;
+  --md-wt-divider: 12px;
   --md-wt-editor-width: 1fr;
-  column-gap: 10px;
+  column-gap: 0;
   grid-template-columns: minmax(300px, var(--md-wt-editor-width)) var(--md-wt-divider) minmax(380px, 1fr);
 }
 

@@ -25,7 +25,7 @@
   var PREVIEW_FOCUS_CLASS = 'preview-focus'; // 预览全屏
   var MIN_EDITOR = 300;                    // 与 app.css 的 minmax(300px, …) 对齐
   var MIN_PREVIEW = 380;                   // 与 app.css 的 minmax(380px, …) 对齐
-  var DIVIDER = 10;                        // 与 CSS 变量 --md-wt-divider 对齐
+  var DIVIDER = 12;                        // 与 CSS 变量 --md-wt-divider 对齐
   var CURSOR_DEBOUNCE = 200;
   var EDITOR_BASE_FONT = 13;               // 与 editor-core 主题 '&': { fontSize: '13px' } 对齐
   var ZOOM_MIN = 20, ZOOM_MAX = 200, ZOOM_STEP = 5, ZOOM_DEFAULT = 100;

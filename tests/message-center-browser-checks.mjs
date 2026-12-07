@@ -53,6 +53,24 @@ try {
 
       const trigger = 'document.querySelector(".md-messages-trigger")';
       const panel = 'document.querySelector("#md-messages-panel")';
+      const shellGeometry = `(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const nav = box('.topbar-actions'), footer = box('.app-bottom');
+        const content = box('.app-page-scroll:not([hidden]) .app-page-frame > :first-child');
+        return [nav.left, nav.top, nav.right, footer.top, footer.bottom, content.left, content.right, content.top];
+      })()`;
+      for (const width of [1440, 390]) {
+        await browser.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
+        await wait(`innerWidth===${width} && document.querySelector('.workspace').offsetWidth>0`);
+        const original = await evaluate(shellGeometry);
+        for (const view of ['templates','messages','editor']) {
+          await evaluate(`document.querySelector('.topbar-actions [data-view-link="${view}"]').click()`);
+          await wait(`document.querySelector('.topbar-actions [data-view-link="${view}"]').getAttribute('aria-current')==='page'`);
+          const current = await evaluate(shellGeometry);
+          assert.ok(current.every((value,index)=>Math.abs(value-original[index])<=1), JSON.stringify({width,view,original,current}));
+        }
+      }
+      await browser.send('Emulation.setDeviceMetricsOverride', {width:1440,height:960,deviceScaleFactor:1,mobile:false});
       await evaluate(`mdMessages.publish({category:'editor',level:'error',text:'保存失败。',key:'save'});
         mdMessages.publish({category:'preview',level:'warning',text:'预览警告。',key:'preview'});`);
       await evaluate(`${trigger}.click()`);
@@ -60,6 +78,7 @@ try {
       assert.equal(await evaluate('document.title'), '消息中心 · md2pdf');
       assert.equal(await evaluate(`${panel}.querySelector('.md-messages-strip [data-filter="source"][data-value="cloud"]').textContent`), '侧边栏');
       assert.ok(await evaluate(`${panel}.textContent.includes('保存失败。') && ${panel}.textContent.includes('预览警告。')`));
+      assert.ok(await evaluate(`${panel}.querySelector('.md-messages-level') && !${panel}.querySelector('.md-messages-level .md-message-level-icon')`));
       assert.ok(await evaluate(`${panel}.querySelector('[data-unread=true]') && !${panel}.querySelector('[data-unread=true]').textContent.includes('未读')`));
       assert.ok(await evaluate(`${trigger}.getAttribute('aria-current') === 'page' && !${panel}.querySelector('h2, select')`));
       await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0});

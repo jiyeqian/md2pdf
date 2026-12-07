@@ -5,7 +5,7 @@ html.app-standalone .topbar {
   padding-left: max(var(--app-inset), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-inset), env(safe-area-inset-right, 0px));
 }
-html.app-standalone main.editor-main,
+html.app-standalone .app-workspace-shell .app-page-frame,
 html.app-standalone .app-bottom {
   padding-left: max(var(--app-inset), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-inset), env(safe-area-inset-right, 0px));

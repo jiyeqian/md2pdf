@@ -193,6 +193,22 @@ main.editor-main{width:100%;max-width:none;margin:0 auto;padding:10px var(--app-
 @media(max-width:480px){:root{--md-menu-icon-inset:6px}}
 @media(max-width:700px){:root{--app-inset:12px}main.editor-main{padding-top:8px;padding-bottom:8px}}
 
+/* Keep navigation and status anchored while each page manages its own scroll position. */
+body.app-workspace-shell { --app-inset:12px; --app-page-block:8px; height:100dvh; overflow:hidden; }
+.app-workspace-shell .app-page-scroll { flex:1 1 0; min-height:0; overflow:auto; scrollbar-gutter:stable; }
+.app-workspace-shell .app-page-frame { width:100%; max-width:none; margin:0; padding:var(--app-page-block) var(--app-inset); }
+.app-workspace-shell .app-bottom { grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); grid-template-rows:28px; }
+.app-workspace-shell .app-bottom-center, .app-workspace-shell .app-bottom-center .privacy { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.app-workspace-shell #app-resource-status > button { min-width:0; max-width:100%; }
+.app-workspace-shell #app-resource-status .md-status-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:700px) {
+  body.app-workspace-shell { --app-inset:8px; --app-page-block:6px; }
+  .app-workspace-shell .app-bottom { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:16px 28px; }
+  .app-workspace-shell #analytics-slot { grid-area:1 / 1; justify-self:start; }
+  .app-workspace-shell .app-release { grid-area:1 / 2; justify-self:end; }
+  .app-workspace-shell .app-bottom-center { grid-column:1 / -1; grid-row:2; width:100%; }
+}
+
 /* 国家标准固定排版，预览工具栏仅保留打开文件与模板选择。 */
 .preview-toolbar[data-document-type="gb"] > .toolbar-field:not([data-control="type"]) { display: none !important; }
 
