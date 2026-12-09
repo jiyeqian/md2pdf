@@ -1,4 +1,5 @@
 import { formatOneDriveSize } from './onedrive-ui.mjs';
+import { openUrlMarkdownDialog } from './url-markdown-dialog.mjs';
 import { openDraftStore, DraftConflict } from './draft-store.mjs';
 
 const signature = record => JSON.stringify([record.md, record.opts, record.templateId, record.previewType, record.filename]);
@@ -221,7 +222,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     // Use the work area when there is too little room to browse below the trigger.
     const rowHeight = results?.firstElementChild?.offsetHeight || 0;
     menu.style.setProperty('--md-drafts-min-results', rowHeight + 'px');
-    if (results && results.clientHeight < Math.min(results.scrollHeight, 2 * rowHeight)) {
+    if (results && (menu.scrollHeight > menu.clientHeight + 1 ||
+        (results.children.length <= 2 && results.scrollHeight > results.clientHeight))) {
       menuTop = workTop;
       menu.style.maxHeight = Math.max(0, bottom - menuTop) + 'px';
     }
@@ -390,6 +392,17 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.replaceChildren(
       button('从本地打开', () => { closeMenu(); input.click(); }),
       button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
+      button('从链接打开…', () => {
+        const anchor = trigger;
+        closeMenu();
+        openUrlMarkdownDialog({
+          document:anchor.ownerDocument, anchor,
+          openFile: async ({text, filename}) => {
+            await replace({md:text, filename, opts:{}, templateId:'', previewType:''});
+            state('已从链接打开 Markdown。');
+          },
+        });
+      }),
       toolbar, search, results, footer,
     );
     renderResults();

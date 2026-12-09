@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 从链接打开 Markdown
+
+「打开 Markdown → 从链接打开…」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。
+
+本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
+
 ## 本地草稿列表全选
 
 「打开 Markdown」的草稿组标题提供全选、部分选中和取消全选；全选覆盖当前筛选结果，包括滚动区外的匹配项。不改变筛选外已选择项，删除前明确提示未显示的数量。手机先进入「选择」才出现勾选控件。标题与文件名同字体并与打开入口同列，圆圈保留窄栏，初始仅随标题区悬停或键盘聚焦显示；已有选中时显示状态。搜索与删除同列，搜索图标不加底色。组内用淡分割线，底部和顶部保留相同内边距。
