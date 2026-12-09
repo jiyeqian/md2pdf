@@ -87,7 +87,7 @@ else
   bad "缺少 tests/checks.mjs"
 fi
 
-( cd "$TARGET" && node --test tests/skill-install-checks.mjs ) || FAIL=1
+( cd "$TARGET" && node --test tests/skill-install-checks.mjs tests/url-markdown-checks.mjs ) || FAIL=1
 ( cd "$TARGET" && npm run test:config ) || FAIL=1
 ( cd "$TARGET" && npm run test:analytics ) || FAIL=1
 

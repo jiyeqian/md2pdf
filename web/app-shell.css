@@ -22,4 +22,5 @@ html.app-standalone .app-workspace-shell.md-focus-mode main.editor-main {
   padding-bottom: max(var(--app-page-block), env(safe-area-inset-bottom, 0px));
 }
 .app-file-name { overflow-wrap: anywhere; }
+.app-file-name:focus { outline: none; }
 .app-file-actions a { display: inline-flex; align-items: center; text-decoration: none; padding: 9px 16px; border-radius: 7px; font-size: 13px; }

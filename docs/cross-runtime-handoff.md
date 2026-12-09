@@ -1,5 +1,23 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 主屏模式文件分享弹窗
+
+文件分享弹窗初次打开时聚焦文件名，不再主动高亮「分享…」；用 Tab 仍可依次访问取消、下载和分享，按键选中的按钮保留焦点外框。两版共用弹窗行为，不改下载、分享或渲染逻辑。
+
+在任务工作树运行 `node tests/app-shell-browser-checks.mjs`。iPhone 真机验收需使用部署了此改动的服务器版，从主屏打开 md2pdf，生成 PDF 后核对弹窗初始无蓝色外圈，再点「分享…」确认系统分享面板可以打开。
+
+## 从链接打开 Markdown
+
+「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示原因。
+
+本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
+
+## 本地草稿列表全选
+
+「打开 Markdown」的草稿组标题提供全选、部分选中和取消全选；全选覆盖当前筛选结果，包括滚动区外的匹配项。不改变筛选外已选择项，删除前明确提示未显示的数量。手机先进入「选择」才出现勾选控件。标题与文件名同字体并与打开入口同列，圆圈保留窄栏，初始仅随标题区悬停或键盘聚焦显示；已有选中时显示状态。搜索与删除同列，搜索图标不加底色。组内用淡分割线，底部和顶部保留相同内边距。
+
+在任务 worktree 运行 `node tests/local-drafts-browser-checks.mjs`，覆盖服务器版和静态版。手动验收从 `http://localhost:3000/` 打开「打开 Markdown」，测试单选、全选、搜索后全选及取消，并核对窄屏对齐和底部留白。可取消删除确认，不用删除实际草稿。
+
 ## 服务器版 iPhone 主屏图标
 
 分享网关可能拒绝 iOS 单独请求同源图标。无法为网关配置仅图标的放行规则时，在服务器启动环境中设置 `MD2PDF_TOUCH_ICON_URL=https://md2pdf.qianjiye.de/icons/app-180.png`，并重启服务器。该地址必须是无需登录、无需 Cookie 的公开 HTTPS PNG；默认不设置，继续使用本地 PNG。只替换服务器版页面的 `apple-touch-icon`，不改变分享鉴权、manifest、主屏启动路径或静态版。

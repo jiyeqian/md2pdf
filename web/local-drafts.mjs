@@ -1,4 +1,5 @@
 import { formatOneDriveSize } from './onedrive-ui.mjs';
+import { openUrlMarkdownDialog } from './url-markdown-dialog.mjs';
 import { openDraftStore, DraftConflict } from './draft-store.mjs';
 
 const signature = record => JSON.stringify([record.md, record.opts, record.templateId, record.previewType, record.filename]);
@@ -130,10 +131,11 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       closeMenu(true);
     });
   }
-  async function remove(records, multiple = false) {
+  async function remove(records, multiple = false, hiddenCount = 0) {
     const current = records.find(record => record.id === active?.id);
+    const notes = [current && '包含当前草稿', hiddenCount && `含 ${hiddenCount} 份未显示`].filter(Boolean);
     const message = multiple
-      ? `确认删除所选 ${records.length} 份本地草稿${current ? '（包含当前草稿）' : ''}？`
+      ? `确认删除所选 ${records.length} 份本地草稿${notes.length ? '（' + notes.join('，') + '）' : ''}？`
       : current ? `当前正在编辑“${current.title}”，确认删除？` : `确认删除草稿“${records[0].title}”？`;
     if (!await confirmDelete(message)) return;
     await enqueue(async () => {
@@ -219,7 +221,9 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     menu.style.maxHeight = Math.max(0, bottom - menuTop) + 'px';
     // Use the work area when there is too little room to browse below the trigger.
     const rowHeight = results?.firstElementChild?.offsetHeight || 0;
-    if (results && results.clientHeight < Math.min(results.scrollHeight, 2 * rowHeight)) {
+    menu.style.setProperty('--md-drafts-min-results', rowHeight + 'px');
+    if (results && (menu.scrollHeight > menu.clientHeight + 1 ||
+        (results.children.length <= 2 && results.scrollHeight > results.clientHeight))) {
       menuTop = workTop;
       menu.style.maxHeight = Math.max(0, bottom - menuTop) + 'px';
     }
@@ -272,7 +276,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const toolbar = document.createElement('div');
     toolbar.className = 'md-drafts-heading md-drafts-toolbar';
     const heading = document.createElement('span');
-    heading.textContent = `已保存本地草稿 · ${records.length}`;
+    heading.className = 'md-drafts-count';
     const searchToggle = button('', () => {
       searchOpen = !searchOpen;
       search.hidden = !searchOpen;
@@ -297,8 +301,23 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       syncSelection();
     });
     select.className = 'md-draft-touch-select';
-    toolbar.append(heading);
-    if (records.length) toolbar.append(searchToggle, select);
+    let matches = [];
+    const selectAll = selectionControl(() => {
+      if (!matches.length) return;
+      const allSelected = matches.every(record => selection.has(record.id));
+      for (const record of matches) {
+        if (allSelected) selection.delete(record.id);
+        else if (!selection.has(record.id)) selectRecord(record);
+      }
+      syncSelection();
+    });
+    selectAll.classList.add('md-draft-select-all');
+    selectAll.setAttribute('aria-label', '选择列表中的全部草稿');
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'md-drafts-title-group';
+    titleGroup.append(selectAll, heading);
+    toolbar.append(titleGroup);
+    if (records.length) toolbar.append(select, searchToggle);
     const search = document.createElement('input');
     search.type = 'search'; search.className = 'md-drafts-search'; search.id = 'md-drafts-search';
     search.hidden = !records.length || !searchOpen;
@@ -306,13 +325,19 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const results = document.createElement('div');
     results.className = 'md-draft-results';
     const removeSelected = button('', () => {
-      if (selection.size) return remove([...selection.values()], true);
+      if (selection.size) return remove([...selection.values()], true, hiddenSelectionCount());
     });
     removeSelected.className = 'md-drafts-clear';
     const footer = document.createElement('div');
     footer.className = 'md-drafts-footer';
     footer.append(removeSelected);
 
+    function selectRecord(record) {
+      selection.set(record.id, {id:record.id, version:record.version, title:record.title});
+    }
+    function hiddenSelectionCount() {
+      return selection.size - matches.filter(record => selection.has(record.id)).length;
+    }
     function syncSelection() {
       menu.dataset.selectDrafts = String(selectionMode);
       select.textContent = selectionMode ? '取消选择' : '选择';
@@ -320,29 +345,41 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       for (const control of results.querySelectorAll('[data-draft-select]')) {
         control.setAttribute('aria-checked', String(selection.has(control.dataset.draftSelect)));
       }
-      removeSelected.textContent = `删除所选 ${selection.size} 份`;
+      const matchedSelected = matches.filter(record => selection.has(record.id)).length;
+      const checked = !matchedSelected ? 'false' : matchedSelected === matches.length ? 'true' : 'mixed';
+      selectAll.disabled = !matches.length;
+      selectAll.setAttribute('aria-checked', checked);
+      selectAll.setAttribute('aria-label', checked === 'true' ? '取消选择列表中的全部草稿' : '选择列表中的全部草稿');
+      selectAll.firstElementChild.textContent = checked === 'mixed' ? '−' : '✓';
+      const hidden = selection.size - matchedSelected;
+      removeSelected.textContent = `删除所选 ${selection.size} 份${hidden ? '（含 ' + hidden + ' 份未显示）' : ''}`;
       footer.hidden = removeSelected.hidden = !selection.size;
       positionMenu();
     }
-    function checkbox(record) {
-      const control = button('', () => {
-        if (selection.has(record.id)) selection.delete(record.id);
-        else selection.set(record.id, {id:record.id, version:record.version, title:record.title});
-        syncSelection();
-      });
+    function selectionControl(action) {
+      const control = button('', action);
       const mark = document.createElement('span');
       mark.textContent = '✓';
       mark.setAttribute('aria-hidden','true');
       control.append(mark);
       control.className = 'md-draft-select';
-      control.dataset.draftSelect = record.id;
       control.setAttribute('role','checkbox');
+      return control;
+    }
+    function checkbox(record) {
+      const control = selectionControl(() => {
+        if (selection.has(record.id)) selection.delete(record.id);
+        else selectRecord(record);
+        syncSelection();
+      });
+      control.dataset.draftSelect = record.id;
       control.setAttribute('aria-label', `选择草稿“${record.title}”`);
       return control;
     }
     function renderResults() {
       const query = searchText.trim().normalize('NFKC').toLocaleLowerCase();
-      const matches = query ? records.filter(record => record.title.normalize('NFKC').toLocaleLowerCase().includes(query)) : records;
+      matches = query ? records.filter(record => record.title.normalize('NFKC').toLocaleLowerCase().includes(query)) : records;
+      heading.textContent = query ? `找到 ${matches.length} 份草稿` : `已保存本地草稿 ${records.length} 份`;
       results.replaceChildren(...matches.map(record => draftRow(record, checkbox)));
       if (!matches.length) results.append(emptyList(query ? '没有匹配的草稿' : '暂无已保存本地草稿'));
       syncSelection();
@@ -354,6 +391,17 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     });
     menu.replaceChildren(
       button('从本地打开', () => { closeMenu(); input.click(); }),
+      button('从链接打开', () => {
+        const anchor = trigger;
+        closeMenu();
+        openUrlMarkdownDialog({
+          document:anchor.ownerDocument, anchor,
+          openFile: async ({text, filename}) => {
+            await replace({md:text, filename, opts:{}, templateId:'', previewType:''});
+            state('已从链接打开 Markdown。');
+          },
+        });
+      }),
       button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
       toolbar, search, results, footer,
     );

@@ -41,6 +41,9 @@ import { bindAppUpdates } from './manual-update.mjs';
     dialog.setAttribute('aria-label', '保存或分享文件');
     const name = document.createElement('p');
     name.className = 'app-file-name';
+    // Start on the filename, not an action; keep the buttons' keyboard focus outlines.
+    name.tabIndex = -1;
+    name.autofocus = true;
     name.textContent = file.name;
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
@@ -78,7 +81,7 @@ import { bindAppUpdates } from './manual-update.mjs';
     dialog.append(name, status, actions);
     document.body.append(dialog);
     dialog.showModal();
-    share.focus();
+    if (document.activeElement !== name) name.focus({ preventScroll: true });
     return true;
   }
   if (!window.__MD2PDF_STATIC_BASE__) bindAppUpdates({
