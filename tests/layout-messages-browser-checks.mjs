@@ -173,4 +173,3 @@ try {
   await new Promise(r=>staticServer.close(r));
   await rm(temp,{recursive:true,force:true});
 }
-
