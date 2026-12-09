@@ -72,6 +72,12 @@ function setMessage(tone, text) {
 
 }
 
+function showOperation(id, node, tone = 'error') {
+  node.hidden = false;
+  node.setAttribute('data-tone', tone);
+  window.mdStatus?.operation(id, {node});
+}
+
 function reportFailure(text) {
   window.mdStatus?.set('editor', 'doi', text, {level:'error'});
 }
@@ -297,7 +303,7 @@ function submitResolve() {
   var raw = els.input.value;
   var doi = normalizeDoi(raw);
   if (!doi) {
-    setMessage('error', '无法识别该 DOI，请检查输入（支持 10.xxxx/xxxx、doi: 前缀与 doi.org 链接）。');
+    showOperation('doi-invalid', els.message);
     els.input.focus();
     return;
   }
@@ -370,7 +376,7 @@ function commitResult(prefix) {
     state.stale = true;
     els.recapture.hidden = false;
     els.retry.hidden = false;
-    setMessage('warn', guard.message + (warnings ? ' 提示：' + warnings : ''));
+    showOperation('doi-insert', els.message, 'warn');
     return;
   }
   var plan = planCitation({
@@ -380,7 +386,7 @@ function commitResult(prefix) {
     bibtex: state.result ? state.result.bibtex : null
   });
   if (!plan.ok) {
-    setMessage('error', plan.message);
+    showOperation(plan.reason === 'invalid-doi' ? 'doi-invalid' : 'doi-insert', els.message, plan.reason === 'invalid-doi' ? 'error' : 'warn');
     els.retry.hidden = false;
     return;
   }
@@ -401,7 +407,7 @@ function insertWith(bibtex, onlyDoi) {
   if (onlyDoi) {
     var doi = normalizeDoi(els.input.value);
     if (!doi) {
-      setMessage('error', '无法识别该 DOI，请先填写正确的 DOI 或 DOI 链接。');
+      showOperation('doi-invalid', els.message);
       return;
     }
     state.doi = doi;
@@ -426,14 +432,13 @@ function submitManual() {
   if (!api) { reportFailure('编辑器尚未就绪，请稍后再试。'); return; }
   var doi = normalizeDoi(els.input.value);
   if (!doi) {
-    setMessage('error', '无法识别该 DOI，请先填写正确的 DOI 或 DOI 链接。');
+    showOperation('doi-invalid', els.message);
     els.input.focus();
     return;
   }
   var check = validateManualBibtex(els.manual.value, doi);
   if (!check.ok) {
-    els.manualError.hidden = false;
-    els.manualError.textContent = check.error;
+    showOperation('doi-bibtex', els.manualError);
     els.manual.focus();
     return;
   }

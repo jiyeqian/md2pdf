@@ -15,7 +15,7 @@ import { prepareGbBodyLayout, finalizeGbBodyLayout } from './gb-body-layout.mjs'
 import { prepareGbBodyAudit, finalizeGbBodyAudit } from './gb-body-audit.mjs';
 import { applyGbEquations, finalizeGbEquations, GB_EQUATION_CSS } from './gb-equations.mjs';
 import { prepareGbFootnotes } from './gb-footnotes.mjs';
-import { installPagedLayout } from './paged-layout.mjs';
+import { installPagedLayout, fitMermaidDiagrams } from './paged-layout.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { paperAuthorsHtml } from './paper-authors.mjs';
 import { detectProfile } from './profiles.mjs';
 import { resolveNumberScheme } from './numbering.mjs';
-import { parseFrontmatter, resolveDocumentOptions } from './config.mjs';
+import { parseFrontmatter, resolveDocumentOptions, LEGACY_BIBLIOGRAPHY_WARNING } from './config.mjs';
 import { stampPagedLists, finalizePagedCounters } from './paged-counters.mjs';
 // 对外仍导出 defaultOptions（运行选项的空壳），方便旧调用方继续引用。
 export { defaultOptions } from './options.mjs';
@@ -973,7 +973,8 @@ export async function render(src, options = {}, context = {}) {
   }
 
   let html;
-  let formatSourceIds = [];
+  let formatSourceIds = [], sourceMap;
+  const layoutDiagnostics = [];
   // Provenance is issued only for unchanged top-level paragraphs, from the
   // actual token objects subsequently passed to the parser.
   const canIdentifyParagraphs = context.webSafe && context.formatProvenance === true
@@ -983,7 +984,7 @@ export async function render(src, options = {}, context = {}) {
     const inlineSafe = list => list.every(token => ['text', 'strong', 'em', 'del', 'link', 'safeInlineHtml', 'gbPageFootnote'].includes(token.type) && (token.type !== 'link' || /^\[/.test(token.raw))
       && (!token.tokens || inlineSafe(token.tokens)));
     if (tokens.map(token => token.raw).join('') === lexBody) {
-      const map = buildContentSourceMap(src, { type: profile.gbDoc ? 'gb' : profile.type });
+      const map = sourceMap = buildContentSourceMap(src, { type: profile.gbDoc ? 'gb' : profile.type });
       const byRange = new Map();
       for (const item of map) {
         const key = item.from + ':' + item.to;
@@ -1035,15 +1036,32 @@ export async function render(src, options = {}, context = {}) {
 
   const common=prepareContentHeadings(html,profile.gbDoc);
   html=common.html;
-  if(!profile.gbDoc && orderedFootnotes.length && !common.roles.has('bibliography')) warnings.push('存在文献引用，但未声明 role=bibliography；文献列表未生成。');
+  if (warnings.includes(LEGACY_BIBLIOGRAPHY_WARNING)) layoutDiagnostics.push({code:'legacy-bibliography',message:LEGACY_BIBLIOGRAPHY_WARNING});
+  if(!profile.gbDoc && orderedFootnotes.length && !common.roles.has('bibliography')) {
+    const message = '存在文献引用，但未声明 role=bibliography；文献列表未生成。';
+    warnings.push(message);
+    layoutDiagnostics.push({code:'missing-bibliography',message});
+  }
   if (profile.gbDoc) {
     // Code examples are literal, including references to identifiers not in the document.
     html = html.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1>/g, code => code.replace(/\u0002REF(\d+)\u0002/g, (_,i)=>esc('\\ref{' + refStore[+i] + '}')));
     const headings=[...html.matchAll(/<h([2-6])[^>]*>([\s\S]*?)<\/h\1>/g)].map(m=>({level:+m[1],text:decodeHeadingText(stripTags(m[2]))}));
+    if (context.webSafe) {
+      sourceMap ||= buildContentSourceMap(src, {type:'gb'});
+      const candidates = sourceMap.filter(item => item.kind === 'heading' && /^h[2-6]$/.test(item.tag) && !['abstract','keywords'].includes(item.role));
+      if (candidates.length === headings.length && candidates.every((item,i)=>item.tag === 'h'+headings[i].level)) {
+        headings.forEach((heading,i)=>{
+          const visible = heading.text.replace(HEADING_ATTRIBUTES, '').trim().replace(/\s+/g,' ');
+          if (candidates[i].text === visible) heading.line = candidates[i].line;
+        });
+      }
+    }
     const sections=gbSectionCatalog(headings, { jjf: profile.jjfDoc });
     const issues=gbSectionDiagnostics(headings,{tocEnabled:useToc,referenceLine:orderedFootnotes.length ? 1 : undefined},sections);
     if (issues.some(d=>d.code==='gb-section-duplicate')) throw Object.assign(new Error(issues.find(d=>d.code==='gb-section-duplicate').message),{status:400});
-    warnings.push(...issues.filter(d => !profile.jjfDoc || !['gb-section-title', 'gb-appendix-subtitle'].includes(d.code)).map(d=>d.message));
+    const notices = issues.filter(d => !profile.jjfDoc || !['gb-section-title', 'gb-appendix-subtitle'].includes(d.code));
+    warnings.push(...notices.map(d=>d.message));
+    layoutDiagnostics.push(...notices.map(({code,message,line})=>({code,message,...(line > 0 && !code.startsWith('gb-missing-') ? {line} : {})})));
     html = prepareGbHeadingTargets(html,sections);
   }
 
@@ -1052,8 +1070,8 @@ export async function render(src, options = {}, context = {}) {
     ? { html, refs: new Map() }
     : numberFloats(html, profile.gbDoc, profile.jjfDoc);
   html = floats.html;
-  // The editor accepts ordinary Mermaid fences without requiring a CLI figure caption.
-  if (context.webSafe) html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
+  // Bare Mermaid fences and captioned figures share the same rendering in CLI and Web.
+  html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
 
   const restoreReferences = html => html.replace(/\u0002REF(\d+)\u0002/g, (m, i) => {
     const key = refStore[+i], info = floats.refs.get(key);
@@ -1274,11 +1292,14 @@ export async function render(src, options = {}, context = {}) {
   const fill = (tpl, map) => Object.entries(map).reduce(
     (s, [k, v]) => s.split(k).join(v), tpl);
 
+  const printableWidth = ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96/25.4;
+  const printableHeight = ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96/25.4;
   const mermaidUrl = pathToFileURL(path.join(ROOT, 'vendor', 'mermaid', 'mermaid.min.js')).href;
   const mermaidScript = hasMermaid ? [
     '<script src="' + mermaidUrl + '"></script>',
     '<script>',
     'window.__md2pdfMermaidReady = false;',
+    'window.__md2pdfFitMermaid = ' + fitMermaidDiagrams.toString() + ';',
     'try {',
     // 用文档主题的 CSS 变量驱动 mermaid 配色/字体（elegant / minimal 自动适配）
     fontPlan.checks.length ? '  var cs = getComputedStyle(document.querySelector("main") || document.body);' : '  var cs = getComputedStyle(document.documentElement);',
@@ -1302,7 +1323,7 @@ export async function render(src, options = {}, context = {}) {
     '      edgeLabelBackground: v("--paper")',
     '    }',
     '  });',
-    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
+    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { ' + (profile.gbDoc ? '' : 'window.__md2pdfFitMermaid(' + printableWidth + ', ' + printableHeight + '); ') + 'window.__md2pdfMermaidReady = true; })',
     '    .catch(function () { window.__md2pdfMermaidReady = true; });',
     '} catch (e) { window.__md2pdfMermaidReady = true; }',
     '</script>',
@@ -1347,7 +1368,7 @@ export async function render(src, options = {}, context = {}) {
     '  function run() {',
     '    if (!depsReady()) { setTimeout(run, 50); return; }',
     '    try {',
-    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit(' + effMarginBottom + (profile.jjfDoc ? ', 1' : '') + ');\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
+    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit(' + effMarginBottom + (profile.jjfDoc ? ', 1' : '') + ');\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : printableHeight) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + printableWidth + ', ' + profile.gbDoc + ');',
     profile.gbDoc ? '' : '      stampPagedLists();',
     '      window.PagedPolyfill.preview()',
     '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + (profile.jjfDoc ? 'finalizeGbTableRules(true); ' : 'finalizeGbTableRules(); ') + 'finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
@@ -1459,7 +1480,7 @@ export async function render(src, options = {}, context = {}) {
   const headerTemplate = showHeader ? `<div style="width:100%;font-size:8px;color:#8a8578;display:flex;padding:0 12mm;">${['Left', 'Center', 'Right'].map(side => `<span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:${side.toLowerCase()};">${esc(eff['header' + side] || '')}</span>`).join('')}</div>` : '<span></span>';
 
   const assetHtml = value => context.assetBase ? value.replaceAll(pathToFileURL(ROOT + path.sep).href, context.assetBase.replace(/\/$/, '') + '/') : value;
-  return { title, warnings, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
+  return { title, warnings, layoutDiagnostics, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),

@@ -766,7 +766,7 @@ export function provideCompletions(context, analysis) {
   const before = text.slice(0, pos);
   const templateType = context.templateType || analysis.templateType;
   const gbSyntax = usesStandardSyntax(templateType);
-  const fields = frontmatterCompletions(text, pos, context.frontmatterValues);
+  const fields = frontmatterCompletions(text, pos, context.frontmatterValues, context.frontmatterCatalogFailed);
   if (fields) return fields;
   {
     const heading = /(?:^|\n) {0,3}(#{2,6}) [^\n{}]*\{([^{}]*)$/.exec(before);
@@ -897,7 +897,7 @@ function firstLine(text) {
   return s.length > 60 ? s.slice(0, 57) + '…' : s;
 }
 
-function frontmatterCompletions(text, pos, catalog = {}) {
+function frontmatterCompletions(text, pos, catalog = {}, catalogFailed = false) {
   const lines = text.split('\n');
   if (!/^\uFEFF?---\s*$/.test(lines[0])) return null;
   let end = -1;
@@ -934,7 +934,12 @@ function frontmatterCompletions(text, pos, catalog = {}) {
     }
   }
   if (values) {
-    if (!values.length) return null;
+    if (!values.length) {
+      const field = valueMatch && canonicalFrontmatterField(valueMatch[1]);
+      if (catalogFailed && ['chapterStart','theme','type','numberScheme'].includes(field))
+        return {from:pos, options:[{label:'候选值未加载。', guide:'可直接手动输入。'}]};
+      return null;
+    }
     if (!/^[^\s:#{}[\],]*$/.test(typedValue) || !/^[^\s:#{}[\],]*[ \t]*$/.test(suffix)) return null;
     const lower = typedValue.toLowerCase();
     const separator = valueMatch && prefix[valueMatch[1].length + 1] !== ' ' && prefix[valueMatch[1].length + 1] !== '\t' ? ' ' : '';

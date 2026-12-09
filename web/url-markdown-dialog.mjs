@@ -1,6 +1,6 @@
-import { urlMarkdownAddress } from './url-markdown.mjs';
+import { urlMarkdownAddress, urlMarkdownFailures } from './url-markdown.mjs';
 
-export function openUrlMarkdownDialog({ document, anchor, openFile }) {
+export function openUrlMarkdownDialog({ document, anchor, openFile, reportFailure }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'template-confirm md-url-markdown';
   dialog.setAttribute('aria-label', '从链接打开');
@@ -16,20 +16,49 @@ export function openUrlMarkdownDialog({ document, anchor, openFile }) {
   status.className = 'md-url-markdown-status';
   status.setAttribute('role', 'alert');
   status.hidden = true;
+  const result = document.createElement('button');
+  result.type = 'button';
+  result.className = 'md-url-markdown-result';
+  const details = document.createElement('div');
+  details.hidden = true;
+  const advice = document.createElement('p');
+  const actions = document.createElement('div');
+  actions.className = 'template-confirm-actions';
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'template-confirm-cancel';
+  back.textContent = '返回';
+  actions.append(back);
+  details.append(advice, actions);
+  function backToInput() {
+    details.hidden = true;
+    input.hidden = status.hidden = false;
+    result.focus({preventScroll:true});
+  }
+  result.addEventListener('click', () => {
+    input.hidden = status.hidden = true;
+    details.hidden = false;
+    back.focus({preventScroll:true});
+  });
+  back.addEventListener('click', backToInput);
   let worker, timer, busy = false, saving = false;
   function stop() {
     worker?.terminate();
     worker = undefined;
     clearTimeout(timer);
   }
-  function showError(message) {
+  function showError(key) {
     stop();
     if (!dialog.open) return;
     busy = saving = input.readOnly = false;
     input.removeAttribute('aria-busy');
     input.setAttribute('aria-invalid', 'true');
-    status.textContent = message;
+    const {text, guidance} = urlMarkdownFailures[key];
+    result.textContent = text;
+    advice.textContent = guidance;
+    status.replaceChildren(result);
     status.hidden = false;
+    reportFailure?.(key, text);
     input.focus({preventScroll:true});
   }
   function clearError() {
@@ -37,37 +66,45 @@ export function openUrlMarkdownDialog({ document, anchor, openFile }) {
     status.textContent = '';
     input.removeAttribute('aria-invalid');
   }
+  function showReadFailure() { showError('url-markdown:read'); }
   function start() {
     if (busy) return;
     clearError();
     let url;
     try { url = urlMarkdownAddress(input.value); }
-    catch (error) { showError(error.message); return; }
+    catch { showReadFailure(); return; }
     try { worker = new Worker(new URL('./url-markdown-worker.mjs', import.meta.url), { type:'module' }); }
-    catch { showError('浏览器无法读取链接，请先下载再从本地打开。'); return; }
+    catch { showReadFailure(); return; }
     busy = input.readOnly = true;
     input.setAttribute('aria-busy', 'true');
-    timer = setTimeout(() => showError('读取超时，请重试，或先下载再从本地打开。'), 12000);
-    worker.onerror = () => showError('浏览器无法读取链接，请先下载再从本地打开。');
+    timer = setTimeout(showReadFailure, 12000);
+    worker.onerror = showReadFailure;
     worker.onmessage = async ({ data }) => {
       stop();
       if (!dialog.open) return;
-      if (data.error) { showError(data.error); return; }
+      if (!data?.file) {
+        showError(data?.failure === 'url-markdown:size' ? data.failure : 'url-markdown:read');
+        return;
+      }
       saving = true;
       try {
         await openFile(data.file);
         dialog.close();
       } catch {
-        showError('无法保存导入的草稿，请重试。当前草稿没有被替换。');
+        showError('url-markdown:save');
       }
     };
-    worker.postMessage(url.href);
+    try { worker.postMessage(url.href); }
+    catch { showReadFailure(); }
   }
   input.addEventListener('input', clearError);
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); start(); }
   });
-  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => {
+    if (!details.hidden) { event.preventDefault(); backToInput(); }
+    else if (saving) event.preventDefault();
+  });
   const outside = event => {
     if (event.target !== dialog) return false;
     const {left, right, top, bottom} = dialog.getBoundingClientRect();
@@ -77,7 +114,7 @@ export function openUrlMarkdownDialog({ document, anchor, openFile }) {
   dialog.addEventListener('pointerdown', event => { pointerOutside = outside(event); });
   dialog.addEventListener('click', event => { if (!saving && pointerOutside && outside(event)) dialog.close(); });
   dialog.addEventListener('close', () => { stop(); dialog.remove(); if (anchor?.isConnected) anchor.focus({preventScroll:true}); }, {once:true});
-  dialog.append(input, status);
+  dialog.append(input, status, details);
   document.body.append(dialog);
   dialog.showModal();
 }

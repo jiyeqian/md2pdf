@@ -541,7 +541,29 @@
           const mapped = { label: option.label };
           if (option.type !== undefined) mapped.type = option.type;
           if (option.detail !== undefined) mapped.detail = option.detail;
-          if (typeof option.apply === 'string') {
+          if (typeof option.guide === 'string') {
+            // This completion only explains the failed catalog request; it never edits Markdown.
+            mapped.apply = () => {};
+            mapped.info = () => {
+              const doc = view.dom.ownerDocument;
+              const node = doc.createElement('div');
+              const link = doc.createElement('button');
+              link.type = 'button';
+              link.className = 'md-operation-result';
+              link.textContent = '查看处理办法';
+              link.setAttribute('aria-expanded','false');
+              const detail = doc.createElement('span');
+              detail.className = 'md-operation-guidance';
+              detail.textContent = option.guide;
+              detail.hidden = true;
+              link.addEventListener('click', () => {
+                detail.hidden = !detail.hidden;
+                link.setAttribute('aria-expanded',String(!detail.hidden));
+              });
+              node.append(link,detail);
+              return node;
+            };
+          } else if (typeof option.apply === 'string') {
             mapped.apply = Number.isFinite(option.selectionOffset) || option.startCompletion
               ? function (target, completion, from, to) {
                 const caret = from + (Number.isFinite(option.selectionOffset) ? option.selectionOffset : option.apply.length);
@@ -952,6 +974,7 @@
     } catch (error) {
       // Leave the textarea as the fallback; do not hide it.
       if (global.console && global.console.warn) global.console.warn('[md2pdf] 编辑器初始化失败，已回退到纯文本编辑区：', error);
+      global.mdStatus?.operation('editor-fallback', {slot:'editor'});
       return;
     }
 

@@ -1,9 +1,42 @@
 // Serialized into both PDF and preview documents; no Node dependencies.
+export function fitMermaidDiagrams(contentWidth, contentHeight) {
+  if (!(Number.isFinite(contentWidth) && contentWidth > 0 && Number.isFinite(contentHeight) && contentHeight > 0)) return;
+  const edges = (element, sides) => {
+    const style = getComputedStyle(element);
+    return sides.reduce((sum, side) => sum + ['margin','padding','border'].reduce((value,kind) =>
+      value + (parseFloat(style[kind + side + (kind === 'border' ? 'Width' : '')]) || 0), 0), 0);
+  };
+  for (const pre of document.querySelectorAll('main pre.mermaid')) {
+    const svg = pre.querySelector(':scope > svg');
+    const box = svg?.viewBox?.baseVal;
+    if (!(box && Number.isFinite(box.width) && box.width > 0 && Number.isFinite(box.height) && box.height > 0)) continue;
+    const figure = pre.parentElement?.matches('figure.fig') ? pre.parentElement : null;
+    const caption = figure?.querySelector(':scope > figcaption');
+    const horizontal = ['Left','Right'], vertical = ['Top','Bottom'];
+    const extras = sides => edges(pre,sides) + (figure ? edges(figure,sides) : 0);
+    const captionHeight = caption ? caption.getBoundingClientRect().height
+      + (parseFloat(getComputedStyle(caption).marginTop) || 0) + (parseFloat(getComputedStyle(caption).marginBottom) || 0) : 0;
+    // Reserve room for Paged.js rounding and for the whole unbreakable chart + caption.
+    const width = Math.max(1, contentWidth - extras(horizontal) - 2);
+    const height = Math.max(1, contentHeight - extras(vertical) - captionHeight - 8);
+    const scale = Math.min(1, width / box.width, height / box.height);
+    if (scale >= 1) continue;
+    svg.style.setProperty('width', Math.floor(box.width * scale * 100) / 100 + 'px', 'important');
+    svg.style.setProperty('height', 'auto', 'important');
+    svg.style.setProperty('max-width', '100%', 'important');
+    svg.style.setProperty('display', 'block');
+    svg.style.setProperty('margin-left', 'auto');
+    svg.style.setProperty('margin-right', 'auto');
+    svg.setAttribute('data-md2pdf-mermaid-fitted', '');
+  }
+}
+
 export function installPagedLayout(contentHeight, chapterStart, relaxFirstChapter, contentWidth, gb = false) {
   const width = document.body.style.getPropertyValue('width');
   const priority = document.body.style.getPropertyPriority('width');
   // Measure in the printable width, rather than the editor iframe width.
   document.body.style.setProperty('width', contentWidth + 'px', 'important');
+  window.__md2pdfFitMermaid?.(contentWidth, contentHeight);
   const main = document.querySelector('main');
   const first = main?.querySelector(':scope > section:has(> h2[data-chapter])');
   if (first && !first.querySelector(':scope > ol.references') && relaxFirstChapter && chapterStart !== 'continuous') {

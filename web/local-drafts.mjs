@@ -68,7 +68,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
-  async function saveNow() {
+  async function saveNow(reportError = true) {
     clearTimeout(timer);
     const data = snapshot();
     if (!active && !data.md.trim()) { pending = false; syncMirror(); state(''); return; }
@@ -77,10 +77,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
       adopt(saved, true);
       notify();
-      if (pending) await saveNow();
+      if (pending) await saveNow(reportError);
     } catch (error) {
       pending = true;
-      state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
+      if (reportError) state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
       throw error;
     }
   }
@@ -90,7 +90,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (!pending) return;
     state('保存草稿到此浏览器…');
     clearTimeout(timer);
-    timer = setTimeout(() => enqueue(saveNow).catch(() => {}), 350);
+    timer = setTimeout(() => enqueue(() => saveNow()).catch(() => {}), 350);
   }
   function reset() {
     clearTimeout(timer);
@@ -99,9 +99,9 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     apply({ md: '', opts: {}, templateId: '', previewType: '' });
     adopt(null);
   }
-  async function replace(record, guard) {
+  async function replace(record, guard, {reportSaveError = true} = {}) {
     return enqueue(async () => {
-      await saveNow();
+      await saveNow(reportSaveError);
       const previousActive = guard ? await store.active() : undefined;
       if (guard && !guard()) throw new DOMException('操作已取消', 'AbortError');
       const emptyOptions = Object.fromEntries(Object.keys(capture().opts).map(key => [key, '']));
@@ -396,13 +396,16 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         closeMenu();
         openUrlMarkdownDialog({
           document:anchor.ownerDocument, anchor,
+          reportFailure: (key, text) => window.mdMessages?.publish({
+            category:'editor', level:'error', key, text
+          }),
           openFile: async ({text, filename}) => {
-            await replace({md:text, filename, opts:{}, templateId:'', previewType:''});
+            await replace({md:text, filename, opts:{}, templateId:'', previewType:''}, undefined, {reportSaveError:false});
             state('已从链接打开 Markdown。');
           },
         });
       }),
-      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
+      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDriveAction?.('open', target); }),
       toolbar, search, results, footer,
     );
     renderResults();
@@ -478,7 +481,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     trigger.setAttribute('aria-controls', menu.id);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'true');
-    try { await enqueue(saveNow); } catch { /* 保留文件下载及草稿管理入口。 */ }
+    try { await enqueue(() => saveNow()); } catch { /* 保留文件下载及草稿管理入口。 */ }
     await renderMenu();
     if (menu.hidden) return;
     const entry = keyboard && menu.querySelector('button:not(:disabled)');
@@ -500,7 +503,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   if (channel) channel.onmessage = () => reconcile().catch(error => state(error.message, true));
   document.addEventListener('md-panel-host-change', () => closeMenu());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') enqueue(saveNow).catch(() => {});
+    if (document.visibilityState === 'hidden') enqueue(() => saveNow()).catch(() => {});
     else reconcile().catch(error => state(error.message, true));
   });
   window.addEventListener('beforeunload', event => { if (pending) { event.preventDefault(); event.returnValue = ''; } });
@@ -530,7 +533,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   localSaveBaseVersion = active?.version ?? null;
   filename = restored?.filename || '';
   savedSignature = restored ? signature(restored) : '';
-  return { restored, blank, schedule, flush: () => enqueue(saveNow), openMenu,
+  return { restored, blank, schedule, flush: () => enqueue(() => saveNow()), openMenu,
     openFile: (md, name, guard) => replace({ md, filename: name, opts: {}, templateId: '', previewType: '' }, guard),
     createBlank: () => enqueue(async () => { await saveNow(); await store.activate(null); reset(); }),
     replace, store, current: () => active?.id || null };

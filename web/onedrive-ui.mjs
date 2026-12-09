@@ -90,7 +90,7 @@ export function initializeOneDrive() {
     const notice = text ? level + ':' + text : '';
     if (notice !== lastNotice) {
       lastNotice = notice;
-      if (text) window.mdMessages?.publish({category:'cloud', level, text, key:'sidebar'});
+      if (text && text !== window.mdStatus?.operationDetails?.('onedrive-login')?.text) window.mdMessages?.publish({category:'cloud', level, text, key:'sidebar'});
     }
     for (const view of only ? [only] : cloudSidebars.values()) {
       if (view.active) renderView(view, text, error);
@@ -131,7 +131,8 @@ export function initializeOneDrive() {
         detail.className = 'md-cloud-message-details';
         detail.setAttribute('aria-haspopup', 'dialog');
         detail.textContent = p.textContent;
-        detail.addEventListener('click', () => window.mdStatus.showDetails(detail, text));
+        const authFailure = window.mdStatus.operationDetails?.('onedrive-login');
+        detail.addEventListener('click', () => window.mdStatus.showDetails(detail, text === authFailure?.text ? authFailure.guidance : text));
         p.replaceChildren(detail);
       }
       window.mdOverflowTip?.(p.firstElementChild?.matches('button') ? p.firstElementChild : p);
@@ -372,7 +373,10 @@ export function initializeOneDrive() {
     const connectFailed = error => {
       const cancelled = error?.name === 'AbortError' || error?.errorCode === 'user_cancelled' || /^(?:OneDrive )?登录已取消[。.]?$/.test(error?.message || '');
       if (cancelled) { status('OneDrive 登录已取消。'); return; }
-      status(errorMessage(error), true);
+      const failure = window.mdStatus?.operationDetails('onedrive-login');
+      if (!failure) { status(errorMessage(error), true); return; }
+      window.mdStatus.operation('onedrive-login');
+      status(failure.text, true);
     };
     let task;
     try { task = Promise.resolve(instance.connect()); }

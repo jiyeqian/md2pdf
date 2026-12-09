@@ -437,8 +437,10 @@ function insert(name) {
     }
   } catch (err) {
     if (window.console && window.console.warn) window.console.warn('[md2pdf] 插入失败：', name, err);
+    window.mdStatus?.operation('toolbar-insert', {slot:'editor'});
     return false;
   }
+  window.mdStatus?.set('editor', 'toolbar-insert', '');
   scheduleAnalysis();
   return true;
 }
@@ -631,8 +633,11 @@ function init() {
   analyzeAndCache(value);
   currentType = inferType(value, formTypeValue());
 
-  let frontmatterValues = {};
-  appFetch('/api/frontmatter-values').then(response => response.ok ? response.json() : {}).then(values => { frontmatterValues = values; }).catch(() => {});
+  let frontmatterValues = {}, frontmatterCatalogFailed = false;
+  appFetch('/api/frontmatter-values').then(response => {
+    if (!response.ok) throw new Error('无法获取候选值');
+    return response.json();
+  }).then(values => { frontmatterValues = values; }).catch(() => { frontmatterCatalogFailed = true; });
 
   editor.setCompletionLimit?.(/^(?:gb|jjf)$/.test(formTypeValue() || window.mdEffectiveTemplateType || '') ? 10 : 5);
 
@@ -640,7 +645,7 @@ function init() {
   if (typeof editor.setCompletions === 'function') {
     editor.setCompletions(function (context) {
       const analysis = analyzeAndCache(context.text);
-      return provideCompletions(Object.assign({}, context, { frontmatterValues, templateType: formTypeValue() || window.mdEffectiveTemplateType || '' }), analysis);
+      return provideCompletions(Object.assign({}, context, { frontmatterValues, frontmatterCatalogFailed, templateType: formTypeValue() || window.mdEffectiveTemplateType || '' }), analysis);
     });
   }
 

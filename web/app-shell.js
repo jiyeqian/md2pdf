@@ -65,12 +65,17 @@ import { bindAppUpdates } from './manual-update.mjs';
     share.textContent = '分享…';
     cancel.addEventListener('click', () => dialog.close());
     share.addEventListener('click', async () => {
+      share.disabled = true;
+      status.replaceChildren();
       try {
         await navigator.share({ files: [file], title: file.name });
-        dialog.close();
+        if (dialog.open) dialog.close();
       } catch (error) {
-        if (error.name !== 'AbortError') status.textContent = '分享未完成，可以选择下载文件。';
-      }
+        if (error?.name !== 'AbortError' && dialog.open) {
+          if (file.type === 'application/pdf') window.mdStatus?.operation?.('pdf-share', {node:status});
+          else status.textContent = '分享未完成，可以选择下载文件。';
+        }
+      } finally { share.disabled = false; }
     });
     dialog.addEventListener('close', () => {
       setTimeout(() => URL.revokeObjectURL(url), 10000);

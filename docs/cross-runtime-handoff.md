@@ -8,9 +8,11 @@
 
 ## 从链接打开 Markdown
 
-「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示原因。
+「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示结果，点击结果查看处理建议。
 
-本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
+本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示「从链接打开 Markdown 失败。」。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
+
+链接格式不支持、请求失败、超时、正文为空或不可读、文件类型不支持，均归为「从链接打开 Markdown 失败。」。超限和保存失败分别显示「文件超过 2 MiB。」和「导入的草稿未保存。」。三类结果都显示在输入框下和消息中心，点击查看各自的固定建议。输入弹窗内点「返回」保留链接，消息中心沿用 `×n`；刷新后仍可查看指南。用不存在的 `__url-import-missing__.md` 和 `web/index.html` 各提交一次，核对「从链接打开 Markdown 失败。」只新增两次计数。
 
 ## 本地草稿列表全选
 
@@ -35,6 +37,24 @@
 固定栏位、级别图标、历史与现场文案见 [WebApp 消息设计规范](webapp-message-design.md)。
 
 在服务器版和静态版打开顶栏铃铛，核对独立消息页及来源、级别和未读筛选。手动触发配置错误和缺失字体，确认预览顶部不显示提示条、底栏单行有详情入口、诊断行号可跳到原文。检查 OneDrive 主动操作和后台错误时的侧栏行为。自动验收依次运行 `node tests/message-center-browser-checks.mjs` 和 `node tests/message-preview-browser-checks.mjs`。
+
+### 操作结果第一批
+
+PDF 分享失败、DOI 输入/插入结果、OneDrive 登录或模块加载失败、替代字体导出结果、工具栏插入失败及纯文本回退统一显示短结果。弹窗中的结果可原位展开处理建议；底栏和消息中心沿用现有详情弹窗。重复操作按稳定分类累计，不把输入、文件名、账户或底层错误写入消息历史。PDF 分享或 OneDrive 登录主动取消不新增失败记录。
+
+在任务工作树运行 `node tests/operation-messages-browser-checks.mjs`。打开本机预览，进入「DOI 引用」，用无效 DOI 连续点两次「解析并插入」，核对当前对话框的短结果、展开建议及顶栏消息中心的计数；刷新后，消息详情仍可查看。PDF 分享需在支持系统分享的主屏模式验收；登录失败应使用测试账号或模拟，不需要修改个人账号。
+
+### 排版警告与导出前核对
+
+WebApp 两版共用渲染警告分类；CLI 仍保持原提示。预览底栏列短结果，详情提供当前文档的定位；消息中心只保存分类结果和固定建议，同一文档重复预览不反复计数。修正后记录标为已恢复。只有导出快照缺少应生成的目次或文献列表时才合并弹出一次确认，可取消或继续。标准章节编排建议、未引用作者单位和旧配置提示不新增拦截，原有硬错误校验不变。
+
+在任务工作树运行 `node tests/layout-messages-browser-checks.mjs`。本机 3000 端口验收可使用 GB 文档，开启目次但不声明 `role=toc`，并使用脚注引用但不声明 `role=bibliography`。先核对消息中心两条警告，再点击打印确认合并提示，按取消不会启动打印。若主动导出时选项控件校验失败，点历史详情的「定位无效选项」回到控件；浏览器原生提示保留。候选值加载与消息历史写入异常只在各自界面提示。
+
+## Mermaid 图分页
+
+CLI 和 WebApp 都支持普通 Mermaid 围栏与带题注的图。图渲染完成后，在 Chrome 原生打印或 Paged.js 分页前按正文可用宽高等比缩小超限图，先给边框、留白和题注留位置；正常尺寸的 SVG 不放大。整个图块仍避免拆页，保证图后正文可继续分页。无须修改 `flowchart LR`、`TD` 或子图方向。
+
+自动验收：`node tests/mermaid-page-fit-browser-checks.mjs`。检查超高双分支图、超宽图、普通图和横向带题注图；从实际 PDF 提取首图两端节点及文末，核对 CLI 原生／分页、服务器下载和静态打印路径。
 
 ## JJF 表格数字与打印
 

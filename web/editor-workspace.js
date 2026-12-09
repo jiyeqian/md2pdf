@@ -65,7 +65,18 @@
   var lastPreviewPosition = null;
   var outlineAnchor = null;
   var previewSelection = null;
-  import('./onedrive-ui.mjs').then(function (module) { window.mdOneDrive = module.initializeOneDrive(); }).catch(function () { console.warn('OneDrive 模块加载失败'); });
+  var oneDriveReady = import('./onedrive-ui.mjs').then(function (module) {
+    return window.mdOneDrive = module.initializeOneDrive();
+  }).catch(function () {
+    console.warn('OneDrive 模块加载失败');
+    return null;
+  });
+  window.mdOneDriveAction = async function (action, target) {
+    var slot = target || (document.activeElement?.closest('.preview-panel') ? 'preview' : 'editor');
+    var oneDrive = window.mdOneDrive || await oneDriveReady;
+    if (!oneDrive) { window.mdStatus?.operation('onedrive-load', {slot}); return; }
+    return oneDrive[action](target);
+  };
   import('./workspace-navigation.mjs').then(function (module) { documentShortcut = module.documentShortcut; }).catch(function () { console.warn('文档快捷键模块加载失败'); });
   var cmEditor = null;                     // CodeMirror 根元素；缩放只改它的 font-size，不动渲染字号
   var markdownZoom = ZOOM_DEFAULT;         // 百分比
@@ -1413,7 +1424,7 @@
         function outside(event) { if (!menu.contains(event.target) && event.target !== saveButton) closeMenu(false); }
         function escape(event) { if (event.key === 'Escape' && (menu.contains(event.target) || event.target === saveButton)) { event.preventDefault(); event.stopPropagation(); closeMenu(true); } }
         menu.className = 'md-drafts-menu md-action-menu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', '保存 Markdown');
-        [['保存到本地', IS_MAC ? '⌘S' : 'Ctrl+S', saveMarkdown], ['保存到 OneDrive', IS_MAC ? '⌥⌘S' : 'Ctrl+Alt+S', function () { return window.mdOneDrive?.save(); }]].forEach(function (item) {
+        [['保存到本地', IS_MAC ? '⌘S' : 'Ctrl+S', saveMarkdown], ['保存到 OneDrive', IS_MAC ? '⌥⌘S' : 'Ctrl+Alt+S', function () { return window.mdOneDriveAction('save'); }]].forEach(function (item) {
           var choice = window.mdUi.actionChoice(doc, item[0], item[1]);
           choice.addEventListener('click', function () { closeMenu(true); item[2](); }); menu.appendChild(choice);
         });
@@ -1717,7 +1728,7 @@
   }
 
   function runDocumentAction(action) {
-    if (action === 'cloud-save') window.mdOneDrive?.save();
+    if (action === 'cloud-save') window.mdOneDriveAction('save');
     else if (action === 'save') saveMarkdown();
     else if (action === 'open' && openMarkdownInput) openMarkdownInput.click();
     else if (action === 'pdf') window.mdPrintDocument?.();
