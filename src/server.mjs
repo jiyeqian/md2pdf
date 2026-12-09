@@ -68,10 +68,30 @@ function validateLanHost(lanHost, publicHost) {
   if (publicHost) throw new Error('局域网模式与公网模式不能同时启用');
 }
 
-export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, { incognito: true }), taskTimeout = 60000, queueLimit = 3, chromeBinary, publicHost = process.env.MD2PDF_PUBLIC_HOST || '', lanHost = process.env.MD2PDF_LAN_HOST || '', doiResolver = createDoiResolver().resolve, operationalMetrics, metricsFile = '' } = {}) {
+function validateTouchIconUrl(value) {
+  if (!value) return '';
+  let url;
+  try { url = new URL(value); } catch {}
+  // An explicit public PNG URL, never credentials, share codes, or arbitrary HTML/CSP text.
+  if (!url || !/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?\/[a-zA-Z0-9/_.-]+\.png$/.test(url.href)) {
+    throw new Error('MD2PDF_TOUCH_ICON_URL 必须是无凭据、查询参数或片段的 HTTPS PNG 地址');
+  }
+  return url.href;
+}
+
+export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, { incognito: true }), taskTimeout = 60000, queueLimit = 3, chromeBinary, publicHost = process.env.MD2PDF_PUBLIC_HOST || '', lanHost = process.env.MD2PDF_LAN_HOST || '', doiResolver = createDoiResolver().resolve, operationalMetrics, metricsFile = '', touchIconUrl = process.env.MD2PDF_TOUCH_ICON_URL || '' } = {}) {
   validateLanHost(lanHost, publicHost);
+  const touchIcon = validateTouchIconUrl(touchIconUrl);
+  const appShell = html => touchIcon
+    ? html.replace('rel="apple-touch-icon" href="/icons/app-180.png"', `rel="apple-touch-icon" href="${touchIcon}"`)
+    : html;
+  const readAppAsset = async (url, file) => {
+    const body = await readStaticAsset(ROOT, file);
+    return url === '/' && touchIcon ? Buffer.from(appShell(body.toString('utf8'))) : body;
+  };
   const productInfo = versionInfo('node');
   const analytics = analyticsConfig();
+  const appShellCsp = pageCsp(analytics, { touchIcon });
   const metrics = createOperationalMetrics({ enabled: operationalMetrics ?? Boolean(publicHost), file: metricsFile });
 
   let browser, tmpRoot, closed = false, queued = 0, tail = Promise.resolve();
@@ -142,7 +162,9 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
     res.setHeader('Referrer-Policy', 'no-referrer');
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
     try {
-      res.setHeader('Content-Security-Policy', pageCsp(analytics, { callback: new URL(req.url, 'http://localhost').pathname === '/onedrive-callback.html' }));
+      const staticPath = new URL(req.url, 'http://localhost').pathname;
+      const shell = staticPath === '/' || staticPath === '/examples' || staticPath === '/examples/';
+      res.setHeader('Content-Security-Policy', shell ? appShellCsp : pageCsp(analytics, { callback: staticPath === '/onedrive-callback.html' }));
       const port = server.address()?.port;
       if (!publicHost) {
         // 本地模式：仅信任回环地址，Host 与 Origin 都必须匹配本机。
@@ -175,19 +197,20 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
           bootstrap.push(['/api/example?id=' + encodeURIComponent(id), { md: example.md, type: example.type, title: example.title }]);
         }
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
-        res.end(await appCacheScript(ROOT, staticRoutes, bootstrap, pageCsp(analytics) + pageCsp(analytics, { callback: true }))); return;
+        res.end(await appCacheScript(ROOT, staticRoutes, bootstrap, appShellCsp + pageCsp(analytics, { callback: true }), readAppAsset)); return;
       }
       // 推广参数只用于来源分类，不改变静态资源路由。
-      const staticPath = new URL(req.url, 'http://localhost').pathname;
       if (req.method === 'GET' && staticRoutes.has(staticPath)) {
         const [file, type] = staticRoutes.get(staticPath);
         const target = path.join(ROOT, file);
         if (!existsSync(target)) { json(404, { error: '页面不存在' }); return; }
-        res.writeHead(200, { 'Content-Type': type.startsWith('image/') ? type : `${type}; charset=utf-8` }); res.end(await readStaticAsset(ROOT, file)); return;
+        const body = await readAppAsset(staticPath, file);
+        res.writeHead(200, { 'Content-Type': type.startsWith('image/') ? type : `${type}; charset=utf-8` });
+        res.end(body); return;
       }
       // UI 页面由前端工作流后续补齐：仅在文件已存在时提供，缺失时按 404 处理而非 500。
       if (req.method === 'GET' && (req.url === '/examples' || req.url === '/examples/')) {
-        const page = (await readFile(path.join(ROOT, 'web/index.html'), 'utf8')).replace('<head>', '<head>\n  <script>window.__MD2PDF_INITIAL_VIEW__="templates";</script>');
+        const page = appShell(await readFile(path.join(ROOT, 'web/index.html'), 'utf8')).replace('<head>', '<head>\n  <script>window.__MD2PDF_INITIAL_VIEW__="templates";</script>');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(page); return;
       }
       // 在线示例：只服务白名单里的 .md（id 必须命中固定目录），请求参数不参与路径拼接。

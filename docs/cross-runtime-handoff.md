@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 服务器版 iPhone 主屏图标
+
+分享网关可能拒绝 iOS 单独请求同源图标。无法为网关配置仅图标的放行规则时，在服务器启动环境中设置 `MD2PDF_TOUCH_ICON_URL=https://md2pdf.qianjiye.de/icons/app-180.png`，并重启服务器。该地址必须是无需登录、无需 Cookie 的公开 HTTPS PNG；默认不设置，继续使用本地 PNG。只替换服务器版页面的 `apple-touch-icon`，不改变分享鉴权、manifest、主屏启动路径或静态版。
+
+本机验收：在任务 worktree 运行 `MD2PDF_TOUCH_ICON_URL=https://md2pdf.qianjiye.de/icons/app-180.png PORT=3186 node src/server.mjs`，打开 `http://127.0.0.1:3186/`，检查页面声明的图标地址及 PNG 响应；`node --test tests/app-shell-checks.mjs` 覆盖默认路径、模拟分享网关、图标配置和缓存版本。真实 iPhone 验收需经允许后在目标部署的 Safari 分享入口重新打开添加预览，确认品牌图标及启动；不把 Cookie 过期后的启动算作图标修复。
+
 ## WebApp 共用界面
 
 纯图标操作提供悬停和键盘提示，完整的可见文字省略重复提示，截断时补全名称。菜单项左对齐操作名，右对齐按平台显示的快捷键。弹出菜单复用面板边框和分组线。文字菜单条目使用 12 px 横向内边距和 28 px 最小行高，模板子项缩进，双行草稿行随内容增高。图标菜单保持各自的排列方式。菜单与对话框复用按钮、焦点和选中状态；左侧行号开关和右侧侧栏开关使用互为镜像的图标。点击底栏版本号检查更新，顶栏标志返回编辑器。
