@@ -11,11 +11,11 @@ export async function readStaticAsset(root, file) {
 }
 
 // 内容摘要同时覆盖编辑器资源与公开启动配置，不把正文或导出结果纳入缓存。
-export async function appCacheScript(root, routes, bootstrap, policy = '') {
+export async function appCacheScript(root, routes, bootstrap, policy = '', readAsset = (_, file) => readStaticAsset(root, file)) {
   const entries = [];
   for (const [url, [file]] of routes) {
     if (url === '/onedrive-config.json' || url.startsWith('/vendor/msal/')) continue;
-    const body = await readStaticAsset(root, file);
+    const body = await readAsset(url, file);
     entries.push({ url, hash: digest(body) });
   }
   for (const [url, data] of bootstrap) entries.push({ url, hash: digest(JSON.stringify(data)) });
