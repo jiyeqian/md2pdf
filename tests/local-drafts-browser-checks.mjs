@@ -127,7 +127,7 @@ async function run(url) {
       viewportBottom: visualViewport.offsetTop + visualViewport.height,
       rows: list.clientHeight / list.firstElementChild.offsetHeight,
       selectionOffset: list.querySelector('.md-draft-select > span').getBoundingClientRect().left
-        - menu.querySelector('.md-drafts-toolbar > span').getBoundingClientRect().left,
+        - menu.querySelector('.md-draft-select-all > span').getBoundingClientRect().left,
       iconOffset: center(menu.querySelector('.md-drafts-search-toggle svg').getBoundingClientRect())
         - center(list.querySelector('.md-draft-delete svg').getBoundingClientRect())
     };
@@ -143,7 +143,7 @@ async function run(url) {
     return [style.scrollbarWidth, style.scrollbarColor];
   })()`),['thin','rgb(145, 164, 187) rgba(0, 0, 0, 0)']);
   await evaluate(`document.querySelector('.editor-footer').style.height='82px'`);
-  await wait(`(() => {const p=${placement};return p.editorFooter<${desktop.editorFooter} && p.bottom<=p.editorFooter-7;})()`);
+  await wait(`(() => {const p=${placement};return Math.abs(p.editorFooter-${desktop.editorFooter})>1 && p.bottom<=p.editorFooter-7;})()`).catch(async error => { throw new Error(error.message + ' ' + JSON.stringify(await evaluate(placement))); });
   await evaluate(`document.querySelector('.editor-footer').style.removeProperty('height')`);
   await evaluate(`document.querySelector('.md-draft-results').scrollTop=99999`);
   assert.ok(await evaluate(`(() => {
@@ -237,6 +237,27 @@ async function run(url) {
     return [list.scrollHeight>list.clientHeight,search.getBoundingClientRect().bottom,footer.getBoundingClientRect().top];
   })()`;
   assert.equal((await evaluate(geometry))[0],true);
+  const selectAll = "document.querySelector('.md-draft-select-all')";
+  assert.match(await evaluate("document.querySelector('.md-drafts-count').textContent"), /^已保存本地草稿 \d+ 份$/);
+  assert.equal(await evaluate(`${selectAll}.getAttribute('aria-checked')`),'false');
+  await evaluate(`${selectAll}.click()`);
+  await wait(`${selectAll}.getAttribute('aria-checked')==='true'`);
+  assert.equal(await evaluate("document.querySelectorAll('[data-draft-select][aria-checked=true]').length"),31);
+  assert.equal(await evaluate('mdDrafts.current()'),older.id);
+  await evaluate(`${selectAll}.click()`);
+  await wait(`${selectAll}.getAttribute('aria-checked')==='false'`);
+  assert.equal(await evaluate("document.querySelector('.md-drafts-clear').hidden"),true);
+  assert.deepEqual(await evaluate(`(()=>{
+    const menu=document.querySelector('#md-drafts-menu'), group=menu.querySelector('.md-drafts-toolbar');
+    const left=el=>el.getBoundingClientRect().left;
+    const right=el=>el.getBoundingClientRect().right;
+    const row=menu.querySelector('.md-draft-row');
+    return [Math.abs(left(${selectAll})-left(row.querySelector('[data-draft-select]')))<1,
+      Math.abs(left(group.querySelector('.md-drafts-count'))-left(row.querySelector('.md-draft-title')))<1,
+      Math.abs(right(group.querySelector('.md-drafts-search-toggle'))-right(row.querySelector('.md-draft-delete')))<1,
+      getComputedStyle(group,'::after').borderBottomWidth,
+      getComputedStyle(menu).paddingTop===getComputedStyle(menu).paddingBottom];
+  })()`),[true,true,true,'1px',true]);
   const firstCheckbox = `document.querySelector('[data-draft-select="${older.id}"]')`;
   await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
@@ -245,6 +266,7 @@ async function run(url) {
   await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await wait(`${firstCheckbox}.getAttribute('aria-checked')==='true' && !document.querySelector('.md-drafts-clear').hidden`);
+  assert.equal(await evaluate(`${selectAll}.getAttribute('aria-checked')`),'mixed');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-drafts-footer')).paddingTop`),'6px');
   const beforeScroll = await evaluate(geometry);
   const selectedPlacement = await evaluate(placement);
@@ -253,15 +275,22 @@ async function run(url) {
   assert.deepEqual(await evaluate(geometry),beforeScroll);
   assert.equal(await evaluate(`${firstCheckbox}.getAttribute('aria-checked')`),'true');
   await searchFor(other.title);
-  await evaluate(`document.querySelector('[data-draft-select="${other.id}"]').click()`);
-  await wait(`document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份'`);
+  assert.equal(await evaluate("document.querySelector('.md-drafts-count').textContent"),'找到 1 份草稿');
+  await evaluate(`${selectAll}.click()`);
+  await wait(`${selectAll}.getAttribute('aria-checked')==='true'`);
+  assert.equal(await evaluate(`document.querySelector('[data-draft-select="${other.id}"]').getAttribute('aria-checked')`),'true');
+  await evaluate(`${selectAll}.click()`);
+  await wait(`${selectAll}.getAttribute('aria-checked')==='false'`);
+  assert.match(await evaluate("document.querySelector('.md-drafts-clear').textContent"), /删除所选 1 份（含 1 份未显示）/);
+  await evaluate(`${selectAll}.click()`);
+  await wait(`document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份（含 1 份未显示）'`);
   await evaluate(`document.querySelector('.md-drafts-clear').click()`);
   await wait(`document.querySelector('dialog[open] .template-confirm-cancel')`);
   await evaluate(`document.querySelector('dialog[open] .template-confirm-cancel').click()`);
   assert.equal(await evaluate('(await mdDrafts.store.list()).length'),31);
-  assert.equal(await evaluate(`!document.querySelector('#md-drafts-menu').hidden && document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份'`),true);
+  assert.equal(await evaluate(`!document.querySelector('#md-drafts-menu').hidden && document.querySelector('.md-drafts-clear').textContent==='删除所选 2 份（含 1 份未显示）'`),true);
   await evaluate(`document.querySelector('.md-drafts-clear').click()`);
-  await accept('确认删除所选 2 份本地草稿（包含当前草稿）？');
+  await accept('确认删除所选 2 份本地草稿（包含当前草稿，含 1 份未显示）？');
   await wait(`!mdDrafts.current() && document.querySelector('.md-drafts-clear')?.hidden`).catch(async error => {
     const status = await evaluate(`(async()=>({active:mdDrafts.current(),status:document.querySelector('#draft-save-status').textContent,
       menu:document.querySelector('#md-drafts-menu').hidden, text:document.querySelector('.md-drafts-clear')?.textContent,
@@ -317,11 +346,12 @@ async function run(url) {
   await openMenu();
   assert.equal(await evaluate(`document.querySelector('.md-drafts-search').hidden`),true);
   const touchToggle = "document.querySelector('.md-draft-touch-select')";
-  const mobileCheckbox = "document.querySelector('.md-draft-select')";
+  const mobileCheckbox = "document.querySelector('[data-draft-select]')";
   assert.equal(await evaluate(`!!${touchToggle}.getClientRects().length`),true);
   assert.equal(await evaluate(`getComputedStyle(${mobileCheckbox}).visibility`),'hidden');
+  assert.equal(await evaluate(`getComputedStyle(${selectAll}).visibility`),'hidden');
   await evaluate(`${touchToggle}.click()`);
-  await wait(`getComputedStyle(${mobileCheckbox}).opacity==='1'`);
+  await wait(`getComputedStyle(${mobileCheckbox}).opacity==='1' && getComputedStyle(${selectAll}).visibility==='visible'`);
   await evaluate(`${mobileCheckbox}.click()`);
   await wait(`document.querySelector('.md-drafts-clear').textContent==='删除所选 1 份'`);
   await showSearch();

@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 本地草稿列表全选
+
+「打开 Markdown」的草稿组标题提供全选、部分选中和取消全选；全选覆盖当前筛选结果，包括滚动区外的匹配项。不改变筛选外已选择项，删除前明确提示未显示的数量。手机先进入「选择」才出现勾选控件。标题与文件名同列，搜索与删除同列，组内用淡分割线，底部和顶部保留相同内边距。
+
+在任务 worktree 运行 `node tests/local-drafts-browser-checks.mjs`，覆盖服务器版和静态版。手动验收从 `http://localhost:3000/` 打开「打开 Markdown」，测试单选、全选、搜索后全选及取消，并核对窄屏对齐和底部留白。可取消删除确认，不用删除实际草稿。
+
 ## 服务器版 iPhone 主屏图标
 
 分享网关可能拒绝 iOS 单独请求同源图标。无法为网关配置仅图标的放行规则时，在服务器启动环境中设置 `MD2PDF_TOUCH_ICON_URL=https://md2pdf.qianjiye.de/icons/app-180.png`，并重启服务器。该地址必须是无需登录、无需 Cookie 的公开 HTTPS PNG；默认不设置，继续使用本地 PNG。只替换服务器版页面的 `apple-touch-icon`，不改变分享鉴权、manifest、主屏启动路径或静态版。
