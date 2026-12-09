@@ -103,7 +103,7 @@ async function run(url) {
   assert.equal(await evaluate('document.querySelectorAll("[data-draft-open]").length'),31);
   assert.equal(await evaluate(`document.querySelector('.md-drafts-search').hidden && document.querySelector('.md-drafts-clear').hidden`),true);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#md-drafts-menu > button:not([hidden])')].map(node=>node.textContent)`),
-    ['从本地打开','从 OneDrive 打开','从链接打开…']);
+    ['从本地打开','从链接打开','从 OneDrive 打开']);
   const ordered = await evaluate('(await mdDrafts.store.list()).map(d=>({id:d.id,title:d.title}))');
   const older = ordered.at(-1), other = ordered.at(-2);
   const showSearch = async () => {
@@ -213,7 +213,7 @@ async function run(url) {
   assert.equal(searchBox.outline,'none');
   assert.equal(searchBox.shadow,'none');
   assert.equal(searchBox.border,'rgb(217, 224, 233)');
-  assert.deepEqual(searchBox.commands,['从本地打开','从 OneDrive 打开','从链接打开…']);
+  assert.deepEqual(searchBox.commands,['从本地打开','从链接打开','从 OneDrive 打开']);
   await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await wait(`document.querySelector('.md-drafts-search').hidden && !document.querySelector('#md-drafts-menu').hidden`);

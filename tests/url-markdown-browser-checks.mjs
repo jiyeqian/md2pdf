@@ -53,24 +53,45 @@ try {
     await evaluate(`mdDrafts.openFile('# 原草稿','original.md')`);
     const original = await evaluate('mdDrafts.current()');
     await evaluate(`document.querySelector('button[aria-label="打开 Markdown"]').click()`);
-    const entry = `[...document.querySelectorAll('#md-drafts-menu > button')].find(b=>b.textContent==='从链接打开…')`;
+    const entry = `[...document.querySelectorAll('#md-drafts-menu > button')].find(b=>b.textContent==='从链接打开')`;
     await wait(entry);
     await evaluate(`${entry}.click()`);
     await wait(`document.querySelector('.md-url-markdown[open]')`);
     const input = "document.querySelector('.md-url-markdown input')";
-    const submit = "document.querySelector('.md-url-markdown .primary')";
-    await evaluate(`${input}.value=${JSON.stringify(bad)};${submit}.click()`);
-    await wait(`document.querySelector('.md-url-markdown-status').textContent.includes('返回的是网页')`);
+    const verifyEmpty = async () => {
+      assert.deepEqual(await evaluate(`(() => {
+        const d=document.querySelector('.md-url-markdown'), e=d.querySelector('input');
+        return [[...d.children].filter(x=>!x.hidden).map(x=>x.tagName),d.contains(document.activeElement),getComputedStyle(e).outlineStyle,getComputedStyle(e).boxShadow,e.enterKeyHint];
+      })()`),[['INPUT'],true,'none','none','go']);
+    };
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#md-drafts-menu > button')].map(b=>b.textContent)`),['从本地打开','从链接打开','从 OneDrive 打开']);
+    const key = async (name, code) => {
+      for (const type of ['keyDown','keyUp']) await chrome.send('Input.dispatchKeyEvent',{type,key:name,code:name,windowsVirtualKeyCode:code});
+    };
+    const submit = async link => {
+      await evaluate(`${input}.value=${JSON.stringify(link)};${input}.focus()`);
+      await key('Enter',13);
+    };
+    await verifyEmpty();
+    await key('Escape',27);
+    await wait(`!document.querySelector('.md-url-markdown')`);
+    await evaluate(`document.querySelector('button[aria-label="打开 Markdown"]').click()`);
+    await wait(entry);
+    await evaluate(`${entry}.click()`);
+    await wait(`document.querySelector('.md-url-markdown[open]')`);
+    await verifyEmpty();
+    await submit(bad);
+    await wait(`document.querySelector('.md-url-markdown-status:not([hidden])')?.textContent.includes('返回的是网页')`);
     assert.equal(await evaluate(`${input}.value`),bad);
     assert.equal(await evaluate('mdDrafts.current()'),original);
     if (publicTest) {
       for (const [path, error] of [['package.json','只支持 Markdown'], ['web/icons/app-180.png','只支持 Markdown'], ['__url-import-missing__.md','HTTP 404']]) {
-        await evaluate(`${input}.value=${JSON.stringify(raw+path)};${submit}.click()`);
-        await wait(`!${submit}.disabled && document.querySelector('.md-url-markdown-status').textContent.includes(${JSON.stringify(error)})`);
+        await submit(raw+path);
+        await wait(`!${input}.readOnly && document.querySelector('.md-url-markdown-status:not([hidden])')?.textContent.includes(${JSON.stringify(error)})`);
         assert.equal(await evaluate('mdDrafts.current()'),original);
       }
     }
-    await evaluate(`${input}.value=${JSON.stringify(good)};${submit}.click()`);
+    await submit(good);
     await wait(`!document.querySelector('.md-url-markdown')`);
     assert.notEqual(await evaluate('mdDrafts.current()'),original);
     assert.match(await evaluate('mdEditor.getValue()'),publicTest ? /md2pdf/ : /测试新草稿/);

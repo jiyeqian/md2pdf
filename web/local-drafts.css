@@ -113,6 +113,8 @@
 .editor-footer .md-cloud-notice[data-error="true"] .md-cloud-status { color:#a53434; }
 .editor-footer .md-cloud-error { display:none; }
 
-.md-url-markdown-label { display:grid; gap:6px; color:inherit; text-align:start; }
-.md-url-markdown-status { min-block-size:1.5em; overflow-wrap:anywhere; }
-.md-url-markdown .template-confirm-actions { flex-wrap:wrap; }
+.md-url-markdown { padding:16px; }
+.md-url-markdown input { border-color:var(--md-dialog-border); }
+.md-url-markdown input:focus { outline:none; box-shadow:none; border-color:var(--md-dialog-border); }
+.md-url-markdown .md-url-markdown-status { margin:8px 0 0; color:#9e3434; overflow-wrap:anywhere; }
+.md-url-markdown-status[hidden] { display:none; }

@@ -2,7 +2,7 @@
 
 ## 从链接打开 Markdown
 
-「打开 Markdown → 从链接打开…」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。
+「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示原因。
 
 本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
 

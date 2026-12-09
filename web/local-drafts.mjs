@@ -391,8 +391,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     });
     menu.replaceChildren(
       button('从本地打开', () => { closeMenu(); input.click(); }),
-      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
-      button('从链接打开…', () => {
+      button('从链接打开', () => {
         const anchor = trigger;
         closeMenu();
         openUrlMarkdownDialog({
@@ -403,6 +402,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
           },
         });
       }),
+      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
       toolbar, search, results, footer,
     );
     renderResults();

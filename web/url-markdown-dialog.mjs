@@ -3,36 +3,20 @@ import { urlMarkdownAddress } from './url-markdown.mjs';
 export function openUrlMarkdownDialog({ document, anchor, openFile }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'template-confirm md-url-markdown';
-  dialog.setAttribute('aria-labelledby', 'md-url-markdown-title');
-  const heading = document.createElement('p');
-  heading.id = 'md-url-markdown-title';
-  heading.textContent = '从链接打开';
-  const label = document.createElement('label');
-  label.className = 'md-url-markdown-label';
-  label.textContent = '公开的 Markdown 直链';
+  dialog.setAttribute('aria-label', '从链接打开');
   const input = document.createElement('input');
   input.type = 'url';
   input.autofocus = true;
-  input.placeholder = 'https://…/document.md';
+  input.placeholder = '粘贴 Markdown 链接，按回车打开';
+  input.setAttribute('aria-label', 'Markdown 链接');
+  input.enterKeyHint = 'go';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  label.append(input);
   const status = document.createElement('p');
   status.className = 'md-url-markdown-status';
-  status.setAttribute('role', 'status');
-  const actions = document.createElement('div');
-  actions.className = 'template-confirm-actions';
-  const button = (text, className) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = className;
-    button.textContent = text;
-    return button;
-  };
-  const cancel = button('取消', 'template-confirm-cancel');
-  const submit = button('打开', 'primary');
-  actions.append(cancel, submit);
-  let worker, timer, busy = false;
+  status.setAttribute('role', 'alert');
+  status.hidden = true;
+  let worker, timer, busy = false, saving = false;
   function stop() {
     worker?.terminate();
     worker = undefined;
@@ -41,29 +25,35 @@ export function openUrlMarkdownDialog({ document, anchor, openFile }) {
   function showError(message) {
     stop();
     if (!dialog.open) return;
-    busy = false;
-    cancel.disabled = input.disabled = submit.disabled = false;
+    busy = saving = input.readOnly = false;
+    input.removeAttribute('aria-busy');
+    input.setAttribute('aria-invalid', 'true');
     status.textContent = message;
-    input.focus();
+    status.hidden = false;
+    input.focus({preventScroll:true});
+  }
+  function clearError() {
+    status.hidden = true;
+    status.textContent = '';
+    input.removeAttribute('aria-invalid');
   }
   function start() {
     if (busy) return;
+    clearError();
     let url;
     try { url = urlMarkdownAddress(input.value); }
     catch (error) { showError(error.message); return; }
     try { worker = new Worker(new URL('./url-markdown-worker.mjs', import.meta.url), { type:'module' }); }
     catch { showError('浏览器无法读取链接，请先下载再从本地打开。'); return; }
-    busy = true;
-    status.textContent = '正在读取…';
-    input.disabled = submit.disabled = true;
-    cancel.focus();
+    busy = input.readOnly = true;
+    input.setAttribute('aria-busy', 'true');
     timer = setTimeout(() => showError('读取超时，请重试，或先下载再从本地打开。'), 12000);
     worker.onerror = () => showError('浏览器无法读取链接，请先下载再从本地打开。');
     worker.onmessage = async ({ data }) => {
       stop();
       if (!dialog.open) return;
       if (data.error) { showError(data.error); return; }
-      cancel.disabled = true;
+      saving = true;
       try {
         await openFile(data.file);
         dialog.close();
@@ -73,14 +63,21 @@ export function openUrlMarkdownDialog({ document, anchor, openFile }) {
     };
     worker.postMessage(url.href);
   }
-  cancel.addEventListener('click', () => dialog.close());
-  submit.addEventListener('click', start);
+  input.addEventListener('input', clearError);
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); start(); }
   });
-  dialog.addEventListener('cancel', event => { if (cancel.disabled) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+  const outside = event => {
+    if (event.target !== dialog) return false;
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+  };
+  let pointerOutside = false;
+  dialog.addEventListener('pointerdown', event => { pointerOutside = outside(event); });
+  dialog.addEventListener('click', event => { if (!saving && pointerOutside && outside(event)) dialog.close(); });
   dialog.addEventListener('close', () => { stop(); dialog.remove(); if (anchor?.isConnected) anchor.focus({preventScroll:true}); }, {once:true});
-  dialog.append(heading, label, status, actions);
+  dialog.append(input, status);
   document.body.append(dialog);
   dialog.showModal();
 }
