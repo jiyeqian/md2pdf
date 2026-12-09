@@ -311,7 +311,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     });
     selectAll.classList.add('md-draft-select-all');
     selectAll.setAttribute('aria-label', '选择列表中的全部草稿');
-    toolbar.append(selectAll, heading);
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'md-drafts-title-group';
+    titleGroup.append(selectAll, heading);
+    toolbar.append(titleGroup);
     if (records.length) toolbar.append(select, searchToggle);
     const search = document.createElement('input');
     search.type = 'search'; search.className = 'md-drafts-search'; search.id = 'md-drafts-search';

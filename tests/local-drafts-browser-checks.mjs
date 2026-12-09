@@ -240,7 +240,25 @@ async function run(url) {
   const selectAll = "document.querySelector('.md-draft-select-all')";
   assert.match(await evaluate("document.querySelector('.md-drafts-count').textContent"), /^已保存本地草稿 \d+ 份$/);
   assert.equal(await evaluate(`${selectAll}.getAttribute('aria-checked')`),'false');
+  const mouseMoveTo = async selector => {
+    const [x, y] = await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
+    await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+  };
+  await mouseMoveTo('#md-drafts-menu > button');
+  assert.equal(await evaluate(`getComputedStyle(${selectAll}).opacity`),'0');
+  assert.equal(await evaluate(`getComputedStyle(${selectAll}).pointerEvents`),'none');
+  await mouseMoveTo('.md-drafts-count');
+  await wait(`getComputedStyle(${selectAll}).opacity==='1'`);
+  await mouseMoveTo('.md-draft-select-all');
+  assert.equal(await evaluate(`getComputedStyle(${selectAll}).opacity`),'1');
+  await mouseMoveTo('.md-drafts-search-toggle');
+  await wait(`getComputedStyle(${selectAll}).opacity==='0'`);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.md-drafts-search-toggle')).backgroundColor"),'rgba(0, 0, 0, 0)');
+  const headingStyle = await evaluate(`(()=>{const count=getComputedStyle(document.querySelector('.md-drafts-count')), title=getComputedStyle(document.querySelector('.md-draft-row:not(:has([aria-current=true])) .md-draft-title'));return [count.fontFamily===title.fontFamily,count.fontSize===title.fontSize,count.fontWeight===title.fontWeight,count.color===title.color]})()`);
+  assert.deepEqual(headingStyle,[true,true,true,true]);
+  const titleStart = await evaluate("document.querySelector('.md-drafts-count').getBoundingClientRect().left");
   await evaluate(`${selectAll}.click()`);
+  assert.equal(await evaluate("document.querySelector('.md-drafts-count').getBoundingClientRect().left"),titleStart);
   await wait(`${selectAll}.getAttribute('aria-checked')==='true'`);
   assert.equal(await evaluate("document.querySelectorAll('[data-draft-select][aria-checked=true]').length"),31);
   assert.equal(await evaluate('mdDrafts.current()'),older.id);
@@ -254,10 +272,11 @@ async function run(url) {
     const row=menu.querySelector('.md-draft-row');
     return [Math.abs(left(${selectAll})-left(row.querySelector('[data-draft-select]')))<1,
       Math.abs(left(group.querySelector('.md-drafts-count'))-left(row.querySelector('.md-draft-title')))<1,
+      [...menu.querySelectorAll(':scope > button')].every(el => Math.abs(left(el)+parseFloat(getComputedStyle(el).paddingLeft)-left(row.querySelector('.md-draft-title')))<1),
       Math.abs(right(group.querySelector('.md-drafts-search-toggle'))-right(row.querySelector('.md-draft-delete')))<1,
       getComputedStyle(group,'::after').borderBottomWidth,
       getComputedStyle(menu).paddingTop===getComputedStyle(menu).paddingBottom];
-  })()`),[true,true,true,'1px',true]);
+  })()`),[true,true,true,true,'1px',true]);
   const firstCheckbox = `document.querySelector('[data-draft-select="${older.id}"]')`;
   await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
@@ -267,6 +286,7 @@ async function run(url) {
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await wait(`${firstCheckbox}.getAttribute('aria-checked')==='true' && !document.querySelector('.md-drafts-clear').hidden`);
   assert.equal(await evaluate(`${selectAll}.getAttribute('aria-checked')`),'mixed');
+  assert.equal(await evaluate(`getComputedStyle(${selectAll}).opacity`),'1');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-drafts-footer')).paddingTop`),'6px');
   const beforeScroll = await evaluate(geometry);
   const selectedPlacement = await evaluate(placement);
@@ -328,7 +348,7 @@ async function run(url) {
   await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await evaluate(`${longDraft}.focus()`);
   await wait(`document.querySelector('.md-ui-tip')?.textContent === ${longDraft}?.querySelector('.md-draft-title').textContent`);
-  assert.ok(await evaluate(`(()=>{const menu=document.querySelector('#md-drafts-menu'), row=menu.querySelector('.md-draft-row'), title=row.querySelector('.md-draft-title').getBoundingClientRect(), del=row.querySelector('.md-draft-delete'), button=del.getBoundingClientRect(), glyph=del.querySelector('svg').getBoundingClientRect();const local=menu.firstElementChild,textStart=local.getBoundingClientRect().left+parseFloat(getComputedStyle(local).paddingLeft);return menu.getBoundingClientRect().width<=Math.min(400,visualViewport.width-16)+1&&parseFloat(getComputedStyle(menu).fontSize)<=parseFloat(getComputedStyle(document.querySelector('.cm-content')).fontSize)&&title.left>textStart&&Math.abs((glyph.left+glyph.right-button.left-button.right)/2)<1&&Math.abs((glyph.top+glyph.bottom-button.top-button.bottom)/2)<2})()`));
+  assert.ok(await evaluate(`(()=>{const menu=document.querySelector('#md-drafts-menu'), row=menu.querySelector('.md-draft-row'), title=row.querySelector('.md-draft-title').getBoundingClientRect(), del=row.querySelector('.md-draft-delete'), button=del.getBoundingClientRect(), glyph=del.querySelector('svg').getBoundingClientRect();const local=menu.firstElementChild,textStart=local.getBoundingClientRect().left+parseFloat(getComputedStyle(local).paddingLeft);return menu.getBoundingClientRect().width<=Math.min(400,visualViewport.width-16)+1&&parseFloat(getComputedStyle(menu).fontSize)<=parseFloat(getComputedStyle(document.querySelector('.cm-content')).fontSize)&&Math.abs(title.left-textStart)<1&&Math.abs((glyph.left+glyph.right-button.left-button.right)/2)<1&&Math.abs((glyph.top+glyph.bottom-button.top-button.bottom)/2)<2})()`));
   await evaluate(`document.querySelector('#md-drafts-menu').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'touch'}))`);
   assert.equal(await evaluate(`document.querySelector('#md-drafts-menu').hidden`),false);
   await evaluate(`document.querySelector('#md-drafts-menu').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))`);
