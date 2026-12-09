@@ -437,8 +437,10 @@ function insert(name) {
     }
   } catch (err) {
     if (window.console && window.console.warn) window.console.warn('[md2pdf] 插入失败：', name, err);
+    window.mdStatus?.operation('toolbar-insert', {slot:'editor'});
     return false;
   }
+  window.mdStatus?.set('editor', 'toolbar-insert', '');
   scheduleAnalysis();
   return true;
 }

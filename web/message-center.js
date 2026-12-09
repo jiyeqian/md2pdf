@@ -622,12 +622,13 @@
       if (!button.isConnected || panel.hidden) return;
       urlGuidance = urlMarkdownFailures?.[record.key]?.guidance;
     }
+    const operation = record.key.startsWith('operation:') && window.mdStatus.operationDetails?.(record.key.slice(10));
     const details = timelineOnly ? {
       label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
       renderDetails:dialog => appendTimeline(dialog, item)
     } : liveDialogs.get(record.id)
       || (record.source === 'system' && (!record.resolved || record.updateIssue) ? window.mdFooterStatus?.updateDetails(record.key,{issue:record.updateIssue}) : null) || {
-      text:urlGuidance || (record.plainDialog || record.source === 'cloud' ? record.text : strategy(item))
+      text:operation?.guidance || urlGuidance || (record.plainDialog || record.source === 'cloud' ? record.text : strategy(item))
     };
     window.mdStatus.showDetails(button, {...details, focusFallback:viewport});
     if (item.unread) {

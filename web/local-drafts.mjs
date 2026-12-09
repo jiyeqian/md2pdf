@@ -405,7 +405,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
           },
         });
       }),
-      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDrive?.open(target); }),
+      button('从 OneDrive 打开', () => { const target = trigger?.closest('.preview-panel') ? 'preview' : 'editor'; closeMenu(); return window.mdOneDriveAction?.('open', target); }),
       toolbar, search, results, footer,
     );
     renderResults();

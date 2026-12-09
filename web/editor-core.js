@@ -952,6 +952,7 @@
     } catch (error) {
       // Leave the textarea as the fallback; do not hide it.
       if (global.console && global.console.warn) global.console.warn('[md2pdf] 编辑器初始化失败，已回退到纯文本编辑区：', error);
+      global.mdStatus?.operation('editor-fallback', {slot:'editor'});
       return;
     }
 

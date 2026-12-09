@@ -138,6 +138,50 @@
   const selectors = { editor: '#draft-save-status', preview: '#status', system: '#app-system-status', templates: '#app-template-status' };
   const priority = { error: 4, warning: 3, success: 2, info: 2 };
   const displayed = new WeakMap();
+  // Persist only a stable key and the short result, never document-specific inputs.
+  const operationResults = {
+    'pdf-share': ['preview','error','PDF 分享失败。','请选择「下载文件」保存 PDF。'],
+    'doi-invalid': ['editor','error','DOI 无法识别。','请输入 DOI 编号（如 10.1000/182）或完整的 doi.org 链接。'],
+    'doi-bibtex': ['editor','error','BibTeX 校验失败。','请填写完整的 BibTeX 条目。若填写了 doi 字段，请确认格式正确且与当前 DOI 一致。'],
+    'doi-insert': ['editor','warning','DOI 引用未插入。','请把光标移到正文，确认插入位置后重试。'],
+    'onedrive-login': ['cloud','error','OneDrive 登录失败。','请重新连接 OneDrive。'],
+    'onedrive-load': ['cloud','error','OneDrive 无法打开。','请刷新页面后重试。'],
+    'pdf-font-fallback': ['preview','warning','PDF 已使用替代字体生成。','分页和版式可能不同。请安装所需字体后重新导出。'],
+    'print-font-fallback': ['preview','warning','已用替代字体打开打印。','分页和版式可能不同。请安装所需字体后重新打印。'],
+    'toolbar-insert': ['editor','error','工具栏内容未插入。','请确认光标位置后重试。'],
+    'editor-fallback': ['editor','warning','已切换为纯文本编辑。','请先保存 Markdown 正文，再刷新页面以恢复完整编辑功能。']
+  };
+  function operationDetails(id) {
+    if (!Object.hasOwn(operationResults, id)) return null;
+    const [category, level, text, guidance] = operationResults[id];
+    return {category, level, text, guidance, key:'operation:' + id};
+  }
+  function operation(id, {slot, group = id, node, note = ''} = {}) {
+    const entry = operationDetails(id);
+    if (!entry) return;
+    const {text, guidance, level, category, key} = entry;
+    if (slot) {
+      set(slot, group, text, {level, category, detailsText:note ? guidance + ' ' + note : guidance, hideSummary:true, key, repeat:true});
+      return;
+    }
+    window.mdMessages?.publish({text, level, category, key});
+    if (!node) return;
+    const doc = node.ownerDocument;
+    const result = doc.createElement('button');
+    result.type = 'button';
+    result.className = 'md-operation-result';
+    result.textContent = text;
+    result.setAttribute('aria-expanded','false');
+    const detail = doc.createElement('span');
+    detail.className = 'md-operation-guidance';
+    detail.textContent = guidance;
+    detail.hidden = true;
+    result.addEventListener('click', () => {
+      detail.hidden = !detail.hidden;
+      result.setAttribute('aria-expanded', String(!detail.hidden));
+    });
+    node.replaceChildren(result, detail);
+  }
   function statusNode(slot) {
     const selector = selectors[slot];
     return window.mdWorkspaceHosts?.query(selector) || document.querySelector(selector);
@@ -239,22 +283,22 @@
     node.append(control);
   }
 
-  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run} = {}) {
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run, key = slot + ':' + group, repeat = false} = {}) {
     text = window.mdMessages?.formatText?.(text) ?? text;
     const groups = slots[slot];
     const old = groups.get(group);
     const sameMessage = old && old.text === text && old.level === level && old.run === run;
-    if (sameMessage && old.href === href && old.linkText === linkText && old.detailsText === detailsText && old.hideSummary === hideSummary && !renderDetails) return;
+    if (!repeat && sameMessage && old.href === href && old.linkText === linkText && old.detailsText === detailsText && old.hideSummary === hideSummary && !renderDetails) return;
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
       const entry = {text, level, run, href, linkText, detailsText, hideSummary, renderDetails,
         rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
-      const message = {category, level, text, key:slot + ':' + group, run};
+      const message = {category, level, text, key, run};
       if (level === 'warning' || level === 'error') {
         message.dialog = {text, href, linkText, detailsText, hideSummary, renderDetails};
       }
-      if (sameMessage) window.mdMessages?.updateDetails?.(message);
+      if (sameMessage && !repeat) window.mdMessages?.updateDetails?.(message);
       else window.mdMessages?.publish(message);
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {
@@ -265,5 +309,5 @@
     }
     render(slot);
   }
-  window.mdStatus = {set, icon, showDetails:details, openDetails:slot => statusNode(slot)?.querySelector('button')?.click()};
+  window.mdStatus = {set, icon, operation, operationDetails, showDetails:details, openDetails:slot => statusNode(slot)?.querySelector('button')?.click()};
 })();

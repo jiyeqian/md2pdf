@@ -1223,7 +1223,7 @@ async function exportDocument(mode) {
   const exportRevision = revision;
   const exportMd = editor.value;
   const exportOptions = collectedOptions();
-  let exportName = '';
+  let exportName = '', usedFallback = false;
   try {
     if (!exportOptions.type) {
       // 自动识别时按探测结果过滤不兼容取值，但不回填 type —— 类型由服务端按 frontmatter 决定。
@@ -1238,6 +1238,7 @@ async function exportDocument(mode) {
     if (exportName) pdfBody.filename = exportName;
     if (mode === 'print') {
       await window.mdExportWithFontConsent(async allowFontFallback => {
+        usedFallback = allowFontFallback;
         const body = { md:exportMd, opts:exportOptions, filename:exportName, allowFontFallback };
         if (window.__MD2PDF_STATIC_BASE__) {
           const imageAssets = await window.mdOneDrive?.imageAssets(exportMd) || {};
@@ -1246,10 +1247,14 @@ async function exportDocument(mode) {
         const { printDocument } = await import('./print-document.mjs');
         return printDocument(body, async input => (await request('/api/render', { ...input, printDocument:true })).json(), html => html);
       });
-      setExportStatus(revision === exportRevision ? '已打开文档打印。' : '已打开文档打印（期间编辑未包含）。', 'success');
+      if (usedFallback) window.mdStatus?.operation('print-font-fallback', {slot:'preview', group:'export', note:revision !== exportRevision ? '期间的编辑未包含。' : ''});
+      else setExportStatus(revision === exportRevision ? '已打开文档打印。' : '已打开文档打印（期间编辑未包含）。', 'success');
       return;
     }
-    const response = await window.mdExportWithFontConsent(allowFontFallback => request('/api/pdf', { ...pdfBody, allowFontFallback }));
+    const response = await window.mdExportWithFontConsent(allowFontFallback => {
+      usedFallback = allowFontFallback;
+      return request('/api/pdf', { ...pdfBody, allowFontFallback });
+    });
     const blob = await response.blob();
     const anchor = document.createElement('a');
     const disposition = response.headers.get('Content-Disposition') || '';
@@ -1259,7 +1264,8 @@ async function exportDocument(mode) {
     const decoded = encoded ? decodeURIComponent(encoded) : '';
     anchor.download = decoded || exportName || 'document.pdf';
     if (window.mdAppShell?.offerFile(new File([blob], anchor.download, { type: 'application/pdf' }))) {
-      setExportStatus(revision === exportRevision ? 'PDF 已生成，请选择下载或分享。' : 'PDF 已生成（期间编辑未包含），请选择下载或分享。', 'success');
+      if (usedFallback) window.mdStatus?.operation('pdf-font-fallback', {slot:'preview', group:'export', note:revision !== exportRevision ? '期间的编辑未包含。' : ''});
+      else setExportStatus(revision === exportRevision ? 'PDF 已生成，请选择下载或分享。' : 'PDF 已生成（期间编辑未包含），请选择下载或分享。', 'success');
       return;
     }
     const url = URL.createObjectURL(blob);
@@ -1268,7 +1274,8 @@ async function exportDocument(mode) {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    if (revision !== exportRevision) setExportStatus('PDF 已生成并开始下载（导出的是开始导出时的版本，期间编辑未包含）。', 'success');
+    if (usedFallback) window.mdStatus?.operation('pdf-font-fallback', {slot:'preview', group:'export', note:revision !== exportRevision ? '期间的编辑未包含。' : ''});
+    else if (revision !== exportRevision) setExportStatus('PDF 已生成并开始下载（导出的是开始导出时的版本，期间编辑未包含）。', 'success');
     else setExportStatus('PDF 已生成，下载已开始。', 'success');
   } catch (error) {
     if (error.code === 'EXPORT_CANCELLED') { setExportStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。', 'success'); return; }
