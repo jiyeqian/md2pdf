@@ -6,7 +6,24 @@ const htmlError = '链接返回的是网页，请复制 Markdown 的 Raw／原�
 const typeError = '此入口只支持 Markdown 文档，请提供 .md 直链。';
 const sizeError = '文档超过 2 MiB，请先下载，再从本地打开。';
 
-export class UrlMarkdownReadError extends Error {}
+export const urlMarkdownFailures = Object.freeze({
+  'url-markdown:read': Object.freeze({
+    text:'从链接打开 Markdown 失败。',
+    guidance:'请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。'
+  }),
+  'url-markdown:size': Object.freeze({
+    text:'文件超过 2 MiB。',
+    guidance:'请先下载 Markdown 文件，再选择「从本地打开」。'
+  }),
+  'url-markdown:save': Object.freeze({
+    text:'导入的草稿未保存。',
+    guidance:'当前草稿未被替换，请重试。'
+  })
+});
+
+export class UrlMarkdownSizeError extends Error {
+  constructor() { super(sizeError); }
+}
 
 export function urlMarkdownAddress(value) {
   let url;
@@ -31,11 +48,11 @@ export async function readUrlMarkdown(value, fetcher = fetch) {
   try {
     response = await fetcher(url.href, { credentials:'omit', mode:'cors', referrerPolicy:'no-referrer', redirect:'error', cache:'no-store' });
   } catch {
-    throw new UrlMarkdownReadError('无法读取链接。来源可能限制跨站访问或使用了跳转，请复制最终直链，或先下载再从本地打开。');
+    throw new Error('无法读取链接。来源可能限制跨站访问或使用了跳转，请复制最终直链，或先下载再从本地打开。');
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    throw new UrlMarkdownReadError(`链接读取失败（HTTP ${response.status}）。请检查这是可公开访问的直链。`);
+    throw new Error(`链接读取失败（HTTP ${response.status}）。请检查这是可公开访问的直链。`);
   }
   const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const name = markdownName(url);
@@ -52,7 +69,7 @@ export async function readUrlMarkdown(value, fetcher = fetch) {
   }
   if (Number(response.headers.get('content-length')) > MAX_URL_MARKDOWN_BYTES) {
     await response.body?.cancel().catch(() => {});
-    throw new Error(sizeError);
+    throw new UrlMarkdownSizeError();
   }
   if (!response.body) throw new Error('链接没有返回正文。');
   const reader = response.body.getReader();
@@ -63,13 +80,13 @@ export async function readUrlMarkdown(value, fetcher = fetch) {
       const {done, value} = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_URL_MARKDOWN_BYTES) throw new Error(sizeError);
+      if (bytes > MAX_URL_MARKDOWN_BYTES) throw new UrlMarkdownSizeError();
       text += decoder.decode(value, {stream:true});
     }
     text += decoder.decode();
   } catch (error) {
     await reader.cancel().catch(() => {});
-    if (error.message === sizeError) throw error;
+    if (error instanceof UrlMarkdownSizeError) throw error;
     throw new Error('无法读取 UTF-8 Markdown 正文。请确认文件编码，或先下载再从本地打开。');
   } finally { reader.releaseLock(); }
   const start = text.trimStart().replace(/^(?:<!--[\s\S]*?-->\s*)+/, '');

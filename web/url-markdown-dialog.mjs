@@ -1,9 +1,6 @@
-import { urlMarkdownAddress } from './url-markdown.mjs';
+import { urlMarkdownAddress, urlMarkdownFailures } from './url-markdown.mjs';
 
-const readFailure = '从链接打开 Markdown 失败。';
-const guidance = '请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。';
-
-export function openUrlMarkdownDialog({ document, anchor, openFile, reportReadFailure }) {
+export function openUrlMarkdownDialog({ document, anchor, openFile, reportFailure }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'template-confirm md-url-markdown';
   dialog.setAttribute('aria-label', '从链接打开');
@@ -22,11 +19,9 @@ export function openUrlMarkdownDialog({ document, anchor, openFile, reportReadFa
   const result = document.createElement('button');
   result.type = 'button';
   result.className = 'md-url-markdown-result';
-  result.textContent = readFailure;
   const details = document.createElement('div');
   details.hidden = true;
   const advice = document.createElement('p');
-  advice.textContent = guidance;
   const actions = document.createElement('div');
   actions.className = 'template-confirm-actions';
   const back = document.createElement('button');
@@ -52,15 +47,18 @@ export function openUrlMarkdownDialog({ document, anchor, openFile, reportReadFa
     worker = undefined;
     clearTimeout(timer);
   }
-  function showError(message, readFailed = false) {
+  function showError(key) {
     stop();
     if (!dialog.open) return;
     busy = saving = input.readOnly = false;
     input.removeAttribute('aria-busy');
     input.setAttribute('aria-invalid', 'true');
-    status.replaceChildren(readFailed ? result : message);
+    const {text, guidance} = urlMarkdownFailures[key];
+    result.textContent = text;
+    advice.textContent = guidance;
+    status.replaceChildren(result);
     status.hidden = false;
-    if (readFailed) reportReadFailure?.(readFailure);
+    reportFailure?.(key, text);
     input.focus({preventScroll:true});
   }
   function clearError() {
@@ -68,13 +66,13 @@ export function openUrlMarkdownDialog({ document, anchor, openFile, reportReadFa
     status.textContent = '';
     input.removeAttribute('aria-invalid');
   }
-  function showReadFailure() { showError(readFailure, true); }
+  function showReadFailure() { showError('url-markdown:read'); }
   function start() {
     if (busy) return;
     clearError();
     let url;
     try { url = urlMarkdownAddress(input.value); }
-    catch (error) { showError(error.message); return; }
+    catch { showReadFailure(); return; }
     try { worker = new Worker(new URL('./url-markdown-worker.mjs', import.meta.url), { type:'module' }); }
     catch { showReadFailure(); return; }
     busy = input.readOnly = true;
@@ -84,14 +82,16 @@ export function openUrlMarkdownDialog({ document, anchor, openFile, reportReadFa
     worker.onmessage = async ({ data }) => {
       stop();
       if (!dialog.open) return;
-      if (data.readFailed) { showReadFailure(); return; }
-      if (data.error) { showError(data.error); return; }
+      if (!data?.file) {
+        showError(data?.failure === 'url-markdown:size' ? data.failure : 'url-markdown:read');
+        return;
+      }
       saving = true;
       try {
         await openFile(data.file);
         dialog.close();
       } catch {
-        showError('无法保存导入的草稿，请重试。当前草稿没有被替换。');
+        showError('url-markdown:save');
       }
     };
     try { worker.postMessage(url.href); }

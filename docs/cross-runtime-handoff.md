@@ -8,11 +8,11 @@
 
 ## 从链接打开 Markdown
 
-「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示原因。
+「打开 Markdown → 从链接打开」仅在浏览器读取公开 HTTPS Markdown 直链，来源须允许跨站读取。不附带 Cookie、不跟随跳转，不新增服务器代理；仅导入 UTF-8 正文（最多 2 MiB）为一份新草稿，不回写来源，不按原链接补齐相对图片。网页和不支持的文件拒绝导入，保留链接和原草稿。入口放在「从本地打开」下方；弹窗仅显示输入框，按回车打开，按 Esc 或点空白处关闭，只在失败时显示结果，点击结果查看处理建议。
 
-本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
+本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示「从链接打开 Markdown 失败。」。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
 
-链接请求被拒、HTTP 失败、浏览器无法读取或超时时，输入框下和消息中心均显示「从链接打开 Markdown 失败。」；点击后显示固定处理指南。输入弹窗内点「返回」保留链接，消息中心按现有规则累加次数，刷新后仍可查看指南。用同一仓库不存在的 `__url-import-missing__.md` 链接连续提交两次，在顶栏消息中心核对 `×2`；其它文件类型错误依旧只在输入框下显示原提示。
+链接格式不支持、请求失败、超时、正文为空或不可读、文件类型不支持，均归为「从链接打开 Markdown 失败。」。超限和保存失败分别显示「文件超过 2 MiB。」和「导入的草稿未保存。」。三类结果都显示在输入框下和消息中心，点击查看各自的固定建议。输入弹窗内点「返回」保留链接，消息中心沿用 `×n`；刷新后仍可查看指南。用不存在的 `__url-import-missing__.md` 和 `web/index.html` 各提交一次，核对「从链接打开 Markdown 失败。」只新增两次计数。
 
 ## 本地草稿列表全选
 

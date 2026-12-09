@@ -39,20 +39,17 @@ try {
         queueMicrotask(() => {
           if (this.stopped || url.endsWith('timeout.md')) return;
           if (url.endsWith('worker-error.md')) { this.onerror(); return; }
-          if (url.endsWith('request-error.md') || url.endsWith('http-error.md')) {
-            this.onmessage({data:{readFailed:true}});
-            return;
-          }
-          this.onmessage({data:url.endsWith('failure.md')
-            ? {error:'链接返回的是网页，请复制 Markdown 的 Raw／原始文件链接。'}
-            : {file:{text:'# 测试新草稿',filename:'success.md'}}});
+          const good = url.endsWith('success.md');
+          this.onmessage({data:good ? {file:{text:'# 测试新草稿',filename:'success.md'}} : {
+            failure:url.endsWith('too-large.md') ? 'url-markdown:size' : 'url-markdown:read'
+          }});
         });
       }
       terminate() { this.stopped = true; }
     };
   `});
   const raw = 'https://raw.githubusercontent.com/jiyeqian/md2pdf/main/';
-  const bad = publicTest ? raw+'web/index.html' : 'https://files.example.org/failure.md';
+  const fixtures = 'https://files.example.org/';
   const good = publicTest ? raw+'README.md' : 'https://files.example.org/success.md';
   for (const [kind,port] of [['node',app.server.address().port],['static',staticServer.address().port]]) {
     await chrome.send('Page.navigate',{url:`http://127.0.0.1:${port}/`});
@@ -87,24 +84,12 @@ try {
     await evaluate(`${entry}.click()`);
     await wait(`document.querySelector('.md-url-markdown[open]')`);
     await verifyEmpty();
-    await submit(bad);
-    await wait(`document.querySelector('.md-url-markdown-status:not([hidden])')?.textContent.includes('返回的是网页')`);
-    assert.equal(await evaluate(`${input}.value`),bad);
-    assert.equal(await evaluate('mdDrafts.current()'),original);
-    if (publicTest) {
-      for (const [path, error] of [['package.json','只支持 Markdown'], ['web/icons/app-180.png','只支持 Markdown'], ['__url-import-missing__.md','从链接打开 Markdown 失败。']]) {
-        await submit(raw+path);
-        await wait(`!${input}.readOnly && document.querySelector('.md-url-markdown-status:not([hidden])')?.textContent.includes(${JSON.stringify(error)})`);
-        assert.equal(await evaluate('mdDrafts.current()'),original);
-      }
-    }
-    const result = '从链接打开 Markdown 失败。';
-    const guide = '请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。';
-    const failures = publicTest ? [raw+'__url-import-missing__.md'] :
-      ['request-error.md','http-error.md','worker-error.md','timeout.md'].map(file => 'https://files.example.org/' + file);
-    for (const link of failures) {
+    const read = ['从链接打开 Markdown 失败。', '请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。'];
+    const size = ['文件超过 2 MiB。', '请先下载 Markdown 文件，再选择「从本地打开」。'];
+    const save = ['导入的草稿未保存。', '当前草稿未被替换，请重试。'];
+    const failed = async (link, [result, guide]) => {
       await submit(link);
-      await wait(`document.querySelector('.md-url-markdown-result')?.textContent === ${JSON.stringify(result)}`);
+      await wait(`!${input}.readOnly && document.querySelector('.md-url-markdown-result')?.textContent === ${JSON.stringify(result)}`);
       assert.equal(await evaluate('mdDrafts.current()'),original);
       await evaluate("document.querySelector('.md-url-markdown-result').click()");
       assert.equal(await evaluate("document.querySelectorAll('dialog[open]').length"),1);
@@ -112,7 +97,20 @@ try {
       assert.equal(await evaluate(`${input}.hidden`),true);
       await evaluate("document.querySelector('.md-url-markdown button.template-confirm-cancel').click()");
       assert.equal(await evaluate(`${input}.value`),link);
-    }
+    };
+    const readLinks = [
+      '', 'http://files.example.org/invalid.md',
+      ...(publicTest ? ['web/index.html','package.json','web/icons/app-180.png','__url-import-missing__.md'].map(file => raw+file) :
+        ['failure.md','request-error.md','http-error.md','worker-error.md','timeout.md','empty.md','encoding.md'].map(file => fixtures+file))
+    ];
+    for (const link of readLinks) await failed(link,read);
+    if (!publicTest) for (let i=0; i<2; i++) await failed(fixtures+'too-large.md',size);
+    await evaluate("window.urlTestSave = mdDrafts.store.save; mdDrafts.store.save = () => Promise.reject(new Error('模拟存储失败'))");
+    await failed(good,save);
+    if (!publicTest) await evaluate("mdEditor.setValue('# 尚未保存的原草稿')");
+    await failed(good,save);
+    await evaluate("mdDrafts.store.save = window.urlTestSave");
+    if (!publicTest) await evaluate("mdEditor.setValue('# 原草稿')");
     await submit(good);
     await wait(`!document.querySelector('.md-url-markdown')`);
     assert.notEqual(await evaluate('mdDrafts.current()'),original);
@@ -120,14 +118,21 @@ try {
     assert.equal(await evaluate(`mdDrafts.store.get(${JSON.stringify(original)}).then(record=>record.md)`),'# 原草稿');
     await evaluate('window.urlMarkdownBeforeReload = true');
     await chrome.send('Page.reload',{});
-    const summary = `[...document.querySelectorAll('.md-messages-summary')].find(node => node.textContent === ${JSON.stringify(result)})`;
+    const summary = result => `[...document.querySelectorAll('.md-messages-summary')].find(node => node.textContent === ${JSON.stringify(result)})`;
     await wait("!window.urlMarkdownBeforeReload && window.mdMessages && document.querySelector('.md-messages-trigger')");
     await evaluate("window.mdMessages.open()");
-    await wait(summary);
-    assert.equal(await evaluate(`${summary}.parentElement.querySelector('.md-messages-count')?.textContent`),publicTest?'×2':'×4');
-    await evaluate(`${summary}.click()`);
-    await wait("document.querySelector('.md-status-details[open]')");
-    assert.equal(await evaluate("document.querySelector('.md-status-details > p').textContent"),guide);
+    for (const [[result, guide], count] of [[read,readLinks.length],[save,2],...(publicTest ? [] : [[size,2]])]) {
+      const row = summary(result);
+      await wait(row);
+      assert.equal(await evaluate(`${row}.parentElement.querySelector('.md-messages-count')?.textContent`),'×'+count);
+      await evaluate(`${row}.click()`);
+      await wait("document.querySelector('.md-status-details[open]')");
+      assert.equal(await evaluate("document.querySelector('.md-status-details > p').textContent"),guide);
+      await evaluate("document.querySelector('.md-status-details button.template-confirm-cancel').click()");
+      await wait("!document.querySelector('.md-status-details')");
+    }
+    await wait(summary('已从链接打开 Markdown。'));
+    assert.equal(await evaluate("[...document.querySelectorAll('.md-messages-summary')].some(x=>x.textContent.startsWith('草稿未保存：'))"),false);
     console.log(`${kind}: URL failure leaves draft intact, successful import creates a new draft (${publicTest?'live HTTPS':'fixture'})`);
   }
 } finally {
