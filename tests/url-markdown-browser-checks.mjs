@@ -32,10 +32,17 @@ try {
   await chrome.start();
   const publicTest = process.env.MD2PDF_TEST_PUBLIC_URLS === '1';
   if (!publicTest) await chrome.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const setTimer = window.setTimeout.bind(window);
+    window.setTimeout = (cb, ms, ...args) => setTimer(cb, cb.name === 'showReadFailure' && ms === 12000 ? 30 : ms, ...args);
     window.Worker = class {
       postMessage(url) {
         queueMicrotask(() => {
-          if (this.stopped) return;
+          if (this.stopped || url.endsWith('timeout.md')) return;
+          if (url.endsWith('worker-error.md')) { this.onerror(); return; }
+          if (url.endsWith('request-error.md') || url.endsWith('http-error.md')) {
+            this.onmessage({data:{readFailed:true}});
+            return;
+          }
           this.onmessage({data:url.endsWith('failure.md')
             ? {error:'链接返回的是网页，请复制 Markdown 的 Raw／原始文件链接。'}
             : {file:{text:'# 测试新草稿',filename:'success.md'}}});
@@ -85,17 +92,42 @@ try {
     assert.equal(await evaluate(`${input}.value`),bad);
     assert.equal(await evaluate('mdDrafts.current()'),original);
     if (publicTest) {
-      for (const [path, error] of [['package.json','只支持 Markdown'], ['web/icons/app-180.png','只支持 Markdown'], ['__url-import-missing__.md','HTTP 404']]) {
+      for (const [path, error] of [['package.json','只支持 Markdown'], ['web/icons/app-180.png','只支持 Markdown'], ['__url-import-missing__.md','从链接打开 Markdown 失败。']]) {
         await submit(raw+path);
         await wait(`!${input}.readOnly && document.querySelector('.md-url-markdown-status:not([hidden])')?.textContent.includes(${JSON.stringify(error)})`);
         assert.equal(await evaluate('mdDrafts.current()'),original);
       }
+    }
+    const result = '从链接打开 Markdown 失败。';
+    const guide = '请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。';
+    const failures = publicTest ? [raw+'__url-import-missing__.md'] :
+      ['request-error.md','http-error.md','worker-error.md','timeout.md'].map(file => 'https://files.example.org/' + file);
+    for (const link of failures) {
+      await submit(link);
+      await wait(`document.querySelector('.md-url-markdown-result')?.textContent === ${JSON.stringify(result)}`);
+      assert.equal(await evaluate('mdDrafts.current()'),original);
+      await evaluate("document.querySelector('.md-url-markdown-result').click()");
+      assert.equal(await evaluate("document.querySelectorAll('dialog[open]').length"),1);
+      assert.equal(await evaluate("document.querySelector('.md-url-markdown > div:not([hidden]) > p').textContent"),guide);
+      assert.equal(await evaluate(`${input}.hidden`),true);
+      await evaluate("document.querySelector('.md-url-markdown button.template-confirm-cancel').click()");
+      assert.equal(await evaluate(`${input}.value`),link);
     }
     await submit(good);
     await wait(`!document.querySelector('.md-url-markdown')`);
     assert.notEqual(await evaluate('mdDrafts.current()'),original);
     assert.match(await evaluate('mdEditor.getValue()'),publicTest ? /md2pdf/ : /测试新草稿/);
     assert.equal(await evaluate(`mdDrafts.store.get(${JSON.stringify(original)}).then(record=>record.md)`),'# 原草稿');
+    await evaluate('window.urlMarkdownBeforeReload = true');
+    await chrome.send('Page.reload',{});
+    const summary = `[...document.querySelectorAll('.md-messages-summary')].find(node => node.textContent === ${JSON.stringify(result)})`;
+    await wait("!window.urlMarkdownBeforeReload && window.mdMessages && document.querySelector('.md-messages-trigger')");
+    await evaluate("window.mdMessages.open()");
+    await wait(summary);
+    assert.equal(await evaluate(`${summary}.parentElement.querySelector('.md-messages-count')?.textContent`),publicTest?'×2':'×4');
+    await evaluate(`${summary}.click()`);
+    await wait("document.querySelector('.md-status-details[open]')");
+    assert.equal(await evaluate("document.querySelector('.md-status-details > p').textContent"),guide);
     console.log(`${kind}: URL failure leaves draft intact, successful import creates a new draft (${publicTest?'live HTTPS':'fixture'})`);
   }
 } finally {

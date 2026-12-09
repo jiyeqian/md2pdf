@@ -6,6 +6,8 @@ const htmlError = '链接返回的是网页，请复制 Markdown 的 Raw／原�
 const typeError = '此入口只支持 Markdown 文档，请提供 .md 直链。';
 const sizeError = '文档超过 2 MiB，请先下载，再从本地打开。';
 
+export class UrlMarkdownReadError extends Error {}
+
 export function urlMarkdownAddress(value) {
   let url;
   try { url = new URL(value.trim()); } catch { throw new Error(invalidLink); }
@@ -29,11 +31,11 @@ export async function readUrlMarkdown(value, fetcher = fetch) {
   try {
     response = await fetcher(url.href, { credentials:'omit', mode:'cors', referrerPolicy:'no-referrer', redirect:'error', cache:'no-store' });
   } catch {
-    throw new Error('无法读取链接。来源可能限制跨站访问或使用了跳转，请复制最终直链，或先下载再从本地打开。');
+    throw new UrlMarkdownReadError('无法读取链接。来源可能限制跨站访问或使用了跳转，请复制最终直链，或先下载再从本地打开。');
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    throw new Error(`链接读取失败（HTTP ${response.status}）。请检查这是可公开访问的直链。`);
+    throw new UrlMarkdownReadError(`链接读取失败（HTTP ${response.status}）。请检查这是可公开访问的直链。`);
   }
   const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const name = markdownName(url);

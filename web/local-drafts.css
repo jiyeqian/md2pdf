@@ -117,4 +117,7 @@
 .md-url-markdown input { border-color:var(--md-dialog-border); }
 .md-url-markdown input:focus { outline:none; box-shadow:none; border-color:var(--md-dialog-border); }
 .md-url-markdown .md-url-markdown-status { margin:8px 0 0; color:#9e3434; overflow-wrap:anywhere; }
-.md-url-markdown-status[hidden] { display:none; }
+.md-url-markdown-status[hidden], .md-url-markdown input[hidden] { display:none; }
+.md-url-markdown-result { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.md-url-markdown-result:hover { text-decoration:underline; }
+.md-url-markdown .template-confirm-actions { margin-top:8px; }

@@ -12,6 +12,8 @@
 
 本机验收用 `http://localhost:3000/`。成功样例为 `https://raw.githubusercontent.com/jiyeqian/md2pdf/main/README.md`；换成同一仓库的 `web/index.html` 或 `package.json`，应显示拒绝提示。自动验证：`node --test tests/url-markdown-checks.mjs`、`node tests/url-markdown-browser-checks.mjs`。可加 `MD2PDF_TEST_PUBLIC_URLS=1` 验证真实公网链接。
 
+链接请求被拒、HTTP 失败、浏览器无法读取或超时时，输入框下和消息中心均显示「从链接打开 Markdown 失败。」；点击后显示固定处理指南。输入弹窗内点「返回」保留链接，消息中心按现有规则累加次数，刷新后仍可查看指南。用同一仓库不存在的 `__url-import-missing__.md` 链接连续提交两次，在顶栏消息中心核对 `×2`；其它文件类型错误依旧只在输入框下显示原提示。
+
 ## 本地草稿列表全选
 
 「打开 Markdown」的草稿组标题提供全选、部分选中和取消全选；全选覆盖当前筛选结果，包括滚动区外的匹配项。不改变筛选外已选择项，删除前明确提示未显示的数量。手机先进入「选择」才出现勾选控件。标题与文件名同字体并与打开入口同列，圆圈保留窄栏，初始仅随标题区悬停或键盘聚焦显示；已有选中时显示状态。搜索与删除同列，搜索图标不加底色。组内用淡分割线，底部和顶部保留相同内边距。

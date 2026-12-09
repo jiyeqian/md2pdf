@@ -519,6 +519,7 @@
   function strategy(item) {
     if (item.key === 'preview:layout' && item.text === '预览排版失败。') return '预览排版失败，请检查文档后重试。';
     if (item.resolved) return '系统已确认恢复。若再次出现，请查看最新消息。';
+    if (item.source === 'editor' && item.key === 'url-markdown:read') return '请确认链接可直接访问 Markdown 文件。若仍无法打开，可先下载文件，再选择「从本地打开」。';
     if (isFontWarning(item)) return '点击预览底栏的字体提示查看缺失字体。安装相应字体，或在文档配置中改用可用字体，然后重新预览。';
     if (item.key === 'preview:config') return '打开编辑器，在预览底栏点击配置错误，再按详情中的行号跳到原文。修正后预览会自动更新。';
     if (item.source === 'cloud') return '打开云文件侧栏查看当前状态。连接断开时重新连接 OneDrive，再重试原操作；本地草稿可继续编辑。';

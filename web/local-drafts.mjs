@@ -396,6 +396,9 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         closeMenu();
         openUrlMarkdownDialog({
           document:anchor.ownerDocument, anchor,
+          reportReadFailure: text => window.mdMessages?.publish({
+            category:'editor', level:'error', key:'url-markdown:read', text
+          }),
           openFile: async ({text, filename}) => {
             await replace({md:text, filename, opts:{}, templateId:'', previewType:''});
             state('已从链接打开 Markdown。');
