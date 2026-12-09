@@ -15,7 +15,7 @@ import { prepareGbBodyLayout, finalizeGbBodyLayout } from './gb-body-layout.mjs'
 import { prepareGbBodyAudit, finalizeGbBodyAudit } from './gb-body-audit.mjs';
 import { applyGbEquations, finalizeGbEquations, GB_EQUATION_CSS } from './gb-equations.mjs';
 import { prepareGbFootnotes } from './gb-footnotes.mjs';
-import { installPagedLayout } from './paged-layout.mjs';
+import { installPagedLayout, fitMermaidDiagrams } from './paged-layout.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -1052,8 +1052,8 @@ export async function render(src, options = {}, context = {}) {
     ? { html, refs: new Map() }
     : numberFloats(html, profile.gbDoc, profile.jjfDoc);
   html = floats.html;
-  // The editor accepts ordinary Mermaid fences without requiring a CLI figure caption.
-  if (context.webSafe) html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
+  // Bare Mermaid fences and captioned figures share the same rendering in CLI and Web.
+  html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
 
   const restoreReferences = html => html.replace(/\u0002REF(\d+)\u0002/g, (m, i) => {
     const key = refStore[+i], info = floats.refs.get(key);
@@ -1274,11 +1274,14 @@ export async function render(src, options = {}, context = {}) {
   const fill = (tpl, map) => Object.entries(map).reduce(
     (s, [k, v]) => s.split(k).join(v), tpl);
 
+  const printableWidth = ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96/25.4;
+  const printableHeight = ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96/25.4;
   const mermaidUrl = pathToFileURL(path.join(ROOT, 'vendor', 'mermaid', 'mermaid.min.js')).href;
   const mermaidScript = hasMermaid ? [
     '<script src="' + mermaidUrl + '"></script>',
     '<script>',
     'window.__md2pdfMermaidReady = false;',
+    'window.__md2pdfFitMermaid = ' + fitMermaidDiagrams.toString() + ';',
     'try {',
     // 用文档主题的 CSS 变量驱动 mermaid 配色/字体（elegant / minimal 自动适配）
     fontPlan.checks.length ? '  var cs = getComputedStyle(document.querySelector("main") || document.body);' : '  var cs = getComputedStyle(document.documentElement);',
@@ -1302,7 +1305,7 @@ export async function render(src, options = {}, context = {}) {
     '      edgeLabelBackground: v("--paper")',
     '    }',
     '  });',
-    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { window.__md2pdfMermaidReady = true; })',
+    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { ' + (profile.gbDoc ? '' : 'window.__md2pdfFitMermaid(' + printableWidth + ', ' + printableHeight + '); ') + 'window.__md2pdfMermaidReady = true; })',
     '    .catch(function () { window.__md2pdfMermaidReady = true; });',
     '} catch (e) { window.__md2pdfMermaidReady = true; }',
     '</script>',
@@ -1347,7 +1350,7 @@ export async function render(src, options = {}, context = {}) {
     '  function run() {',
     '    if (!depsReady()) { setTimeout(run, 50); return; }',
     '    try {',
-    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit(' + effMarginBottom + (profile.jjfDoc ? ', 1' : '') + ');\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96 / 25.4) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96 / 25.4 + ', ' + profile.gbDoc + ');',
+    (profile.gbDoc ? (profile.jjfDoc ? '      prepareJjfLayout(); prepareGbBodyLayout(' : '      prepareGbLayout(); prepareGbBodyLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + (profile.jjfDoc ? ', true' : '') + '); prepareGbBodyAudit(' + effMarginBottom + (profile.jjfDoc ? ', 1' : '') + ');\n' : '') + '      installPagedLayout(' + (profile.gbDoc ? '(' + (297-effMarginBottom)*96/25.4 + ' - window.__gbContentTop)' : printableHeight) + ', ' + JSON.stringify(chapterStart) + ', ' + (!profile.gbDoc && !useToc) + ', ' + printableWidth + ', ' + profile.gbDoc + ');',
     profile.gbDoc ? '' : '      stampPagedLists();',
     '      window.PagedPolyfill.preview()',
     '        .then(function () { ' + (profile.gbDoc ? (profile.jjfDoc ? 'finalizeGbBodyAudit(); finalizeJjfLayout(' : 'finalizeGbLayout(') + JSON.stringify(stdno).replace(/</g, '\\u003c') + '); ' + (profile.jjfDoc ? '' : 'finalizeGbBodyLayout(); ') + (profile.jjfDoc ? 'finalizeGbTableRules(true); ' : 'finalizeGbTableRules(); ') + 'finalizeGbIndexLayout(); ' + (profile.jjfDoc ? '' : 'finalizeGbEquations(' + JSON.stringify(equationGlyphs) + '); ') + (profile.jjfDoc ? '' : 'finalizeGbBodyAudit(); ') : 'finalizePagedCounters(' + (eff.footer !== false && eff.footerCenter === undefined) + '); ') + 'window.__md2pdfPagedReady = true; })',
