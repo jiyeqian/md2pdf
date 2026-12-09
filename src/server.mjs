@@ -251,9 +251,16 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); json(405, { error: '请使用 POST' }); return; }
       const body = await readBody(req);
       const printing = req.url === '/api/render' && body?.printDocument === true;
-      const input = printing ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'printDocument')) : body;
+      const exportCheck = req.url === '/api/resolve' && body?.checkExport === true;
+      const input = printing || exportCheck ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== (printing ? 'printDocument' : 'checkExport'))) : body;
       const { md, opts, filename, allowFontFallback, type, effective, policy, authorDiagnostics, parsedFrontmatter, resetOptions, imageAssets } = resolveWebInput(input, { autoPreview: req.url === '/api/preview' });
-      if (req.url === '/api/resolve') { json(200, { type, policy, authorDiagnostics }); return; }
+      if (req.url === '/api/resolve') {
+        if (exportCheck) {
+          const rendered = await render(md, opts, {webSafe:true, parsedFrontmatter, imageAssets});
+          json(200, {layoutDiagnostics:rendered.layoutDiagnostics, authorDiagnostics});
+        } else json(200, { type, policy, authorDiagnostics });
+        return;
+      }
       if (req.url === '/api/render' || req.url === '/api/preview') {
         const controller = new AbortController();
         const abortOnDisconnect = () => { if (!res.writableEnded) controller.abort(); };
@@ -266,7 +273,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
           const source = printing ? (rendered.pagedHtml || rendered.html) : attachSourcePositions(rendered.pagedHtml, md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets});
           const html = await webDocument(printing && allowFontFallback ? withGbFontFallback(source) : source, !printing, rendered.type, controller.signal);
           controller.signal.throwIfAborted();
-          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics });
+          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics });
         } finally {
           req.off('aborted', abortOnDisconnect);
           res.off('close', abortOnDisconnect);

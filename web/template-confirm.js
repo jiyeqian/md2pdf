@@ -85,6 +85,41 @@ window.mdShowFontError = fonts => {
   });
 };
 
+// This gate is attached to one export snapshot; it is not remembered as a user preference.
+window.mdConfirmMissingSections = sections => {
+  const doc = window.mdWorkspaceHosts?.activeDocument() || window.document || globalThis.document;
+  const previous = doc.activeElement;
+  const dialog = doc.createElement('dialog');
+  dialog.className = 'template-confirm md-missing-sections-dialog';
+  dialog.setAttribute('aria-label', '确认导出');
+  const message = doc.createElement('p');
+  message.textContent = '本次导出不会包含' + sections.join('、') + '。是否继续？';
+  const actions = doc.createElement('div');
+  actions.className = 'template-confirm-actions';
+  const cancel = doc.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'template-confirm-cancel';
+  cancel.textContent = '取消';
+  const accept = doc.createElement('button');
+  accept.type = 'button';
+  accept.className = 'primary';
+  accept.textContent = '继续导出';
+  actions.append(cancel,accept);
+  dialog.append(message,actions);
+  doc.body.append(dialog);
+  return new Promise(resolve => {
+    cancel.addEventListener('click',()=>dialog.close(''));
+    accept.addEventListener('click',()=>dialog.close('accepted'));
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      if(previous?.isConnected) previous.focus({preventScroll:true});
+      resolve(dialog.returnValue === 'accepted');
+    },{once:true});
+    dialog.showModal();
+    cancel.focus();
+  });
+};
+
 // A failed strict attempt never silently opts the document into fallback export.
 window.mdExportWithFontConsent = async action => {
   try { return await action(false); }

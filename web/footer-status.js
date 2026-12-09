@@ -149,7 +149,14 @@
     'pdf-font-fallback': ['preview','warning','PDF 已使用替代字体生成。','分页和版式可能不同。请安装所需字体后重新导出。'],
     'print-font-fallback': ['preview','warning','已用替代字体打开打印。','分页和版式可能不同。请安装所需字体后重新打印。'],
     'toolbar-insert': ['editor','error','工具栏内容未插入。','请确认光标位置后重试。'],
-    'editor-fallback': ['editor','warning','已切换为纯文本编辑。','请先保存 Markdown 正文，再刷新页面以恢复完整编辑功能。']
+    'editor-fallback': ['editor','warning','已切换为纯文本编辑。','请先保存 Markdown 正文，再刷新页面以恢复完整编辑功能。'],
+    'layout-bibliography': ['preview','warning','文献列表未生成。','请给文献列表章节加上 role=bibliography，再重新预览。若仍有旧的 bibliography 开关，请删除。'],
+    'layout-toc': ['preview','warning','目次未生成。','请给目次章节加上 role=toc，或关闭目次。'],
+    'layout-legacy-bibliography': ['preview','warning','参考文献旧配置已忽略。','请删除 bibliography 开关，改用 role=bibliography 章节。'],
+    'layout-gb-structure': ['preview','warning','标准章节需核对。','请核对附录性质、章节名称和章节顺序。'],
+    'layout-gb-markup': ['preview','warning','部分章节标记未生效。','请在专业检查面板核对章节属性、角色或附录数量。'],
+    'layout-author': ['preview','warning','部分作者单位未进入排版。','请在专业检查面板核对作者与单位的关联。'],
+    'export-options': ['preview','error','请检查排版选项。','请修正无效的排版选项，再重新导出。']
   };
   function operationDetails(id) {
     if (!Object.hasOwn(operationResults, id)) return null;
@@ -283,7 +290,7 @@
     node.append(control);
   }
 
-  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run, key = slot + ':' + group, repeat = false} = {}) {
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run, key = slot + ':' + group, repeat = false, history = true} = {}) {
     text = window.mdMessages?.formatText?.(text) ?? text;
     const groups = slots[slot];
     const old = groups.get(group);
@@ -298,8 +305,10 @@
       if (level === 'warning' || level === 'error') {
         message.dialog = {text, href, linkText, detailsText, hideSummary, renderDetails};
       }
-      if (sameMessage && !repeat) window.mdMessages?.updateDetails?.(message);
-      else window.mdMessages?.publish(message);
+      if (history) {
+        if (sameMessage && !repeat) window.mdMessages?.updateDetails?.(message);
+        else window.mdMessages?.publish(message);
+      }
       groups.set(group, entry);
       if (level === 'success') entry.timer = setTimeout(() => {
         if (groups.get(group) !== entry) return;

@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { paperAuthorsHtml } from './paper-authors.mjs';
 import { detectProfile } from './profiles.mjs';
 import { resolveNumberScheme } from './numbering.mjs';
-import { parseFrontmatter, resolveDocumentOptions } from './config.mjs';
+import { parseFrontmatter, resolveDocumentOptions, LEGACY_BIBLIOGRAPHY_WARNING } from './config.mjs';
 import { stampPagedLists, finalizePagedCounters } from './paged-counters.mjs';
 // 对外仍导出 defaultOptions（运行选项的空壳），方便旧调用方继续引用。
 export { defaultOptions } from './options.mjs';
@@ -973,7 +973,8 @@ export async function render(src, options = {}, context = {}) {
   }
 
   let html;
-  let formatSourceIds = [];
+  let formatSourceIds = [], sourceMap;
+  const layoutDiagnostics = [];
   // Provenance is issued only for unchanged top-level paragraphs, from the
   // actual token objects subsequently passed to the parser.
   const canIdentifyParagraphs = context.webSafe && context.formatProvenance === true
@@ -983,7 +984,7 @@ export async function render(src, options = {}, context = {}) {
     const inlineSafe = list => list.every(token => ['text', 'strong', 'em', 'del', 'link', 'safeInlineHtml', 'gbPageFootnote'].includes(token.type) && (token.type !== 'link' || /^\[/.test(token.raw))
       && (!token.tokens || inlineSafe(token.tokens)));
     if (tokens.map(token => token.raw).join('') === lexBody) {
-      const map = buildContentSourceMap(src, { type: profile.gbDoc ? 'gb' : profile.type });
+      const map = sourceMap = buildContentSourceMap(src, { type: profile.gbDoc ? 'gb' : profile.type });
       const byRange = new Map();
       for (const item of map) {
         const key = item.from + ':' + item.to;
@@ -1035,15 +1036,32 @@ export async function render(src, options = {}, context = {}) {
 
   const common=prepareContentHeadings(html,profile.gbDoc);
   html=common.html;
-  if(!profile.gbDoc && orderedFootnotes.length && !common.roles.has('bibliography')) warnings.push('存在文献引用，但未声明 role=bibliography；文献列表未生成。');
+  if (warnings.includes(LEGACY_BIBLIOGRAPHY_WARNING)) layoutDiagnostics.push({code:'legacy-bibliography',message:LEGACY_BIBLIOGRAPHY_WARNING});
+  if(!profile.gbDoc && orderedFootnotes.length && !common.roles.has('bibliography')) {
+    const message = '存在文献引用，但未声明 role=bibliography；文献列表未生成。';
+    warnings.push(message);
+    layoutDiagnostics.push({code:'missing-bibliography',message});
+  }
   if (profile.gbDoc) {
     // Code examples are literal, including references to identifiers not in the document.
     html = html.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1>/g, code => code.replace(/\u0002REF(\d+)\u0002/g, (_,i)=>esc('\\ref{' + refStore[+i] + '}')));
     const headings=[...html.matchAll(/<h([2-6])[^>]*>([\s\S]*?)<\/h\1>/g)].map(m=>({level:+m[1],text:decodeHeadingText(stripTags(m[2]))}));
+    if (context.webSafe) {
+      sourceMap ||= buildContentSourceMap(src, {type:'gb'});
+      const candidates = sourceMap.filter(item => item.kind === 'heading' && /^h[2-6]$/.test(item.tag) && !['abstract','keywords'].includes(item.role));
+      if (candidates.length === headings.length && candidates.every((item,i)=>item.tag === 'h'+headings[i].level)) {
+        headings.forEach((heading,i)=>{
+          const visible = heading.text.replace(HEADING_ATTRIBUTES, '').trim().replace(/\s+/g,' ');
+          if (candidates[i].text === visible) heading.line = candidates[i].line;
+        });
+      }
+    }
     const sections=gbSectionCatalog(headings, { jjf: profile.jjfDoc });
     const issues=gbSectionDiagnostics(headings,{tocEnabled:useToc,referenceLine:orderedFootnotes.length ? 1 : undefined},sections);
     if (issues.some(d=>d.code==='gb-section-duplicate')) throw Object.assign(new Error(issues.find(d=>d.code==='gb-section-duplicate').message),{status:400});
-    warnings.push(...issues.filter(d => !profile.jjfDoc || !['gb-section-title', 'gb-appendix-subtitle'].includes(d.code)).map(d=>d.message));
+    const notices = issues.filter(d => !profile.jjfDoc || !['gb-section-title', 'gb-appendix-subtitle'].includes(d.code));
+    warnings.push(...notices.map(d=>d.message));
+    layoutDiagnostics.push(...notices.map(({code,message,line})=>({code,message,...(line > 0 && !code.startsWith('gb-missing-') ? {line} : {})})));
     html = prepareGbHeadingTargets(html,sections);
   }
 
@@ -1459,7 +1477,7 @@ export async function render(src, options = {}, context = {}) {
   const headerTemplate = showHeader ? `<div style="width:100%;font-size:8px;color:#8a8578;display:flex;padding:0 12mm;">${['Left', 'Center', 'Right'].map(side => `<span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:${side.toLowerCase()};">${esc(eff['header' + side] || '')}</span>`).join('')}</div>` : '<span></span>';
 
   const assetHtml = value => context.assetBase ? value.replaceAll(pathToFileURL(ROOT + path.sep).href, context.assetBase.replace(/\/$/, '') + '/') : value;
-  return { title, warnings, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
+  return { title, warnings, layoutDiagnostics, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),

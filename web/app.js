@@ -306,6 +306,7 @@ window.mdCreateBlank = async () => {
 function applyDraftStatusReset() {
   window.mdStatus?.set('preview', 'export', '');
   reportPreviewFonts();
+  for (const group of ['layout-diagnostics', 'export-options']) window.mdStatus?.set('preview', group, '');
   for (const group of ['images', 'reference', 'doi', 'doi-pending']) window.mdStatus?.set('editor', group, '');
 }
 function reportDraft(message, error) {
@@ -417,6 +418,108 @@ function showConfigErrors(errors, hadPreview = hasPreview) {
     }
   });
   updateCount();
+}
+
+const layoutDiagnosticGroups = [
+  ['layout-bibliography', ['missing-bibliography','gb-missing-bibliography']],
+  ['layout-toc', ['gb-missing-toc']],
+  ['layout-legacy-bibliography', ['legacy-bibliography']],
+  ['layout-gb-structure', ['gb-section-title','gb-appendix-subtitle','gb-section-order']],
+  ['layout-gb-markup', ['gb-section-invalid']],
+  ['layout-author', ['author-unit-hidden']]
+];
+const layoutDocumentScope = () => localDrafts?.current() ? 'layout-doc:' + localDrafts.current() : diagnosticScope();
+function reportLayoutWarnings(result) {
+  const status = window.mdStatus, messages = window.mdMessages;
+  if (!status?.operationDetails) return;
+  const scope = layoutDocumentScope(), currentRevision = revision;
+  const warnings = Array.isArray(result.layoutDiagnostics) ? result.layoutDiagnostics : [];
+  const authors = Array.isArray(result.authorDiagnostics) ? result.authorDiagnostics : [];
+  const legacy = warnings.filter(issue => issue.code === 'legacy-bibliography');
+  const missingReferences = warnings.some(issue => ['missing-bibliography','gb-missing-bibliography'].includes(issue.code));
+  const active = [];
+  for (const [id,codes] of layoutDiagnosticGroups) {
+    let issues = id === 'layout-author' ? authors : warnings.filter(issue => codes.includes(issue.code));
+    if (id === 'layout-legacy-bibliography' && missingReferences) issues = [];
+    const entry = status.operationDetails(id);
+    if (!issues.length) { messages?.resolve?.('preview', entry.key, scope); continue; }
+    const guidance = entry.guidance;
+    active.push({entry, issues:id === 'layout-bibliography' ? [...issues,...legacy] : issues, guidance});
+    messages?.publish({...entry, run:scope, once:true});
+  }
+  status.set('preview', 'layout-diagnostics', active.length > 1 ? '排版有 ' + active.length + ' 类警告。' : active[0]?.entry.text || '', {
+    level:'warning', history:false, hideSummary:true, rank:2.5,
+    renderDetails(container, close) {
+      if (scope !== layoutDocumentScope() || currentRevision !== revision) return;
+      const doc = container.ownerDocument;
+      for (const {entry,issues,guidance} of active) {
+        const heading = doc.createElement('h2'); heading.textContent = entry.text; container.append(heading);
+        const list = doc.createElement('ul'); list.className = 'config-errors-list';
+        for (const issue of issues.slice(0,50)) {
+          const row = doc.createElement('li');
+          if (Number.isSafeInteger(issue.line) && issue.line > 0) {
+            const button = doc.createElement('button'); button.type = 'button'; button.className = 'config-error-jump';
+            button.textContent = '第 ' + issue.line + ' 行';
+            button.addEventListener('click', () => {
+              if (scope !== layoutDocumentScope() || currentRevision !== revision) return;
+              close({restoreFocus:false});
+              if (doc !== document) window.focus();
+              jumpToLine(issue.line);
+            });
+            row.append(button);
+          }
+          const detail = doc.createElement('span'); detail.textContent = issue.message;
+          row.append(detail); list.append(row);
+        }
+        container.append(list);
+        const help = doc.createElement('p'); help.textContent = guidance; container.append(help);
+      }
+    }
+  });
+}
+const firstInvalidOption = () => [...form.elements].find(field => field.willValidate && !field.validity.valid);
+function checkOptionValidity(repeat = false) {
+  const valid = form.reportValidity();
+  const status = window.mdStatus, entry = status?.operationDetails?.('export-options');
+  if (!entry) {
+    if (!valid) setStatus('请检查排版选项。', true);
+    return valid;
+  }
+  const scope = layoutDocumentScope();
+  if (valid) {
+    status.set('preview', 'export-options', '');
+    window.mdMessages?.resolve?.('preview', entry.key, scope);
+  } else {
+    status.set('preview','export-options',entry.text,{
+      level:entry.level,key:entry.key,run:scope,repeat,detailsText:entry.guidance,hideSummary:true,
+      renderDetails(container,close) {
+        const field = scope === layoutDocumentScope() && firstInvalidOption();
+        if (!field) return;
+        const button = container.ownerDocument.createElement('button');
+        button.type = 'button';
+        button.className = 'config-error-jump';
+        button.textContent = '定位无效选项';
+        button.addEventListener('click', () => {
+          close({restoreFocus:false});
+          const focusInvalid = () => {
+            const control = scope === layoutDocumentScope() && firstInvalidOption();
+            if (!control) return;
+            const popover = control.closest('details');
+            if (popover) popover.open = true;
+            if (control.ownerDocument !== document) control.ownerDocument.defaultView?.focus();
+            control.focus();
+            control.reportValidity();
+          };
+          const editorLink = document.querySelector('#md-messages-panel:not([hidden])') && document.querySelector('#editor-link-top');
+          if (!editorLink) { focusInvalid(); return; }
+          window.addEventListener('md2pdf-editor-view', focusInvalid, {once:true});
+          editorLink.click();
+        });
+        container.append(button);
+      }
+    });
+  }
+  return valid;
 }
 
 function updateCount() {
@@ -779,6 +882,7 @@ function schedulePreview() {
   clearTimeout(previewTimer);
   controller?.abort();
   updateCount();
+  window.mdStatus?.set('preview','layout-diagnostics','');
   setStatus('等待更新预览…', false, previewRun());
   // The controller stays in the main page, while typing may be in its popup.
   previewClock = window.mdWorkspaceHosts?.activeDocument()?.defaultView || window;
@@ -792,7 +896,7 @@ async function renderPreview() {
     return;
   }
   const current = revision;
-  if (!form.reportValidity()) { setStatus('请检查排版选项。', true); return; }
+  if (!checkOptionValidity()) return;
   if (!editor.value.trim()) {
     preview.removeAttribute('srcdoc');
     renderedTemplateType = '';
@@ -825,6 +929,7 @@ async function renderPreview() {
     renderedEffective = result.effective || {};
     previewResetOptions = result.resetOptions || [];
     document.dispatchEvent(new CustomEvent('md-document-diagnostics', { detail: { source:editor.value, authorDiagnostics:result.authorDiagnostics || [] } }));
+    reportLayoutWarnings(result);
     renderedTemplateType = result.type || result.effective?.type || '';
     if (previewTelemetry?.revision === current) previewTelemetry.template = renderedTemplateType || 'general';
     if (result.policy) applyPolicy(result.policy);
@@ -1213,9 +1318,8 @@ async function exportDocument(mode) {
     window.mdStatus?.openDetails('preview');
     return;
   }
-  if (!form.reportValidity()) return;
+  if (!checkOptionValidity(true)) return;
   const exportMethod = mode === 'print' ? 'browser-print' : 'server-pdf';
-  trackUsage('export_started', { method: exportMethod });
   downloading = true;
   updateCount();
   setDownloadState(true);
@@ -1233,6 +1337,18 @@ async function exportDocument(mode) {
         if (control && (control.available === false || (!key.startsWith('margin') && Array.isArray(control.values) && !control.values.includes(exportOptions[key])))) delete exportOptions[key];
       }
     }
+    const preflight = await (await request('/api/resolve', {md:exportMd, opts:exportOptions, checkExport:true})).json();
+    if (revision === exportRevision) reportLayoutWarnings(preflight);
+    const missing = new Set((preflight.layoutDiagnostics || []).map(issue => issue.code));
+    const omitted = [
+      ...(missing.has('gb-missing-toc') ? ['目次'] : []),
+      ...(missing.has('missing-bibliography') || missing.has('gb-missing-bibliography') ? ['文献列表'] : [])
+    ];
+    if (omitted.length && !await window.mdConfirmMissingSections(omitted)) {
+      setExportStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。', 'success');
+      return;
+    }
+    trackUsage('export_started', { method: exportMethod });
     exportName = await downloadNameFor(exportMd, 'pdf');
     const pdfBody = { md: exportMd, opts: exportOptions };
     if (exportName) pdfBody.filename = exportName;

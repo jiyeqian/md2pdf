@@ -80,7 +80,7 @@ export async function renderDocument(body, preview = true, signal, autoPreview =
   const logo = (rendered.type === 'gb' || rendered.type === 'jjf') ? { logoUrl, logoData:await dataUrl(logoUrl, 'image/svg+xml', await assetBoundary(), signal) } : {};
   signal?.throwIfAborted();
   const prepared = prepareWebDocument(preview ? attachSourcePositions(html, resolved.md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets}) : html, {...scripts,...logo,preview,type:rendered.type});
-  return { html:prepared, formatSourceIds:rendered.formatSourceIds, type:rendered.type, effective:resolved.effective, policy:resolved.policy, resetOptions:resolved.resetOptions, authorDiagnostics:resolved.authorDiagnostics, outline:rendered.printOptions.outline };
+  return { html:prepared, formatSourceIds:rendered.formatSourceIds, type:rendered.type, effective:resolved.effective, policy:resolved.policy, resetOptions:resolved.resetOptions, authorDiagnostics:resolved.authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics, outline:rendered.printOptions.outline };
 }
 export async function appFetch(input, init = {}) {
   const url = new URL(input, base);
@@ -101,7 +101,17 @@ export async function appFetch(input, init = {}) {
       return json(await doiResolver.resolve(JSON.parse(init.body).doi));
     }
     const body = JSON.parse(init.body || '{}');
-    if (url.pathname === '/api/resolve') { const { resolveWebInput } = await getRenderModules(); const {type,policy,authorDiagnostics} = resolveWebInput(body); return json({type,policy,authorDiagnostics}); }
+    if (url.pathname === '/api/resolve') {
+      const { render, resolveWebInput } = await getRenderModules();
+      if (body?.checkExport === true) {
+        const {checkExport, ...input} = body;
+        const {md,opts,parsedFrontmatter,imageAssets,authorDiagnostics} = resolveWebInput(input);
+        const rendered = await render(md,opts,{webSafe:true,parsedFrontmatter,imageAssets,signal:init.signal});
+        return json({layoutDiagnostics:rendered.layoutDiagnostics,authorDiagnostics});
+      }
+      const {type,policy,authorDiagnostics} = resolveWebInput(body);
+      return json({type,policy,authorDiagnostics});
+    }
     if (url.pathname === '/api/render' || url.pathname === '/api/preview') {
       return json(await scheduleRender(init.md2pdfConsumer, signal => renderDocument(body, true, signal, url.pathname === '/api/preview'), init.signal));
     }

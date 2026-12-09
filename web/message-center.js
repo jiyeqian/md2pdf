@@ -72,6 +72,7 @@
             <button type="button" data-action="undo" hidden>撤销删除</button>
           </div>
         </div>
+        <p class="md-messages-storage" role="status" hidden><button type="button" class="md-operation-result">消息历史未保存。</button></p>
         <div class="md-messages-table" role="table" aria-label="消息列表">
           <div class="md-messages-columns" role="row" aria-rowindex="1"></div>
           <div class="md-messages-viewport" tabindex="0" aria-label="滚动查看消息">
@@ -83,6 +84,10 @@
     </main>`;
   document.body.insertBefore(panel, document.querySelector('.app-bottom'));
   const list = panel.querySelector('.md-messages-list');
+  const storageNotice = panel.querySelector('.md-messages-storage');
+  storageNotice.querySelector('button').addEventListener('click', event => {
+    window.mdStatus?.showDetails(event.currentTarget,'当前消息仅留在本页，刷新后可能丢失。');
+  });
   const table = panel.querySelector('.md-messages-table');
   const viewport = panel.querySelector('.md-messages-viewport');
   const empty = panel.querySelector('.md-messages-empty');
@@ -228,16 +233,55 @@
     };
   }
   const occurrencesKey = storageKey + '.occurrences';
+  const fallbackKey = storageKey + '.fallback';
+  function loadFallback() {
+    try {
+      const state = JSON.parse(localStorage.getItem(fallbackKey));
+      if (Array.isArray(state?.records) && Array.isArray(state?.times)) return state;
+    } catch (_) {}
+    return null;
+  }
+  function saveFallback(snapshot) {
+    try {
+      localStorage.setItem(fallbackKey, JSON.stringify({records:snapshot,times:[...memoryTimes]}));
+      storageNotice.hidden = true;
+    } catch (_) { storageNotice.hidden = false; }
+  }
+  async function fallBackAfterWrite(snapshot, change, deletes) {
+    if (db) {
+      const failing = db;
+      // Preserve the occurrence timeline where IndexedDB is readable but no longer writable.
+      const previousEvents = await new Promise(resolve => {
+        try {
+          const query = failing.transaction('occurrences').objectStore('occurrences').getAll();
+          query.onsuccess = () => resolve(query.result);
+          query.onerror = () => resolve([]);
+        } catch (_) { resolve([]); }
+      });
+      db = null;
+      failing.close();
+      for (const event of previousEvents) {
+        if (!memoryTimes.has(event.record)) memoryTimes.set(event.record, []);
+        memoryTimes.get(event.record).push(event.time);
+      }
+    }
+    for (const id of deletes) memoryTimes.delete(id);
+    for (const event of [...(change.restore || []), ...(change.event ? [change.event] : [])]) {
+      if (!memoryTimes.has(event.record)) memoryTimes.set(event.record, []);
+      memoryTimes.get(event.record).push(event.time);
+    }
+    saveFallback(snapshot);
+  }
   const save = (puts = [], deletes = [], change = {}) => {
     if (!initialized) return Promise.resolve();
-    const snapshot = db ? null : items.map(item => ({...item}));
+    const startedInDB = !!db;
+    const snapshot = startedInDB ? null : items.map(item => ({...item}));
+    const fallbackSnapshot = () => snapshot || items.map(item => ({...item}));
     const writes = puts.map(item => ({...item}));
     pending = pending.then(() => new Promise(resolve => {
       if (!db) {
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(snapshot));
-          localStorage.setItem(occurrencesKey, JSON.stringify([...memoryTimes]));
-        } catch (_) {}
+        if (startedInDB) { resolve(fallBackAfterWrite(fallbackSnapshot(), change, deletes)); return; }
+        saveFallback(snapshot);
         resolve();
         return;
       }
@@ -286,8 +330,8 @@
         };
       }
       transaction.oncomplete = () => { channel?.postMessage('changed'); resolve(); };
-      transaction.onerror = transaction.onabort = () => resolve();
-    })).catch(() => {});
+      transaction.onabort = () => resolve(fallBackAfterWrite(fallbackSnapshot(), change, deletes));
+    })).catch(() => fallBackAfterWrite(fallbackSnapshot(), change, deletes));
     return pending;
   };
   async function readOccurrences(id) {
@@ -645,6 +689,7 @@
     const item = normalize({...input, plainDialog:!!input.dialog && !hasCustomDialog(input.dialog), time:timestamp, order:lastOrder = Math.max(timestamp, lastOrder + 1), legacyTime:0, recorded:1, unread:needsStrategy(input)});
     const matches = old => old.source === item.source && old.key === item.key && old.level === item.level && old.text === item.text && old.run === item.run;
     const index = item.key ? items.findIndex(old => !old.resolved && matches(old)) : -1;
+    if (index >= 0 && input.once) return;
     if (index >= 0) {
       const [old] = items.splice(index, 1);
       item.id = old.id;
@@ -771,7 +816,14 @@
     if (event.detail?.focus) viewport.focus({preventScroll:true});
   });
   let migrate = true;
+  const storedFallback = loadFallback();
   const ready = new Promise(resolve => {
+    if (storedFallback) {
+      for (const [id, times] of storedFallback.times) if (Array.isArray(times)) memoryTimes.set(id,times);
+      migrate = false;
+      resolve(storedFallback.records);
+      return;
+    }
     try {
       const request = indexedDB.open('md2pdf-messages', 3);
       let blocked = false;
@@ -801,7 +853,7 @@
       try { stored = JSON.parse(localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey) || '[]'); } catch (_) { stored = []; }
     }
     if (Array.isArray(stored)) items = [...items, ...stored.filter(valid).map(normalize)].sort((a, b) => b.order - a.order);
-    if (!db) {
+    if (!db && !storedFallback) {
       try {
         const storedTimes = JSON.parse(localStorage.getItem(occurrencesKey) || '[]');
         for (const [id, times] of storedTimes) memoryTimes.set(id, times);

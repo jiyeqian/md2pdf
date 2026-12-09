@@ -71,6 +71,7 @@ body:not(.app-workspace-shell):has(> .md-messages-panel:not([hidden])) { height:
   .md-messages-actions { margin-inline-start:auto; }
   .md-messages-strip .md-messages-tags + .md-messages-tags { padding-inline-start:8px; border-inline-start:1px solid #dbe2ed; }
 }
+.md-messages-storage:not([hidden]) { margin:0; padding:4px 12px; color:#8a3535; }
 .md-operation-result { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .md-operation-result:is(:hover,:focus-visible) { text-decoration:underline; }
 .md-operation-guidance:not([hidden]) { display:block; margin-top:4px; }

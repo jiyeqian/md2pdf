@@ -167,10 +167,11 @@ const coerceBoolField = (v, rawKey, canon, pos, tocDepthSink, explicitDepth = fa
   return toBool(v, rawKey, canon, pos);
 };
 
+export const LEGACY_BIBLIOGRAPHY_WARNING = '字段 bibliography 已废弃：参考文献由 role=bibliography 章节填充，不再支持此开关';
 const coerceBibliography = (v, rawKey, canon, pos, warnings) => {
   if (v === true) return 'footnote';
   if (v === false) {
-    warnings.push('字段 bibliography 已废弃：参考文献由 role=bibliography 章节填充，不再支持此开关');
+    warnings.push(LEGACY_BIBLIOGRAPHY_WARNING);
     return 'footnote';
   }
   if (BIBLIOGRAPHY_VALUES.includes(v)) return v;
