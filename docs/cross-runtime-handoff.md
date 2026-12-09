@@ -1,5 +1,11 @@
 # CLI 与 WebApp 一致性及本次交接
 
+## 主屏模式文件分享弹窗
+
+文件分享弹窗初次打开时聚焦文件名，不再主动高亮「分享…」；用 Tab 仍可依次访问取消、下载和分享，按键选中的按钮保留焦点外框。两版共用弹窗行为，不改下载、分享或渲染逻辑。
+
+在任务工作树运行 `node tests/app-shell-browser-checks.mjs`。iPhone 真机验收需使用部署了此改动的服务器版，从主屏打开 md2pdf，生成 PDF 后核对弹窗初始无蓝色外圈，再点「分享…」确认系统分享面板可以打开。
+
 ## 服务器版 iPhone 主屏图标
 
 分享网关可能拒绝 iOS 单独请求同源图标。无法为网关配置仅图标的放行规则时，在服务器启动环境中设置 `MD2PDF_TOUCH_ICON_URL=https://md2pdf.qianjiye.de/icons/app-180.png`，并重启服务器。该地址必须是无需登录、无需 Cookie 的公开 HTTPS PNG；默认不设置，继续使用本地 PNG。只替换服务器版页面的 `apple-touch-icon`，不改变分享鉴权、manifest、主屏启动路径或静态版。

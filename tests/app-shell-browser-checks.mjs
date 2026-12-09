@@ -79,6 +79,16 @@ try {
   await evaluate(`document.querySelector('#download').click(); document.querySelectorAll('div[aria-label="打印或下载 PDF"] button')[1].click()`);
   await wait(`document.querySelector('dialog[aria-label="保存或分享文件"][open]')`);
   assert.match(await evaluate(`document.querySelector('dialog .app-file-name').textContent`),/\.pdf$/);
+  assert.equal(await evaluate("document.activeElement.matches('dialog .app-file-name')"),true);
+  assert.equal(await evaluate("getComputedStyle(document.activeElement).outlineStyle"),'none');
+  assert.equal(await evaluate("document.querySelector('dialog .primary').matches(':focus-visible')"),false);
+  for (const label of ['取消', '下载文件', '分享…']) {
+    await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+    await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+    assert.equal(await evaluate('document.activeElement.textContent'),label);
+  }
+  assert.equal(await evaluate("document.activeElement.matches('dialog .primary:focus-visible')"),true);
+  assert.notEqual(await evaluate("getComputedStyle(document.activeElement).outlineStyle"),'none');
   await evaluate(`document.querySelector('dialog .template-confirm-cancel').click()`);
   await browser.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   await wait(`navigator.onLine===false`);
