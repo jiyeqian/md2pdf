@@ -855,11 +855,12 @@ function publishImageStatus(result, scope) {
     latestImageNotice = null;
     return;
   }
-  const signature = JSON.stringify(Object.entries(result.failures).sort());
-  if (result.report() || latestImageNotice?.scope !== scope || latestImageNotice.signature !== signature) {
+  const previous = latestImageNotice?.scope === scope ? latestImageNotice.failures : null;
+  const newFailure = !previous || Object.entries(result.failures).some(([href,code]) => previous[href] !== code);
+  if (result.report() || newFailure) {
     window.mdMessages?.publish({category:'preview',level:'warning',text,key,run:scope,dialog:{text,detailsText:guidance,hideSummary:true}});
   }
-  latestImageNotice = {scope,signature};
+  latestImageNotice = {scope,failures:result.failures};
   window.mdStatus?.set('preview', key, text, {
     level:'warning', rank:2.8, run:scope, history:false, detailsText:guidance, hideSummary:true,
     beforeDetails() {

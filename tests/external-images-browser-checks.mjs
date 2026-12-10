@@ -106,6 +106,22 @@ try {
       await wait('document.querySelector(".md-missing-sections-dialog[open]")?.textContent.includes("3 处图片未加载")');
       await evalPage('document.querySelector(".md-missing-sections-dialog .template-confirm-cancel").click()');
     }
+    // Independent document scopes (including one resolved warning) share one UI row without rewriting history.
+    await evalPage(`{
+      const base={category:'preview',level:'warning',text:'图片链接加载失败。',key:'external-images'};
+      mdMessages.publish({...base,run:'fixture-doc-a'});
+      mdMessages.publish({...base,run:'fixture-doc-a'});
+      mdMessages.resolve('preview','external-images','fixture-doc-a');
+      mdMessages.publish({...base,run:'fixture-doc-b'});
+      mdMessages.open();
+    }`);
+    const imageRow=`document.querySelector('[data-entry="preview-image-warning"]')?.closest('[role="row"]')`;
+    await wait(`${imageRow}?.querySelector('.md-messages-count')?.textContent==='×4'`);
+    assert.equal(await evalPage(`[...document.querySelectorAll('.md-messages-summary')].filter(e=>e.textContent==='图片链接加载失败。').length`),1);
+    assert.equal(await evalPage(`${imageRow}.textContent.includes('已恢复')`),false);
+    await evalPage(`${imageRow}.querySelector('.md-messages-count').click()`);
+    await wait(`document.querySelector('.md-messages-time-dialog li[aria-setsize="4"]')`);
+    await evalPage('document.querySelector(".md-messages-time-dialog[open]").close();mdMessages.open()');
   }
   if(publicFailures){
     const cases=[

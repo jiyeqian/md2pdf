@@ -45,6 +45,7 @@
   const knownTimes = item => item.timedCount ?? (item.recorded + Number(Boolean(item.legacyTime)));
   const isFontWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' &&
     typeof item.key === 'string' && (item.key === 'preview:fonts' || item.key.startsWith('fonts:warning:'));
+  const isImageWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' && item.key === 'external-images';
   const trigger = document.querySelector('.md-messages-trigger');
   if (!trigger) return;
   const panel = document.createElement('section');
@@ -379,21 +380,25 @@
     for (const item of items) {
       if ((source !== 'all' && item.source !== source) || (level !== 'all' && displayLevel(item.level) !== level)) continue;
       const fontWarning = isFontWarning(item);
+      const imageWarning = isImageWarning(item);
+      const groupedWarning = fontWarning || imageWarning;
       const autoPreview = item.source === 'preview' && item.level === 'info' && (item.run || item.key === 'preview:layout');
-      if (!autoPreview && !fontWarning) { shown.push(item); continue; }
+      if (!autoPreview && !groupedWarning) { shown.push(item); continue; }
       if (autoPreview && item.run && runs.has(item.run)) {
         runs.get(item.run).recordIds.push(item.id);
         continue;
       }
 
-      const key = fontWarning ? 'preview-font-warning:' + item.text : 'preview-summary:' + JSON.stringify([item.key, item.text]);
+      // Aggregate only the view; underlying records keep document-local recovery and their occurrence times.
+      const key = imageWarning ? 'preview-image-warning' : fontWarning ? 'preview-font-warning:' + item.text
+        : 'preview-summary:' + JSON.stringify([item.key, item.text]);
       let summary = summaries.get(key);
       if (!summary) {
-        summary = {...item, id:key, count:0, timedCount:0, runTimes:[], history:[], recordIds:[], groupedFont:fontWarning};
+        summary = {...item, id:key, count:0, timedCount:0, runTimes:[], history:[], recordIds:[], groupedWarning};
         summaries.set(key, summary);
         shown.push(summary);
       }
-      if (fontWarning) {
+      if (groupedWarning) {
         summary.unread ||= item.unread;
         summary.resolved &&= item.resolved;
       }
@@ -644,7 +649,7 @@
     void Promise.all(history.map(async record => {
       const entries = await readOccurrences(record.id);
       const timestamps = record.legacyTime ? [...entries, record.legacyTime] : entries;
-      return timestamps.map(time => ({time, resolved:item.groupedFont && record.resolved}));
+      return timestamps.map(time => ({time, resolved:item.groupedWarning && record.resolved}));
     })).then(histories => {
       if (!dialog.isConnected || !dialog.open) return;
       const entries = [...(item.runTimes || []), ...histories.flat()].sort((a, b) => b.time - a.time);
@@ -667,7 +672,7 @@
       urlGuidance = urlMarkdownFailures?.[record.key]?.guidance;
     }
     let imageDialog;
-    if (!timelineOnly && record.source === 'preview' && record.key === 'external-images') {
+    if (!timelineOnly && isImageWarning(record)) {
       const {IMAGE_FAILURE, IMAGE_GUIDE} = await import('../src/external-images.mjs').catch(() => ({}));
       if (!button.isConnected || panel.hidden) return;
       if (IMAGE_GUIDE) imageDialog = {text:IMAGE_FAILURE, detailsText:IMAGE_GUIDE, hideSummary:true};
