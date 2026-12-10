@@ -101,3 +101,6 @@
   background: #1b3149;
   color: #fff;
 }
+
+.md-image-source { width:min(25rem, calc(100vw - 2rem)); }
+.md-image-source input { width:100%; box-sizing:border-box; display:block; margin-bottom:.65rem; }

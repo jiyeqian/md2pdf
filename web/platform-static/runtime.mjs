@@ -71,7 +71,7 @@ export async function renderDocument(body, preview = true, signal, autoPreview =
   signal?.throwIfAborted();
   const resolved = resolveWebInput(body, { autoPreview });
   signal?.throwIfAborted();
-  const rendered = await render(resolved.md, resolved.opts, {webSafe:true,formatProvenance:preview,signal,parsedFrontmatter:resolved.parsedFrontmatter,imageAssets:resolved.imageAssets});
+  const rendered = await render(resolved.md, resolved.opts, {webSafe:true,formatProvenance:preview,signal,parsedFrontmatter:resolved.parsedFrontmatter,imageAssets:resolved.imageAssets,imageFailures:resolved.imageFailures});
   signal?.throwIfAborted();
   const html = rendered.pagedHtml || rendered.html;
   const scripts = await documentAssets(html, signal);
@@ -105,8 +105,8 @@ export async function appFetch(input, init = {}) {
       const { render, resolveWebInput } = await getRenderModules();
       if (body?.checkExport === true) {
         const {checkExport, ...input} = body;
-        const {md,opts,parsedFrontmatter,imageAssets,authorDiagnostics} = resolveWebInput(input);
-        const rendered = await render(md,opts,{webSafe:true,parsedFrontmatter,imageAssets,signal:init.signal});
+        const {md,opts,parsedFrontmatter,imageAssets,imageFailures,authorDiagnostics} = resolveWebInput(input);
+        const rendered = await render(md,opts,{webSafe:true,parsedFrontmatter,imageAssets,imageFailures,signal:init.signal});
         return json({layoutDiagnostics:rendered.layoutDiagnostics,authorDiagnostics});
       }
       const {type,policy,authorDiagnostics} = resolveWebInput(body);

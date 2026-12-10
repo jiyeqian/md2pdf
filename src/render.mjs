@@ -1,3 +1,4 @@
+import { imageFailureText, isExternalImage } from './external-images.mjs';
 import { installSafeInlineHtml } from './safe-inline-html.mjs';
 import { buildContentSourceMap } from './content-source-map.mjs';
 import { installInlineScripts } from './inline-scripts.mjs';
@@ -795,15 +796,18 @@ export async function render(src, options = {}, context = {}) {
       },
     },
   });
-  if (context.webSafe) marked.use({ renderer: {
+  if (context.webSafe || context.imageAssets) marked.use({ renderer: {
     image(token) {
+      if (!context.webSafe && !isExternalImage(token.href)) return false;
       const imageHref = Object.hasOwn(context.imageAssets || {}, token.href) ? context.imageAssets[token.href] : token.href;
       const embedded = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageHref);
       // Preserve figure labels while making unsupported resources visible to the author.
       const placeholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
-      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}${embedded ? '' : '（图片未加载：不支持本机或远程资源）'}">`;
+      const external = isExternalImage(token.href);
+      const reason = external && !embedded && context.formatProvenance ? ' data-external-image-failed="' + esc(imageFailureText(context.imageFailures?.[token.href])) + '"' : '';
+      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}${embedded || external ? '' : '（图片未加载：不支持本机或远程资源）'}"${reason}>`;
     },
-    link(token) { const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
+    link(token) { if (!context.webSafe) return false; const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
   } });
   // 配置解析与校验统一走 config 模块：YAML 语法/重复键/类型冲突在此抛 ConfigError。
   const reusableParse = context.parsedFrontmatter?.source === src ? context.parsedFrontmatter.parsed : undefined;
@@ -1141,6 +1145,8 @@ export async function render(src, options = {}, context = {}) {
       (m, href, text) => `${m} <span class="link-url">(${esc(href)})</span>`);
   }
   const dir = context.resourceBase || path.dirname(path.resolve(mdPath));
+  html = html.replace(/<img\b[^>]* data-external-image-failed="([^"]+)"[^>]*>/g, (_, reason) =>
+    '<span class="md-external-image-failed">' + reason + '</span>');
   html = html.replace(/<img\s+([^>]*?)src="([^"]+)"([^>]*)>/g, (m, pre, src, post) => {
     if (/^(https?:|data:|file:)/.test(src)) return m;
     const abs = path.resolve(dir, src);
@@ -1277,7 +1283,7 @@ export async function render(src, options = {}, context = {}) {
   const version = typeof fm.version==='string'||(typeof fm.version==='number'&&Number.isFinite(fm.version)) ? String(fm.version) : '';
   const cellHtml=value=>{
     const result=marked.parseInline(esc(value));
-    if(/<img\b/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
+    if(/<img\b|class="md-external-image-failed"/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
     return result.replace(/href="([^"]*)"/g,(attribute,url)=>{
       if(!/^(?:https?:|mailto:|#)/i.test(decodeHeadingText(url).replace(/[\u0000-\u0020]/g,'')))throw Object.assign(new Error('colophon 链接仅支持 HTTP、HTTPS、邮件或文内锚点'),{status:400});
       return attribute;

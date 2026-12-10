@@ -86,14 +86,14 @@ window.mdShowFontError = fonts => {
 };
 
 // This gate is attached to one export snapshot; it is not remembered as a user preference.
-window.mdConfirmMissingSections = sections => {
+window.mdConfirmMissingSections = (sections, missingImages = 0) => {
   const doc = window.mdWorkspaceHosts?.activeDocument() || window.document || globalThis.document;
   const previous = doc.activeElement;
   const dialog = doc.createElement('dialog');
   dialog.className = 'template-confirm md-missing-sections-dialog';
   dialog.setAttribute('aria-label', '确认导出');
   const message = doc.createElement('p');
-  message.textContent = '本次导出不会包含' + sections.join('、') + '。是否继续？';
+  message.textContent = [sections.length ? '本次导出不会包含' + sections.join('、') + '。' : '', missingImages ? '还有 ' + missingImages + ' 处图片未加载，导出的 PDF 将缺少这些图片。' : '', '是否继续？'].join('');
   const actions = doc.createElement('div');
   actions.className = 'template-confirm-actions';
   const cancel = doc.createElement('button');

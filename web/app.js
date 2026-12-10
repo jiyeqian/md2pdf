@@ -277,6 +277,8 @@ function captureDraft() {
 }
 function applyDraft(record) {
   documentEpoch++;
+  readyImagePreview = null;
+  window.mdStatus?.set('preview', 'external-images', '');
   applyDraftStatusReset();
   applyingDraft = true;
   try {
@@ -833,8 +835,42 @@ function collectedOptions() {
 }
 
 // ---------- 网络 ----------
+let latestImageNotice;
+let readyImagePreview;
+const imageScope = () => diagnosticScope();
+async function documentImages(md, scope, signal) {
+  const cloud = await window.mdOneDrive?.imageAssets?.(md, signal) || {};
+  signal?.throwIfAborted();
+  const {resolveExternalImages, IMAGE_FAILURE, IMAGE_GUIDE, IMAGE_KEY} = await import('./external-images.mjs');
+  const external = await resolveExternalImages(md, scope, cloud, signal);
+  return {...external, notice:{text:IMAGE_FAILURE,guidance:IMAGE_GUIDE,key:IMAGE_KEY}, imageAssets:{...cloud,...external.assets},
+    imageFailures:Object.fromEntries(Object.entries(external.failures).filter(([href])=>href.length<=2048).slice(0,500))};
+}
+function publishImageStatus(result, scope) {
+  if (scope !== imageScope()) return;
+  const {text,guidance,key}=result.notice;
+  if (!result.count) {
+    window.mdMessages?.resolve('preview', key, scope);
+    window.mdStatus?.set('preview', key, '');
+    latestImageNotice = null;
+    return;
+  }
+  const signature = JSON.stringify(Object.entries(result.failures).sort());
+  if (result.report() || latestImageNotice?.scope !== scope || latestImageNotice.signature !== signature) {
+    window.mdMessages?.publish({category:'preview',level:'warning',text,key,run:scope,dialog:{text,detailsText:guidance,hideSummary:true}});
+  }
+  latestImageNotice = {scope,signature};
+  window.mdStatus?.set('preview', key, text, {
+    level:'warning', rank:2.8, run:scope, history:false, detailsText:guidance, hideSummary:true,
+    beforeDetails() {
+      if (readyImagePreview?.scope === scope && imageScope() === scope && readyImagePreview.revision === revision) {
+        postPreview({type:'md2pdf-external-image-locate',revision:previewRevision});
+      }
+    }
+  });
+}
 async function request(url, body, signal) {
-  if (['/api/render', '/api/preview', '/api/pdf'].includes(url) && window.mdOneDrive?.imageAssets) {
+  if (['/api/render', '/api/preview', '/api/pdf'].includes(url) && !body.imageAssets && window.mdOneDrive?.imageAssets) {
     const imageAssets = await window.mdOneDrive.imageAssets(body.md, signal);
     if (Object.keys(imageAssets).length) body = { ...body, imageAssets };
   }
@@ -899,6 +935,10 @@ async function renderPreview() {
   if (!checkOptionValidity()) return;
   if (!editor.value.trim()) {
     preview.removeAttribute('srcdoc');
+    readyImagePreview = null;
+    window.mdStatus?.set('preview', 'external-images', '');
+    window.mdMessages?.resolve('preview', 'external-images', imageScope());
+    latestImageNotice = null;
     renderedTemplateType = '';
     hasPreview = false;
     clearConfigErrors();
@@ -923,13 +963,24 @@ async function renderPreview() {
     if (current !== revision || activeController.signal.aborted) return;
     // 自动识别时不回填 type：让服务端按 frontmatter / 自动探测决定类型，避免灌入假的显式值。
     const opts = collectedOptions();
-    const response = await request(explicit ? '/api/render' : '/api/preview', { md: editor.value, opts }, activeController.signal);
+    const md = editor.value, scope = imageScope();
+    const imageWait = setTimeout(() => {
+      if (current === revision && !activeController.signal.aborted) setStatus('正在等待图片加载…', false, previewRun());
+    }, 400);
+    const images = await documentImages(md, scope, activeController.signal).finally(() => clearTimeout(imageWait));
+    if (current !== revision || activeController.signal.aborted) return;
+    setStatus('生成预览…', false, previewRun());
+    const response = await request(explicit ? '/api/render' : '/api/preview', {
+      md, opts, imageAssets:images.imageAssets, imageFailures:images.imageFailures
+    }, activeController.signal);
     const result = await response.json();
     if (current !== revision || activeController.signal.aborted) return;
     renderedEffective = result.effective || {};
     previewResetOptions = result.resetOptions || [];
     document.dispatchEvent(new CustomEvent('md-document-diagnostics', { detail: { source:editor.value, authorDiagnostics:result.authorDiagnostics || [] } }));
     reportLayoutWarnings(result);
+    readyImagePreview = {scope,revision:current};
+    publishImageStatus(images, scope);
     renderedTemplateType = result.type || result.effective?.type || '';
     if (previewTelemetry?.revision === current) previewTelemetry.template = renderedTemplateType || 'general';
     if (result.policy) applyPolicy(result.policy);
@@ -1302,6 +1353,33 @@ async function downloadNameFor(md, ext) {
   } catch { return ''; }
 }
 
+async function waitForExportImages(md, scope) {
+  const signal = new AbortController();
+  let dialog;
+  const timer = setTimeout(() => {
+    const owner = window.mdWorkspaceHosts?.activeDocument() || document;
+    dialog = owner.createElement('dialog');
+    dialog.className = 'template-confirm';
+    dialog.setAttribute('aria-label', '等待图片加载');
+    const text = owner.createElement('p');
+    text.textContent = '正在等待图片加载…';
+    const actions = owner.createElement('div');
+    actions.className = 'template-confirm-actions';
+    const cancel = owner.createElement('button');
+    cancel.type = 'button'; cancel.textContent = '取消';
+    const stop = () => signal.abort(Object.assign(new Error('已取消导出。'), {code:'EXPORT_CANCELLED'}));
+    cancel.addEventListener('click', stop);
+    dialog.addEventListener('cancel', event => {event.preventDefault();stop();});
+    actions.append(cancel);dialog.append(text,actions);owner.body.append(dialog);dialog.showModal();
+  }, 250);
+  try {
+    return await new Promise((resolve,reject)=>{
+      signal.signal.addEventListener('abort',()=>reject(signal.signal.reason),{once:true});
+      documentImages(md,scope,signal.signal).then(resolve,reject);
+    });
+  } finally {clearTimeout(timer);if(dialog){dialog.close();dialog.remove();}}
+}
+
 async function exportDocument(mode) {
   if (downloading || download.disabled || !editor.value.trim()) return;
   if (mode === 'download' && window.__MD2PDF_STATIC_BASE__) {
@@ -1327,6 +1405,7 @@ async function exportDocument(mode) {
   const exportRevision = revision;
   const exportMd = editor.value;
   const exportOptions = collectedOptions();
+  const exportScope = imageScope();
   let exportName = '', usedFallback = false;
   try {
     if (!exportOptions.type) {
@@ -1337,6 +1416,11 @@ async function exportDocument(mode) {
         if (control && (control.available === false || (!key.startsWith('margin') && Array.isArray(control.values) && !control.values.includes(exportOptions[key])))) delete exportOptions[key];
       }
     }
+    const images = await waitForExportImages(exportMd, exportScope);
+    if (revision !== exportRevision || exportScope !== imageScope()) {
+      setExportStatus('文档已更改，请重新导出。','warning');return;
+    }
+    publishImageStatus(images, exportScope);
     const preflight = await (await request('/api/resolve', {md:exportMd, opts:exportOptions, checkExport:true})).json();
     if (revision === exportRevision) reportLayoutWarnings(preflight);
     const missing = new Set((preflight.layoutDiagnostics || []).map(issue => issue.code));
@@ -1344,21 +1428,21 @@ async function exportDocument(mode) {
       ...(missing.has('gb-missing-toc') ? ['目次'] : []),
       ...(missing.has('missing-bibliography') || missing.has('gb-missing-bibliography') ? ['文献列表'] : [])
     ];
-    if (omitted.length && !await window.mdConfirmMissingSections(omitted)) {
+    if ((omitted.length || images.count) && !await window.mdConfirmMissingSections(omitted, images.count)) {
       setExportStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。', 'success');
       return;
     }
+    if (revision !== exportRevision || exportScope !== imageScope()) { setExportStatus('文档已更改，请重新导出。','warning');return; }
     trackUsage('export_started', { method: exportMethod });
     exportName = await downloadNameFor(exportMd, 'pdf');
-    const pdfBody = { md: exportMd, opts: exportOptions };
+    const pdfBody = { md: exportMd, opts: exportOptions, imageAssets:images.imageAssets };
     if (exportName) pdfBody.filename = exportName;
     if (mode === 'print') {
       await window.mdExportWithFontConsent(async allowFontFallback => {
         usedFallback = allowFontFallback;
-        const body = { md:exportMd, opts:exportOptions, filename:exportName, allowFontFallback };
+        const body = { ...pdfBody, filename:exportName, allowFontFallback };
         if (window.__MD2PDF_STATIC_BASE__) {
-          const imageAssets = await window.mdOneDrive?.imageAssets(exportMd) || {};
-          return (await import('./runtime-request.mjs')).exportPdf({ ...body, imageAssets });
+          return (await import('./runtime-request.mjs')).exportPdf(body);
         }
         const { printDocument } = await import('./print-document.mjs');
         return printDocument(body, async input => (await request('/api/render', { ...input, printDocument:true })).json(), html => html);

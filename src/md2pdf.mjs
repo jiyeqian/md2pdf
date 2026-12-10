@@ -38,6 +38,8 @@ import { PROFILE_NAMES } from './profiles.mjs';
 import { SCHEME_NAMES } from './numbering.mjs';
 import { parseArgs, expandArgs } from './options.mjs';
 import { render } from './render.mjs';
+import { resolveCliImages } from './cli-external-images.mjs';
+import { IMAGE_FAILURE, IMAGE_GUIDE, imageFailureText } from './external-images.mjs';
 import { withGbFontFallback } from './gb-fonts.mjs';
 import { Chrome, findChrome } from './chrome.mjs';
 import { VERSION } from './version.mjs';
@@ -102,7 +104,13 @@ md2pdf ${VERSION} — Markdown 转 PDF
 `;
 
 async function renderOne(mdPath, opts, chrome, tmpRoot) {
-  const res = await render(await readFile(mdPath, 'utf8'), opts, { filename: mdPath });
+  const source = await readFile(mdPath, 'utf8');
+  const {assets:imageAssets, failures:imageFailures, count} = await resolveCliImages(source);
+  if (count) {
+    console.warn('md2pdf: ' + IMAGE_FAILURE + '（' + count + ' 处）' + IMAGE_GUIDE);
+    for(const code of new Set(Object.values(imageFailures))) console.warn('md2pdf: ' + imageFailureText(code));
+  }
+  const res = await render(source, opts, { filename: mdPath, imageAssets, imageFailures });
   if (opts.allowFontFallback) {
     res.html = withGbFontFallback(res.html);
     if (res.pagedHtml) res.pagedHtml = withGbFontFallback(res.pagedHtml);

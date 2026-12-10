@@ -666,11 +666,17 @@
       if (!button.isConnected || panel.hidden) return;
       urlGuidance = urlMarkdownFailures?.[record.key]?.guidance;
     }
+    let imageDialog;
+    if (!timelineOnly && record.source === 'preview' && record.key === 'external-images') {
+      const {IMAGE_FAILURE, IMAGE_GUIDE} = await import('../src/external-images.mjs').catch(() => ({}));
+      if (!button.isConnected || panel.hidden) return;
+      if (IMAGE_GUIDE) imageDialog = {text:IMAGE_FAILURE, detailsText:IMAGE_GUIDE, hideSummary:true};
+    }
     const operation = record.key.startsWith('operation:') && window.mdStatus.operationDetails?.(record.key.slice(10));
     const details = timelineOnly ? {
       label:'发生时间', hideSummary:true, className:'md-messages-time-dialog',
       renderDetails:dialog => appendTimeline(dialog, item)
-    } : liveDialogs.get(record.id)
+    } : imageDialog || liveDialogs.get(record.id)
       || (record.source === 'system' && (!record.resolved || record.updateIssue) ? window.mdFooterStatus?.updateDetails(record.key,{issue:record.updateIssue}) : null) || {
       text:operation?.guidance || urlGuidance || (record.plainDialog || record.source === 'cloud' ? record.text : strategy(item))
     };

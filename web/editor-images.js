@@ -628,6 +628,63 @@
     return picker;
   }
 
+  function chooseImageSource(button) {
+    const api = global.mdEditor;
+    if (!api?.__mounted) return;
+    const owner = button.ownerDocument;
+    const dialog = owner.createElement('dialog');
+    dialog.className = 'template-confirm md-image-source';
+    dialog.setAttribute('aria-label', '插入图片');
+    const url = owner.createElement('input');
+    url.type = 'url'; url.placeholder = 'HTTPS 图片直链'; url.setAttribute('aria-label','图片链接');
+    const caption = owner.createElement('input');
+    caption.placeholder = '图题（可选）'; caption.setAttribute('aria-label','图题');
+    const error = owner.createElement('p'); error.hidden = true; error.setAttribute('role','alert');
+    const actions = owner.createElement('div'); actions.className = 'template-confirm-actions';
+    const local = owner.createElement('button'); local.type = 'button'; local.textContent = '从本地插入';
+    const insert = owner.createElement('button'); insert.type = 'button'; insert.textContent = '插入链接'; insert.className = 'primary';
+    actions.append(local,insert);dialog.append(url,caption,error,actions);
+    let {from,to}=api.getSelection();
+    let reset=false;
+    const onReset=()=>{reset=true;dialog.close();};
+    const onTransaction=event=>{
+      if(event.detail?.changes){from=event.detail.changes.mapPos(from,1);to=event.detail.changes.mapPos(to,1);}
+    };
+    doc.addEventListener('md-editor-reset',onReset);
+    doc.addEventListener('md-editor-transaction',onTransaction);
+    dialog.addEventListener('close',()=>{
+      doc.removeEventListener('md-editor-reset',onReset);
+      doc.removeEventListener('md-editor-transaction',onTransaction);
+      dialog.remove();
+      if(button.isConnected && !reset && !dialog.returnValue)button.focus({preventScroll:true});
+    },{once:true});
+    local.addEventListener('click',()=>{dialog.close('local');ensurePicker().click();});
+    async function submit() {
+      if(insert.disabled)return;
+      insert.disabled=true;
+      try {
+        const value=url.value.trim();
+        const {externalImageAddress}=await import('../src/external-images.mjs');
+        externalImageAddress(value);
+        if(!dialog.open || reset)return;
+        const normalized=new URL(value);
+        const plan=H.planImageInsertion({text:api.getValue(),from,to,images:[{
+          url:'<'+normalized.href.replace(/[<>]/g,c=>encodeURIComponent(c))+'>',
+          caption:caption.value.trim() || '图片'
+        }]});
+        dialog.close('insert');
+        api.replaceRange(from,to,plan.insert,plan.selection);
+        api.focus();
+      } catch {
+        error.textContent='请输入公开的 HTTPS 图片直链。'; error.hidden=false;url.focus();
+      } finally {insert.disabled=false;}
+    }
+    insert.addEventListener('click',submit);
+    dialog.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&event.target.tagName==='INPUT'){event.preventDefault();void submit();}});
+    url.addEventListener('input',()=>{error.hidden=true;});
+    owner.body.append(dialog);dialog.showModal();url.focus();
+  }
+
   // Compact line-art SVG icon (same style as the workspace toolbar icons).
   function imageIcon() {
     const NS = 'http://www.w3.org/2000/svg';
@@ -681,7 +738,7 @@
     button.setAttribute('aria-label', '图片');
     button.title = '图片';
     button.appendChild(imageIcon());
-    button.addEventListener('click', function () { ensurePicker().click(); });
+    button.addEventListener('click', function () { chooseImageSource(button); });
     container.append(button);
   }
 
