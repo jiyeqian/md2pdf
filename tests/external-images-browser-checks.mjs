@@ -21,6 +21,25 @@ try {
     const {result,exceptionDetails}=await browser.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});
     assert.equal(exceptionDetails,undefined,JSON.stringify(exceptionDetails));return result.value;
   };
+  async function missingImageVisibility() {
+    const {targetInfos}=await browser.send('Target.getTargets');
+    for(const target of targetInfos.filter(t=>t.type==='iframe')){
+      const {sessionId}=await browser.send('Target.attachToTarget',{targetId:target.targetId,flatten:true});
+      try {
+        const id=++browser.id;
+        const {result}=await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(new Error('preview frame query timed out')),5000);
+          browser.pending.set(id,{resolve:message=>{clearTimeout(timer);message.error?reject(new Error(message.error.message)):resolve(message.result);},reject});
+          browser.ws.send(JSON.stringify({id,sessionId,method:'Runtime.evaluate',params:{
+            expression:`[...document.querySelectorAll('.pagedjs_pages .md-external-image-failed')].map(e=>({text:e.textContent,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,width:e.getBoundingClientRect().width}))`,
+            returnByValue:true
+          }}));
+        });
+        if(result.value?.length)return result.value;
+      } finally {await browser.send('Target.detachFromTarget',{sessionId});}
+    }
+    return [];
+  }
   async function wait(expression){
     for(let i=0;i<350;i++){
       if(await evalPage('Boolean('+expression+')'))return;
@@ -66,6 +85,9 @@ try {
     await wait('document.querySelector("#status").textContent.includes("图片链接加载失败") && mdPreviewController.state().ready');
     assert.equal(await evalPage('imageReads.filter(s=>s.includes("missing")).length'),1);
     assert.equal(await evalPage('(document.querySelector("#preview").srcdoc.match(/md-external-image-failed">图片链接已失效/g)||[]).length'),3);
+    const visible=await missingImageVisibility();
+    assert.equal(visible.length,3,JSON.stringify(visible));
+    assert.ok(visible.every(image=>image.visibility==='visible'&&image.display!=='none'&&image.width>0),JSON.stringify(visible));
     await evalPage(`{const post=mdWorkspaceHosts.postPreview;mdWorkspaceHosts.postPreview=(message,...rest)=>{previewMessages.push(message);return post(message,...rest);};document.querySelector("#status button").click();}`);
     await wait('document.querySelector(".md-status-details[open]")?.textContent.includes("请确认链接可直接访问图片")');
     const footerGuide=await evalPage('document.querySelector(".md-status-details[open] p").textContent');
