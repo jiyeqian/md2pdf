@@ -336,3 +336,8 @@ h2.summary-heading::before { content: none; display: none; }
 .heading-subtitle { margin: -.3em 0 .7em; font-size: .9em; font-weight: 400; }
 
 .md-external-image-failed { display:inline-block; padding:.3em .6em; border:1px dashed currentColor; opacity:.8; }
+
+/* Leave inline images in the surrounding text flow; standalone figures align with their captions. */
+.md-external-image-failed { max-width:100%; box-sizing:border-box; text-align:center; overflow-wrap:anywhere; }
+figure.fig > .md-external-image-failed { display:table; margin-inline:auto; }
+.md-external-image-source { display:block; margin-top:.15em; font-size:.78em; opacity:.82; unicode-bidi:isolate; }

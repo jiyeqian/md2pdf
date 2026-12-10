@@ -4,12 +4,23 @@ export const IMAGE_KEY = 'external-images';
 export const SINGLE_IMAGE_BYTES = 10 * 1024 * 1024;
 export const TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 32_000_000;
-export const FAILURE_CODES = new Set(['invalid','nonpublic','missing','denied','timeout','server','read','html','format','decode','single','total','pixels','count']);
+export const FAILURE_CODES = new Set(['invalid','nonpublic','missing','denied','http401','http403','http404','http410','timeout','server','read','html','format','decode','single','total','pixels','count']);
 export function imageFailureText(code) {
   return ({invalid:'仅支持公开的 HTTPS 图片直链。', nonpublic:'图片域名未解析到可用的公网地址。', missing:'图片链接已失效。', denied:'图片服务器拒绝访问。',
+    http401:'图片需要登录（HTTP 401）。', http403:'图片服务器拒绝访问（HTTP 403）。',
+    http404:'图片链接不存在（HTTP 404）。', http410:'图片链接已失效（HTTP 410）。',
     timeout:'图片加载超时。', server:'图片服务器暂时不可用。', read:'无法读取图片。', html:'链接返回的是网页，不是图片。',
     format:'仅支持 PNG、JPEG、GIF、WebP。', decode:'图片文件无法解码。', single:'图片超过 10 MiB。',
     total:'文档图片合计超过 16 MiB。', pixels:'图片分辨率过大。', count:'文档图片资源数量超过上限。'})[code] || '无法读取图片。';
+}
+export function imageAddressSummary(href) {
+  try {
+    const url = new URL(href.startsWith('//') ? 'https:' + href : href);
+    if (!['https:','http:'].includes(url.protocol)) return '';
+    const file = url.pathname.split('/').filter(Boolean).at(-1) || '';
+    const shorten = (value, max) => value.length > max ? value.slice(0, max - 1) + '…' : value;
+    return shorten(url.hostname, 58) + (file ? '/…/' + shorten(file, 60) : '');
+  } catch { return ''; }
 }
 export const isExternalImage = href => /^(?:https?:|\/\/)/i.test(href || '');
 export function externalImageAddress(value) {
@@ -57,7 +68,7 @@ export function imageHeader(bytes) {
   return mime;
 }
 export function responseFailure(status) {
-  return status===404 || status===410 ? 'missing' : status===401 || status===403 ? 'denied' : status>=500 ? 'server' : 'read';
+  return [401,403,404,410].includes(status) ? 'http'+status : status>=500 ? 'server' : 'read';
 }
 export function imageData(bytes,mime) {
   let binary='';

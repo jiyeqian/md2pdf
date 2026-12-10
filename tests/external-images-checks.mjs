@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Marked } from '../vendor/marked.esm.js';
-import { createImageSession, externalImageAddress, imageHeader, imageSources } from '../src/external-images.mjs';
+import { createImageSession, externalImageAddress, imageHeader, imageSources, imageAddressSummary, responseFailure, imageFailureText } from '../src/external-images.mjs';
 import { render } from '../src/render.mjs';
 const url='https://example.org/image.png';
 const src='# Test\n\n![图一]('+url+')\n\n![图二][ref]\n\n[ref]: '+url+'\n\n`![not image](https://example.org/code)`';
@@ -36,13 +36,29 @@ test('late response cannot update a different draft',async ()=>{
   await assert.rejects(obsolete,{name:'AbortError'});
 });
 test('plain and paged PDF never contain broken external URLs or UX labels; preview retains figure title',async ()=>{
-  const failures={[url]:'missing'};
+  const failures={[url]:'http404'};
   const preview=await render(src,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageFailures:failures});
-  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接已失效/);
+  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接不存在（HTTP 404）。<small[^>]*>example.org\/…\/image.png/);
   assert.match(preview.pagedHtml,/<figcaption>图 1：图一<\/figcaption>/);
   assert.doesNotMatch(preview.pagedHtml,/<img[^>]*src="https:/);
   const pdf=await render(src,{pagedHtml:true},{webSafe:true,imageFailures:failures});
-  assert.doesNotMatch(pdf.pagedHtml,/图片链接已失效|<img[^>]*src="https:/);
+  assert.doesNotMatch(pdf.pagedHtml,/图片链接不存在|<small class="md-external-image-source"|<img[^>]*src="https:/);
   const cli=await render(src,{pagedHtml:true},{imageAssets:{[url]:'data:image/png;base64,'+png}});
   assert.match(cli.html,/data:image\/png;base64,/);
+});
+
+test('status reason and address summary are bounded and do not reveal URL parameters',()=>{
+  assert.equal(imageFailureText(responseFailure(410)),'图片链接已失效（HTTP 410）。');
+  assert.equal(imageFailureText(responseFailure(503)),'图片服务器暂时不可用。');
+  assert.equal(imageFailureText(responseFailure(401)),'图片需要登录（HTTP 401）。');
+  assert.equal(imageAddressSummary('https://user:pass@example.org/private/assets/photo.png?token=secret#fragment'),'example.org/…/photo.png');
+  assert.equal(imageAddressSummary('javascript:alert(1)'),'');
+  assert.ok(imageAddressSummary('https://example.org/'+'x'.repeat(250)).length<80);
+});
+test('two individually valid images can exceed the per-document byte budget',async ()=>{
+  const second='https://example.org/second.png';
+  const get=createImageSession(async()=>({size:9*1024*1024,data:'test-image'}));
+  const result=await get('total',new Map([[url,1],[second,1]]));
+  assert.equal(result.assets[url],'test-image');
+  assert.equal(result.failures[second],'total');
 });

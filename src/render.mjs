@@ -1,4 +1,4 @@
-import { imageFailureText, isExternalImage } from './external-images.mjs';
+import { imageAddressSummary, imageFailureText, isExternalImage } from './external-images.mjs';
 import { installSafeInlineHtml } from './safe-inline-html.mjs';
 import { buildContentSourceMap } from './content-source-map.mjs';
 import { installInlineScripts } from './inline-scripts.mjs';
@@ -804,7 +804,8 @@ export async function render(src, options = {}, context = {}) {
       // Preserve figure labels while making unsupported resources visible to the author.
       const placeholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
       const external = isExternalImage(token.href);
-      const reason = external && !embedded && context.formatProvenance ? ' data-external-image-failed="' + esc(imageFailureText(context.imageFailures?.[token.href])) + '"' : '';
+      const reason = external && !embedded && context.formatProvenance
+        ? ' data-external-image-failed="' + esc(imageFailureText(context.imageFailures?.[token.href])) + '" data-external-image-summary="' + esc(imageAddressSummary(token.href)) + '"' : '';
       return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}${embedded || external ? '' : '（图片未加载：不支持本机或远程资源）'}"${reason}>`;
     },
     link(token) { if (!context.webSafe) return false; const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
@@ -1145,8 +1146,9 @@ export async function render(src, options = {}, context = {}) {
       (m, href, text) => `${m} <span class="link-url">(${esc(href)})</span>`);
   }
   const dir = context.resourceBase || path.dirname(path.resolve(mdPath));
-  html = html.replace(/<img\b[^>]* data-external-image-failed="([^"]+)"[^>]*>/g, (_, reason) =>
-    '<span class="md-external-image-failed">' + reason + '</span>');
+  html = html.replace(/<img\b[^>]* data-external-image-failed="([^"]+)" data-external-image-summary="([^"]*)"[^>]*>/g, (_, reason, summary) =>
+    '<span class="md-external-image-failed">' + reason +
+      (summary ? '<small class="md-external-image-source" dir="ltr">' + summary + '</small>' : '') + '</span>');
   html = html.replace(/<img\s+([^>]*?)src="([^"]+)"([^>]*)>/g, (m, pre, src, post) => {
     if (/^(https?:|data:|file:)/.test(src)) return m;
     const abs = path.resolve(dir, src);

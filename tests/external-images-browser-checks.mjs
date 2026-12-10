@@ -5,10 +5,11 @@ import { buildStatic } from '../src/static-build.mjs';
 import { startStaticServer } from '../src/static-server.mjs';
 import { Chrome, findChrome } from '../src/chrome.mjs';
 const temp=await mkdtemp('/private/tmp/md2pdf-images-');
-const real=process.argv.includes('--public');
+const publicFailures=process.argv.includes('--public-failures');
+const real=process.argv.includes('--public') || publicFailures;
 const staticMode=process.argv.includes('--static');
 const fixture='https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showcase/paper-layout.png';
-const broken='https://images.example.org/missing.png';
+const broken='https://images.example.org/missing.png?token=not-for-preview#private';
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
 const app=staticMode?null:createApp();
 let server;
@@ -31,7 +32,7 @@ try {
           const timer=setTimeout(()=>reject(new Error('preview frame query timed out')),5000);
           browser.pending.set(id,{resolve:message=>{clearTimeout(timer);message.error?reject(new Error(message.error.message)):resolve(message.result);},reject});
           browser.ws.send(JSON.stringify({id,sessionId,method:'Runtime.evaluate',params:{
-            expression:`[...document.querySelectorAll('.pagedjs_pages .md-external-image-failed')].map(e=>({text:e.textContent,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,width:e.getBoundingClientRect().width}))`,
+            expression:`[...document.querySelectorAll('.pagedjs_pages .md-external-image-failed')].map(e=>({text:e.textContent,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,width:e.getBoundingClientRect().width,summary:e.querySelector('small')?.textContent,centered:(()=>{const a=e.getBoundingClientRect(),b=e.closest('figure')?.querySelector('figcaption')?.getBoundingClientRect();return b&&Math.abs((a.left+a.right)-(b.left+b.right))<3})()}))`,
             returnByValue:true
           }}));
         });
@@ -54,7 +55,7 @@ try {
     window.fetch=(url,opts)=>{if(url==='/api/pdf')pdfRequests.push(JSON.parse(opts.body));return origFetch(url,opts);};
     window.Worker=class {
       constructor(url,options){if(!String(url).endsWith('external-image-worker.mjs'))return new RealWorker(url,options);}
-      postMessage(href){imageReads.push(href);setTimeout(()=>this.onmessage?.({data:href.includes('missing')?{code:'missing'}:{size:67,data:imageBody}}),25);}
+      postMessage(href){imageReads.push(href);setTimeout(()=>this.onmessage?.({data:href.includes('missing')?{code:'http404'}:{size:67,data:imageBody}}),25);}
       terminate(){}
     };
   `});
@@ -84,10 +85,10 @@ try {
     await evalPage(`mdEditor.setValue('# Broken\\n\\n'+Array.from({length:3},(_,i)=>'![A'+i+']('+ ${JSON.stringify(broken)} +')').join('\\n\\n'))`);
     await wait('document.querySelector("#status").textContent.includes("图片链接加载失败") && mdPreviewController.state().ready');
     assert.equal(await evalPage('imageReads.filter(s=>s.includes("missing")).length'),1);
-    assert.equal(await evalPage('(document.querySelector("#preview").srcdoc.match(/md-external-image-failed">图片链接已失效/g)||[]).length'),3);
+    assert.equal(await evalPage('(document.querySelector("#preview").srcdoc.match(/md-external-image-failed">图片链接不存在/g)||[]).length'),3);
     const visible=await missingImageVisibility();
     assert.equal(visible.length,3,JSON.stringify(visible));
-    assert.ok(visible.every(image=>image.visibility==='visible'&&image.display!=='none'&&image.width>0),JSON.stringify(visible));
+    assert.ok(visible.every(image=>image.visibility==='visible'&&image.display!=='none'&&image.width>0&&image.centered&&image.summary==='images.example.org/…/missing.png'),JSON.stringify(visible));
     await evalPage(`{const post=mdWorkspaceHosts.postPreview;mdWorkspaceHosts.postPreview=(message,...rest)=>{previewMessages.push(message);return post(message,...rest);};document.querySelector("#status button").click();}`);
     await wait('document.querySelector(".md-status-details[open]")?.textContent.includes("请确认链接可直接访问图片")');
     const footerGuide=await evalPage('document.querySelector(".md-status-details[open] p").textContent');
@@ -103,6 +104,30 @@ try {
       await evalPage('void mdDownloadPdf()');
       await wait('document.querySelector(".md-missing-sections-dialog[open]")?.textContent.includes("3 处图片未加载")');
       await evalPage('document.querySelector(".md-missing-sections-dialog .template-confirm-cancel").click()');
+    }
+  }
+  if(publicFailures){
+    const cases=[
+      ['https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showcase/no-such-image-md2pdf.png','图片链接不存在（HTTP 404）。'],
+      ['https://httpbingo.org/status/410','图片链接已失效（HTTP 410）。'],
+      ['https://httpbingo.org/status/401','图片需要登录（HTTP 401）。'],
+      ['https://httpbingo.org/status/403','图片服务器拒绝访问（HTTP 403）。'],
+      ['https://httpbingo.org/status/503','图片服务器暂时不可用。'],
+      ['https://httpbingo.org/html','链接返回的是网页，不是图片。'],
+      ['https://httpbingo.org/xml','仅支持 PNG、JPEG、GIF、WebP。'],
+      ['https://httpbingo.org/base64/iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB','图片文件无法解码。'],
+      ['https://httpbingo.org/base64/iVBORw0KGgoAAAANSUhEUgAAH0AAAB9ACAIAAAAAAAAA','图片分辨率过大。'],
+      ['https://httpbingo.org/redirect/1','无法读取图片。'],
+      ['https://upload.wikimedia.org/wikipedia/commons/3/3f/Fronalpstock_big.jpg','图片超过 10 MiB。'],
+      ['https://httpbingo.org/delay/10s','图片加载超时。'],
+      ['http://example.com/image.png','仅支持公开的 HTTPS 图片直链。']
+    ];
+    for(const [href,reason] of cases){
+      await evalPage('mdEditor.setValue('+JSON.stringify('# 验收\n\n![hello]('+href+')')+')');
+      await wait('mdPreviewController.state().ready && document.querySelector("#preview").srcdoc.includes('+JSON.stringify('md-external-image-failed">'+reason)+')');
+      const results=await missingImageVisibility();
+      assert.ok(results.some(i=>i.text.startsWith(reason)&&i.visibility==='visible'&&i.centered),JSON.stringify({href,reason,results}));
+      console.log('✓',reason,href);
     }
   }
   console.log((staticMode?'静态':'服务器')+(real?'真实外链':'受控快照、多处失败和交互')+'验证通过');
