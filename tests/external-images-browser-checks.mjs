@@ -42,9 +42,14 @@ try {
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:'http://localhost:'+server.address().port});
   await wait('window.mdEditor?.__mounted && window.mdPreviewController && document.querySelector(".md-image-insert")');
-  await evalPage('mdEditor.setValue("# Images");document.querySelector(".md-image-insert").click()');
-  await wait('document.querySelector(".md-image-source[open]")');
-  await evalPage(`document.querySelector('.md-image-source input').value=${JSON.stringify(fixture)};document.querySelector('.md-image-source .primary').click()`);
+  assert.equal(await evalPage(`(()=>{
+    const original=HTMLInputElement.prototype.click;
+    let picked=false;
+    HTMLInputElement.prototype.click=function(){picked=this.type==='file'&&this.classList.contains('md-image-picker');};
+    try{document.querySelector('.md-image-insert').click();}finally{HTMLInputElement.prototype.click=original;}
+    return picked&&!document.querySelector('.md-image-source');
+  })()`),true,'toolbar action directly opens the native local image picker');
+  await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);
   if(!real){
     assert.deepEqual(await evalPage('imageReads'),[fixture]);
