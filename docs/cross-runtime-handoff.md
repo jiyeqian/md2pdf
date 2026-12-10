@@ -32,6 +32,10 @@
 
 在任务工作区运行 `node tests/ui-unification-browser-checks.mjs`，核对服务器版和静态版的快捷键、键盘、窄屏及帮助页。用 `node tests/onedrive-sidebar-browser-checks.mjs` 验收模拟账户的侧栏交互。
 
+## 外链图片解码与插入
+
+操作入口以 [外链图片指南](external-images.md) 为准。在任务工作区运行 `npm run test:external-images`。回归使用相同的两张 PNG：一张完整，一张只有有效文件头。CLI、服务器版与静态 WebApp 应显示完整图片、拒绝坏图并保留原图题；CLI 输出 PDF 检查坏图未嵌入。WebApp 使用同一份已解码快照进行预览和导出。网络取图路径仍不同；该回归不替代 Safari 真机与系统打印验收。
+
 ## WebApp 消息中心
 
 固定栏位、级别图标、历史与现场文案见 [WebApp 消息设计规范](webapp-message-design.md)。

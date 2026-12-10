@@ -64,6 +64,16 @@ export function imageHeader(bytes) {
 export function responseFailure(status) {
   return [401,403,404,410].includes(status) ? 'http'+status : status>=500 ? 'server' : 'read';
 }
+// Shared by the WebApp worker and the CLI's isolated Chromium context.
+export async function canDecodeImageBitmap(blob) {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    bitmap.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
 export function imageData(bytes,mime) {
   let binary='';
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));

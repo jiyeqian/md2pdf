@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
 import { createApp } from '../src/server.mjs';
 import { buildStatic } from '../src/static-build.mjs';
 import { startStaticServer } from '../src/static-server.mjs';
@@ -12,12 +15,63 @@ const fixture='https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showc
 const missingPath='images.example.org/branch/assets/'+'long-path-'.repeat(26)+'missing.png';
 const broken='https://'+missingPath+'?token=sample-token&mode=test#sample';
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
+const decodeRoot='https://decode.example.org/';
+const validPng='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGN45mYCRAzmAY+ACAAm2wWTO6HRmgAAAABJRU5ErkJggg==';
+const corruptPng=Buffer.from(validPng,'base64').subarray(0,33).toString('base64');
+const decodeFixtures={ [decodeRoot+'valid.png']:validPng, [decodeRoot+'corrupt.png']:corruptPng };
+const decodeSource='# Decode parity\n\n![Valid PNG]('+decodeRoot+'valid.png)\n\n![Corrupt PNG]('+decodeRoot+'corrupt.png)';
+async function cliDecodeAcceptance() {
+  const preload=path.join(temp,'decode-fixture.cjs');
+  // Replace only fixture transport. The real CLI parses, decodes and exports.
+  await writeFile(preload,
+    "const https=require('node:https'),{Readable}=require('node:stream'),{EventEmitter}=require('node:events');"+
+    "const fixtures="+JSON.stringify(decodeFixtures)+", get=https.get;"+
+    "https.get=function(url,options,cb){ const data=fixtures[String(url)]; if(!data)return get.apply(this,arguments);"+
+    "const bytes=Buffer.from(data,'base64'),request=new EventEmitter(); request.destroy=()=>{};"+
+    "queueMicrotask(()=>{const res=Readable.from([bytes]);res.statusCode=200;res.headers={'content-type':'image/png','content-length':String(bytes.length)};cb(res);});return request;};"+
+    "require('node:module').syncBuiltinESMExports();");
+  const doc=path.join(temp,'decode-parity.md'), html=path.join(temp,'decode-parity.html'), pdf=path.join(temp,'decode-parity.pdf');
+  await writeFile(doc,decodeSource);
+  const run=promisify(execFile);
+  const decodes=await run(process.execPath,['--require',preload,'src/md2pdf.mjs',doc,'-o',pdf,'--keep-html'],{timeout:45000});
+  assert.match(decodes.stderr,/图片文件无法解码。/);
+  assert.match(decodes.stderr,/（1 处）/);
+  assert.equal((await readFile(pdf)).subarray(0,5).toString(),'%PDF-');
+  try {
+    const {stdout}=await run('pdfimages',['-list',pdf]);
+    assert.equal(stdout.split('\n').filter(line=>/^\s*\d+\s+\d+\s+image\s+2\s+2\s/.test(line)).length,1);
+  } catch (error) {
+    if(error.code!=='ENOENT') throw error;
+  }
+  const output=await readFile(html,'utf8');
+  assert.ok(output.includes('data:image/png;base64,'+validPng));
+  assert.ok(!output.includes('data:image/png;base64,'+corruptPng+'"'));
+  assert.match(output,/<figcaption>图 2：Corrupt PNG<\/figcaption>/);
+  const htmlOnly=await run(process.execPath,['--require',preload,'src/md2pdf.mjs',doc,'--html-only','-o',html],{timeout:45000});
+  assert.match(htmlOnly.stderr,/图片文件无法解码。/);
+  assert.ok(!(await readFile(html,'utf8')).includes('data:image/png;base64,'+corruptPng+'"'));
+}
+
+function serveDecodeWorker(server) {
+  const old=server.listeners('request')[0];
+  server.removeListener('request',old);
+  server.on('request',(req,res)=>{
+    if(req.url!=='/_test-image-decode-worker.mjs') return old.call(server,req,res);
+    // Real worker / createImageBitmap; simulate the two HTTPS responses only.
+    res.writeHead(200,{'Content-Type':'text/javascript'});
+    res.end('import "/external-image-worker.mjs"; const fixtures='+JSON.stringify(decodeFixtures)+';'+
+      'self.fetch=async input=>{const image=fixtures[String(input)];return image?'+
+      'new Response(Uint8Array.from(atob(image),c=>c.charCodeAt(0)),{headers:{"Content-Type":"image/png"}}):'+
+      'new Response(null,{status:404});};');
+  });
+}
 const app=staticMode?null:createApp();
 let server;
 const browser=new Chrome(findChrome(),temp);
 try {
   if(staticMode){const {directory}=await buildStatic();server=await startStaticServer({directory,port:0});}
   else {server=app.server;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));}
+  if(!real) serveDecodeWorker(server);
   await browser.start();
   const evalPage=async expression=>{
     const {result,exceptionDetails}=await browser.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});
@@ -51,13 +105,22 @@ try {
   }
   if(!real)await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`
     const RealWorker=window.Worker;
+    window.decodeWorkerResults=[];
     window.imageReads=[];window.previewMessages=[];window.pdfRequests=[];window.imageBody=${JSON.stringify(png)};
     const origFetch=window.fetch;
     window.fetch=(url,opts)=>{if(url==='/api/pdf')pdfRequests.push(JSON.parse(opts.body));return origFetch(url,opts);};
     window.Worker=class {
       constructor(url,options){if(!String(url).endsWith('external-image-worker.mjs'))return new RealWorker(url,options);}
-      postMessage(href){imageReads.push(href);setTimeout(()=>this.onmessage?.({data:href.includes('missing')?{code:'http404'}:{size:67,data:imageBody}}),25);}
-      terminate(){}
+      postMessage(href){
+        if(href.startsWith(${JSON.stringify(decodeRoot)})){
+          this.worker=new RealWorker('/_test-image-decode-worker.mjs',{type:'module'});
+          this.worker.onmessage=e=>{decodeWorkerResults.push([href,e.data.code || 'ok']);this.onmessage?.(e);};
+          this.worker.onerror=e=>{decodeWorkerResults.push([href,e.message]);this.onerror?.(e);};
+          return this.worker.postMessage(href);
+        }
+        imageReads.push(href);setTimeout(()=>this.onmessage?.({data:href.includes('missing')?{code:'http404'}:{size:67,data:imageBody}}),25);
+      }
+      terminate(){this.worker?.terminate();}
     };
   `});
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -206,6 +269,26 @@ try {
     await wait('mdPreviewController.state().ready && document.querySelector("#status").textContent.includes("图片未加载。")');
     await evalPage('mdMessages.open()');
     await wait(localRow+'?.querySelector(".md-messages-count")?.textContent==="×2"');
+  }
+  if(!real){
+    await evalPage('document.querySelector("[data-view-link=editor]").click()');
+    await wait('!document.querySelector("[data-view=editor]").hidden');
+    await evalPage('mdEditor.setValue('+JSON.stringify(decodeSource)+')');
+    await wait('mdPreviewController.state().ready && document.querySelector("#preview").srcdoc.includes("Corrupt PNG")');
+    assert.deepEqual(await evalPage('decodeWorkerResults'),[[decodeRoot+'valid.png','ok'],[decodeRoot+'corrupt.png','decode']]);
+    assert.ok((await evalPage('document.querySelector("#preview").srcdoc')).includes('data:image/png;base64,'+validPng));
+    const decodeFailures=await missingImageVisibility();
+    assert.equal(decodeFailures.length,1,JSON.stringify(decodeFailures));
+    assert.ok(decodeFailures[0].text.startsWith('图片文件无法解码。') && decodeFailures[0].summary===decodeRoot+'corrupt.png');
+    if(!staticMode){
+      await evalPage('window.beforeDecodePdf=pdfRequests.length; void mdDownloadPdf()');
+      await wait('document.querySelector(".md-missing-sections-dialog[open]")?.textContent.includes("1 处图片未加载")');
+      await evalPage('document.querySelector(".md-missing-sections-dialog .primary").click()');
+      await wait('pdfRequests.length === beforeDecodePdf + 1 && !document.querySelector("#download")?.disabled');
+      const assets=await evalPage('pdfRequests.at(-1).imageAssets');
+      assert.deepEqual(assets,{[decodeRoot+'valid.png']:'data:image/png;base64,'+validPng});
+      await cliDecodeAcceptance();
+    }
   }
   if(publicFailures){
     const cases=[

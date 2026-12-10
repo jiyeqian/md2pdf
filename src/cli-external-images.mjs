@@ -17,7 +17,7 @@ function publicLookup(host,options,callback){
     else callback(null,allowed[0].address,allowed[0].family);
   });
 }
-async function load(url, signal) {
+async function download(url, signal) {
   return new Promise(resolve=>{
     let settled=false;
     const finish=result=>{if(settled)return;settled=true;clearTimeout(timer);resolve(result);};
@@ -29,15 +29,31 @@ async function load(url, signal) {
       const chunks=[];let size=0;
       res.on('data',chunk=>{size+=chunk.length;if(size>SINGLE_IMAGE_BYTES)fail('single');else chunks.push(chunk);});
       res.on('error',()=>finish({code:'read'}));
-      res.on('end',()=>{
-        try{const bytes=Buffer.concat(chunks);finish({data:imageData(bytes,imageHeader(bytes)),size});}
-        catch(error){fail(error.message);}
-      });
+      res.on('end', () => finish({bytes:Buffer.concat(chunks), size}));
     });
     const timer=setTimeout(()=>{finish({code:'timeout'});req.destroy();},10000);
     req.on('error',error=>finish({code:error.message==='nonpublic'?'nonpublic':'read'}));
   });
 }
-export function resolveCliImages(md){
-  return createImageSession(load)('cli',imageSources(md,Marked),{bytes:imageBudget(md).totalBytes,count:0});
+export async function resolveCliImages(md, decode) {
+  let decoderError;
+  async function load(url, signal) {
+    if (decoderError) return {code:'read'};
+    const {bytes, size, code} = await download(url, signal);
+    if (code) return {code};
+    let mime;
+    try { mime = imageHeader(bytes); }
+    catch (error) { return {code:error.message}; }
+    try {
+      // Validate the pixels before admitting this snapshot into the document.
+      if (!await decode(bytes, mime)) return {code:'decode'};
+    } catch (error) {
+      decoderError = error;
+      return {code:'read'};
+    }
+    return {data:imageData(bytes, mime), size};
+  }
+  const result = await createImageSession(load)('cli',imageSources(md,Marked),{bytes:imageBudget(md).totalBytes,count:0});
+  if (decoderError) throw decoderError;
+  return result;
 }

@@ -1,4 +1,4 @@
-import { externalImageAddress, imageHeader, imageData, responseFailure, SINGLE_IMAGE_BYTES } from '../src/external-images.mjs';
+import { externalImageAddress, imageHeader, imageData, canDecodeImageBitmap, responseFailure, SINGLE_IMAGE_BYTES } from '../src/external-images.mjs';
 self.onmessage = async ({data}) => {
   let code = 'read';
   try {
@@ -24,7 +24,7 @@ self.onmessage = async ({data}) => {
     let mime;
     try{mime=imageHeader(bytes);}catch(error){code=error.message;throw error;}
     const needsDecode=typeof createImageBitmap!=='function';
-    if(!needsDecode){const bitmap=await createImageBitmap(new Blob([bytes],{type:mime}));bitmap.close();}
+    if (!needsDecode && !await canDecodeImageBitmap(new Blob([bytes], {type:mime}))) throw new Error('decode');
     self.postMessage({data:imageData(bytes,mime),size,needsDecode});
   } catch {self.postMessage({code});}
 };
