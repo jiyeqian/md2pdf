@@ -9,7 +9,8 @@ const publicFailures=process.argv.includes('--public-failures');
 const real=process.argv.includes('--public') || publicFailures;
 const staticMode=process.argv.includes('--static');
 const fixture='https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showcase/paper-layout.png';
-const broken='https://images.example.org/missing.png?token=not-for-preview#private';
+const missingPath='images.example.org/branch/assets/'+'long-path-'.repeat(26)+'missing.png';
+const broken='https://'+missingPath+'?token=not-for-preview#private';
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
 const app=staticMode?null:createApp();
 let server;
@@ -32,7 +33,7 @@ try {
           const timer=setTimeout(()=>reject(new Error('preview frame query timed out')),5000);
           browser.pending.set(id,{resolve:message=>{clearTimeout(timer);message.error?reject(new Error(message.error.message)):resolve(message.result);},reject});
           browser.ws.send(JSON.stringify({id,sessionId,method:'Runtime.evaluate',params:{
-            expression:`[...document.querySelectorAll('.pagedjs_pages .md-external-image-failed')].map(e=>({text:e.textContent,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,width:e.getBoundingClientRect().width,summary:e.querySelector('small')?.textContent,centered:(()=>{const a=e.getBoundingClientRect(),b=e.closest('figure')?.querySelector('figcaption')?.getBoundingClientRect();return b&&Math.abs((a.left+a.right)-(b.left+b.right))<3})()}))`,
+            expression:`[...document.querySelectorAll('.pagedjs_pages .md-external-image-failed')].map(e=>({text:e.textContent,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,width:e.getBoundingClientRect().width,summary:e.querySelector('small')?.textContent,lines:(()=>{const range=document.createRange();range.selectNodeContents(e.querySelector('small'));return range.getClientRects().length})(),centered:(()=>{const a=e.getBoundingClientRect(),b=e.closest('figure')?.querySelector('figcaption')?.getBoundingClientRect();return b&&a.width<=b.width+1&&Math.abs((a.left+a.right)-(b.left+b.right))<3})()}))`,
             returnByValue:true
           }}));
         });
@@ -88,7 +89,7 @@ try {
     assert.equal(await evalPage('(document.querySelector("#preview").srcdoc.match(/md-external-image-failed">图片链接不存在/g)||[]).length'),3);
     const visible=await missingImageVisibility();
     assert.equal(visible.length,3,JSON.stringify(visible));
-    assert.ok(visible.every(image=>image.visibility==='visible'&&image.display!=='none'&&image.width>0&&image.centered&&image.summary==='images.example.org/…/missing.png'),JSON.stringify(visible));
+    assert.ok(visible.every(image=>image.visibility==='visible'&&image.display!=='none'&&image.width>0&&image.centered&&image.summary===missingPath&&image.lines>1),JSON.stringify(visible));
     await evalPage(`{const post=mdWorkspaceHosts.postPreview;mdWorkspaceHosts.postPreview=(message,...rest)=>{previewMessages.push(message);return post(message,...rest);};document.querySelector("#status button").click();}`);
     await wait('document.querySelector(".md-status-details[open]")?.textContent.includes("请确认链接可直接访问图片")');
     const footerGuide=await evalPage('document.querySelector(".md-status-details[open] p").textContent');

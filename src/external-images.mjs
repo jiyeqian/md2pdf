@@ -17,9 +17,13 @@ export function imageAddressSummary(href) {
   try {
     const url = new URL(href.startsWith('//') ? 'https:' + href : href);
     if (!['https:','http:'].includes(url.protocol)) return '';
-    const file = url.pathname.split('/').filter(Boolean).at(-1) || '';
-    const shorten = (value, max) => value.length > max ? value.slice(0, max - 1) + '…' : value;
-    return shorten(url.hostname, 58) + (file ? '/…/' + shorten(file, 60) : '');
+    // Keep real directories (often the cause of a 404). Explicit base64 routes carry data, not a filename.
+    const parts = url.pathname.split('/');
+    const encoded = parts.findIndex(part => /^(?:base64|base64url)$/i.test(part));
+    const pathname = encoded >= 0 && parts.slice(encoded + 1).some(Boolean)
+      ? parts.slice(0, encoded + 1).join('/') + '/…'
+      : url.pathname;
+    return url.host + pathname;
   } catch { return ''; }
 }
 export const isExternalImage = href => /^(?:https?:|\/\/)/i.test(href || '');

@@ -38,7 +38,7 @@ test('late response cannot update a different draft',async ()=>{
 test('plain and paged PDF never contain broken external URLs or UX labels; preview retains figure title',async ()=>{
   const failures={[url]:'http404'};
   const preview=await render(src,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageFailures:failures});
-  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接不存在（HTTP 404）。<small[^>]*>example.org\/…\/image.png/);
+  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接不存在（HTTP 404）。<small[^>]*>example.org\/image.png/);
   assert.match(preview.pagedHtml,/<figcaption>图 1：图一<\/figcaption>/);
   assert.doesNotMatch(preview.pagedHtml,/<img[^>]*src="https:/);
   const pdf=await render(src,{pagedHtml:true},{webSafe:true,imageFailures:failures});
@@ -47,13 +47,16 @@ test('plain and paged PDF never contain broken external URLs or UX labels; previ
   assert.match(cli.html,/data:image\/png;base64,/);
 });
 
-test('status reason and address summary are bounded and do not reveal URL parameters',()=>{
+test('status reasons distinguish HTTP responses and addresses hide URL parameters',()=>{
   assert.equal(imageFailureText(responseFailure(410)),'图片链接已失效（HTTP 410）。');
   assert.equal(imageFailureText(responseFailure(503)),'图片服务器暂时不可用。');
   assert.equal(imageFailureText(responseFailure(401)),'图片需要登录（HTTP 401）。');
-  assert.equal(imageAddressSummary('https://user:pass@example.org/private/assets/photo.png?token=secret#fragment'),'example.org/…/photo.png');
+  assert.equal(imageAddressSummary('https://user:pass@example.org/private/assets/photo.png?token=secret#fragment'),'example.org/private/assets/photo.png');
   assert.equal(imageAddressSummary('javascript:alert(1)'),'');
-  assert.ok(imageAddressSummary('https://example.org/'+'x'.repeat(250)).length<80);
+  assert.equal(imageAddressSummary('https://httpbingo.org/status/410'),'httpbingo.org/status/410');
+  assert.equal(imageAddressSummary('https://httpbingo.org/base64/iVBORw0KGgoAAAA/AAAA?token=secret'),'httpbingo.org/base64/…');
+  const long='example.org/branch/path/'+'x'.repeat(250)+'.png';
+  assert.equal(imageAddressSummary('https://'+long),long);
 });
 test('two individually valid images can exceed the per-document byte budget',async ()=>{
   const second='https://example.org/second.png';
