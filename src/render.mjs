@@ -804,9 +804,14 @@ export async function render(src, options = {}, context = {}) {
       // Preserve figure labels while making unsupported resources visible to the author.
       const placeholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
       const external = isExternalImage(token.href);
-      const reason = external && !embedded && context.formatProvenance
-        ? ' data-external-image-failed="' + esc(imageFailureText(context.imageFailures?.[token.href])) + '" data-external-image-href="' + esc(token.href) + '"' : '';
-      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}${embedded || external ? '' : '（图片未加载：不支持本机或远程资源）'}"${reason}>`;
+      const localMissing = context.webSafe && !embedded && !external;
+      const localReason = /^file:|^\\/i.test(token.href) || token.href.startsWith('/')
+        ? '无法从本机路径读取图片。'
+        : /^[a-z][a-z\d+.-]*:/i.test(token.href) ? '不支持此图片来源或格式。' : '无法从相对路径读取图片。';
+      const reason = localMissing || (external && !embedded && context.formatProvenance)
+        ? ' data-external-image-failed="' + esc(localMissing ? localReason : imageFailureText(context.imageFailures?.[token.href]))
+          + '" data-external-image-href="' + esc(token.href) + '"' + (localMissing ? ' data-local-image-failed="true"' : '') : '';
+      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}"${reason}>`;
     },
     link(token) { if (!context.webSafe) return false; const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
   } });
@@ -1146,9 +1151,16 @@ export async function render(src, options = {}, context = {}) {
       (m, href, text) => `${m} <span class="link-url">(${esc(href)})</span>`);
   }
   const dir = context.resourceBase || path.dirname(path.resolve(mdPath));
-  html = html.replace(/<img\b[^>]* data-external-image-failed="([^"]+)" data-external-image-href="([^"]*)"[^>]*>/g, (_, reason, href) =>
-    '<span class="md-external-image-failed">' + reason +
-      (href ? '<small class="md-external-image-source" dir="ltr">' + href + '</small>' : '') + '</span>');
+  const localImageFailures = [];
+  html = html.replace(/(<img\b[^>]*?) data-external-image-failed="([^"]+)" data-external-image-href="([^"]*)"( data-local-image-failed="true")?([^>]*>)/g,
+    (_, image, reason, href, local, suffix) => {
+      if (local) {
+        localImageFailures.push(href);
+        if (!context.formatProvenance) return image + suffix;
+      }
+      return '<span class="md-external-image-failed' + (local ? ' md-local-image-failed' : '') + '">' + reason +
+        (href ? '<small class="md-external-image-source" dir="ltr">' + href + '</small>' : '') + '</span>';
+    });
   html = html.replace(/<img\s+([^>]*?)src="([^"]+)"([^>]*)>/g, (m, pre, src, post) => {
     if (/^(https?:|data:|file:)/.test(src)) return m;
     const abs = path.resolve(dir, src);
@@ -1285,7 +1297,7 @@ export async function render(src, options = {}, context = {}) {
   const version = typeof fm.version==='string'||(typeof fm.version==='number'&&Number.isFinite(fm.version)) ? String(fm.version) : '';
   const cellHtml=value=>{
     const result=marked.parseInline(esc(value));
-    if(/<img\b|class="md-external-image-failed"/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
+    if(/<img\b|class="md-external-image-failed\b/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
     return result.replace(/href="([^"]*)"/g,(attribute,url)=>{
       if(!/^(?:https?:|mailto:|#)/i.test(decodeHeadingText(url).replace(/[\u0000-\u0020]/g,'')))throw Object.assign(new Error('colophon 链接仅支持 HTTP、HTTPS、邮件或文内锚点'),{status:400});
       return attribute;
@@ -1488,7 +1500,7 @@ export async function render(src, options = {}, context = {}) {
   const headerTemplate = showHeader ? `<div style="width:100%;font-size:8px;color:#8a8578;display:flex;padding:0 12mm;">${['Left', 'Center', 'Right'].map(side => `<span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:${side.toLowerCase()};">${esc(eff['header' + side] || '')}</span>`).join('')}</div>` : '<span></span>';
 
   const assetHtml = value => context.assetBase ? value.replaceAll(pathToFileURL(ROOT + path.sep).href, context.assetBase.replace(/\/$/, '') + '/') : value;
-  return { title, warnings, layoutDiagnostics, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
+  return { title, warnings, layoutDiagnostics, localImageFailures, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),

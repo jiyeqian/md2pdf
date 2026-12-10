@@ -67,3 +67,18 @@ test('two individually valid images can exceed the per-document byte budget',asy
   assert.equal(result.assets[url],'test-image');
   assert.equal(result.failures[second],'total');
 });
+
+test('unsupported paths keep a clean figure caption and show their reason only in preview',async ()=>{
+  const source='# Test\n\n![hello image](./missing.png)\n\n![local](file:///tmp/not-an-image.png)';
+  const preview=await render(source,{pagedHtml:true},{webSafe:true,formatProvenance:true});
+  assert.deepEqual(preview.localImageFailures,['./missing.png','file:///tmp/not-an-image.png']);
+  assert.match(preview.pagedHtml,/<figcaption>图 1：hello image<\/figcaption>/);
+  assert.match(preview.pagedHtml,/md-local-image-failed">无法从相对路径读取图片。/);
+  assert.match(preview.pagedHtml,/md-local-image-failed">无法从本机路径读取图片。/);
+  const pdf=await render(source,{pagedHtml:true},{webSafe:true});
+  assert.deepEqual(pdf.localImageFailures,preview.localImageFailures);
+  assert.match(pdf.pagedHtml,/<figcaption>图 1：hello image<\/figcaption>/);
+  assert.doesNotMatch(pdf.pagedHtml,/不支持本机或远程资源|无法从(相对|本机)路径读取图片|missing\.png|file:\/\/\/tmp/);
+  const embedded=await render(source,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageAssets:{'./missing.png':'data:image/png;base64,'+png}});
+  assert.deepEqual(embedded.localImageFailures,['file:///tmp/not-an-image.png']);
+});

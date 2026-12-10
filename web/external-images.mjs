@@ -33,4 +33,4 @@ export function resolveExternalImages(md,scope,cloud,signal){
   return session(scope,hrefs,{bytes,count:Object.keys(cloud).length},signal);
 }
 
-export { IMAGE_FAILURE, IMAGE_GUIDE, IMAGE_KEY } from '../src/external-images.mjs';
+export { IMAGE_FAILURE, IMAGE_GUIDE, IMAGE_KEY, LOCAL_IMAGE_NOTICE } from '../src/external-images.mjs';

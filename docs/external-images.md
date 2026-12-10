@@ -7,3 +7,4 @@
 - 验收：`node --test tests/external-images-checks.mjs`；`node tests/external-images-browser-checks.mjs`（服务版）与 `--static`（静态版）；可用 `--public` 验证实际外网示例。手机 Safari 和系统打印仍需人工验收。
 
 - [外链图片失败场景与可复制测试链接](external-images-acceptance.md)
+- WebApp 无法读取相对路径、本机路径等未嵌入资源时，原图位显示具体原因，图题保持原样。底栏与消息中心显示「图片未加载。」，点击查看「请重新插入本地或网络图片。」；仅底栏会同时定位到此类首处缺图。它与外链失败分开累计 ×n。同类多张图片在同一轮只记一条，重新排版不会重复记录。

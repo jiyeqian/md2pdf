@@ -122,6 +122,52 @@ try {
     await evalPage(`${imageRow}.querySelector('.md-messages-count').click()`);
     await wait(`document.querySelector('.md-messages-time-dialog li[aria-setsize="4"]')`);
     await evalPage('document.querySelector(".md-messages-time-dialog[open]").close();mdMessages.open()');
+
+    // Local references never fetch from the network and use their own warning and shared guide.
+    const openEditor=async()=>{
+      await evalPage("document.querySelector('[data-view-link=editor]').click()");
+      await wait("!document.querySelector('[data-view=editor]').hidden");
+    };
+    await openEditor();
+    const missingLocal='# Local\n\n![hello image](./relative.png)\n\n![absolute](file:///tmp/test-image.png)';
+    const localRow="document.querySelector('[data-entry=\"preview-local-image-warning\"]')?.closest('[role=\"row\"]')";
+    await evalPage('mdEditor.setValue('+JSON.stringify(missingLocal)+')');
+    await wait('document.querySelector("#status").textContent.includes("图片未加载。") && mdPreviewController.state().ready');
+    const localImages=await missingImageVisibility();
+    assert.deepEqual(localImages.map(image=>image.text.split('。')[0]),['无法从相对路径读取图片','无法从本机路径读取图片']);
+    assert.ok(localImages.every(image=>image.visibility==='visible'&&image.centered));
+    assert.match(await evalPage('document.querySelector("#preview").srcdoc'),/<figcaption>图 1：hello image<\/figcaption>/);
+    await evalPage('document.querySelector("#status button").click()');
+    await wait('document.querySelector(".md-status-details[open]")?.textContent.includes("请重新插入本地或网络图片。")');
+    assert.equal(await evalPage('previewMessages.filter(m=>m.key==="local-images").length'),1);
+    await evalPage('document.querySelector(".md-status-details[open]").close();mdMessages.open()');
+    await wait(localRow);
+    assert.equal(await evalPage(localRow+'?.querySelector(".md-messages-count")?.textContent || ""'),'');
+    assert.equal(await evalPage(imageRow+'?.querySelector(".md-messages-count")?.textContent'),'×4');
+    await evalPage('document.querySelector(\'[data-entry="preview-local-image-warning"]\').click()');
+    await wait('document.querySelector(".md-status-details[open]")?.textContent.includes("请重新插入本地或网络图片。")');
+    assert.equal(await evalPage('previewMessages.filter(m=>m.key==="local-images").length'),1);
+    await evalPage('document.querySelector(".md-status-details[open]").close()');
+    await openEditor();
+    if(!staticMode){
+      await evalPage('void mdDownloadPdf()');
+      await wait('document.querySelector(".md-missing-sections-dialog[open]")?.textContent.includes("2 处图片未加载")');
+      await evalPage('document.querySelector(".md-missing-sections-dialog .template-confirm-cancel").click()');
+    }
+    await evalPage('mdEditor.setValue(mdEditor.getValue()+"\\n\\nReflow text")');
+    await wait('document.querySelector("#preview").srcdoc.includes("Reflow text") && mdPreviewController.state().ready');
+    await evalPage('mdMessages.open()');
+    assert.equal(await evalPage(localRow+'?.querySelector(".md-messages-count")?.textContent || ""'),'');
+    await openEditor();
+    await evalPage('mdEditor.setValue("# Local fixed\\n\\nPlain text")');
+    await wait('mdPreviewController.state().ready && !document.querySelector("#status").textContent.includes("图片未加载。")');
+    await evalPage('mdMessages.open()');
+    await wait(localRow+'?.textContent.includes("已恢复")');
+    await openEditor();
+    await evalPage('mdEditor.setValue('+JSON.stringify(missingLocal)+')');
+    await wait('mdPreviewController.state().ready && document.querySelector("#status").textContent.includes("图片未加载。")');
+    await evalPage('mdMessages.open()');
+    await wait(localRow+'?.querySelector(".md-messages-count")?.textContent==="×2"');
   }
   if(publicFailures){
     const cases=[

@@ -278,7 +278,7 @@ function captureDraft() {
 function applyDraft(record) {
   documentEpoch++;
   readyImagePreview = null;
-  window.mdStatus?.set('preview', 'external-images', '');
+  clearImageStatus();
   applyDraftStatusReset();
   applyingDraft = true;
   try {
@@ -835,16 +835,27 @@ function collectedOptions() {
 }
 
 // ---------- 网络 ----------
-let latestImageNotice;
+const latestImageNotices = new Map();
 let readyImagePreview;
+function clearImageStatus(scope) {
+  for (const key of ['external-images','local-images']) {
+    window.mdStatus?.set('preview', key, '');
+    if (scope) window.mdMessages?.resolve('preview', key, scope);
+  }
+  latestImageNotices.clear();
+}
 const imageScope = () => diagnosticScope();
 async function documentImages(md, scope, signal) {
   const cloud = await window.mdOneDrive?.imageAssets?.(md, signal) || {};
   signal?.throwIfAborted();
-  const {resolveExternalImages, IMAGE_FAILURE, IMAGE_GUIDE, IMAGE_KEY} = await import('./external-images.mjs');
+  const {resolveExternalImages, IMAGE_FAILURE, IMAGE_GUIDE, IMAGE_KEY, LOCAL_IMAGE_NOTICE} = await import('./external-images.mjs');
   const external = await resolveExternalImages(md, scope, cloud, signal);
-  return {...external, notice:{text:IMAGE_FAILURE,guidance:IMAGE_GUIDE,key:IMAGE_KEY}, imageAssets:{...cloud,...external.assets},
+  return {...external, localNotice:LOCAL_IMAGE_NOTICE, notice:{text:IMAGE_FAILURE,guidance:IMAGE_GUIDE,key:IMAGE_KEY}, imageAssets:{...cloud,...external.assets},
     imageFailures:Object.fromEntries(Object.entries(external.failures).filter(([href])=>href.length<=2048).slice(0,500))};
+}
+function publishLocalImageStatus(notice, paths, scope) {
+  const failures = Object.fromEntries((paths || []).map(path => [path, true]));
+  publishImageStatus({notice, failures, count:paths?.length || 0}, scope);
 }
 function publishImageStatus(result, scope) {
   if (scope !== imageScope()) return;
@@ -852,20 +863,21 @@ function publishImageStatus(result, scope) {
   if (!result.count) {
     window.mdMessages?.resolve('preview', key, scope);
     window.mdStatus?.set('preview', key, '');
-    latestImageNotice = null;
+    latestImageNotices.delete(key);
     return;
   }
-  const previous = latestImageNotice?.scope === scope ? latestImageNotice.failures : null;
-  const newFailure = !previous || Object.entries(result.failures).some(([href,code]) => previous[href] !== code);
-  if (result.report() || newFailure) {
+  const last = latestImageNotices.get(key);
+  const previous = last?.scope === scope ? last.failures : null;
+  const newFailure = !previous || Object.entries(result.failures).some(([href,code]) => !Object.hasOwn(previous,href) || previous[href] !== code);
+  if (result.report?.() || newFailure) {
     window.mdMessages?.publish({category:'preview',level:'warning',text,key,run:scope,dialog:{text,detailsText:guidance,hideSummary:true}});
   }
-  latestImageNotice = {scope,failures:result.failures};
+  latestImageNotices.set(key,{scope,failures:result.failures});
   window.mdStatus?.set('preview', key, text, {
-    level:'warning', rank:2.8, run:scope, history:false, detailsText:guidance, hideSummary:true,
+    level:'warning', rank:key === 'local-images' ? 2.75 : 2.8, run:scope, history:false, detailsText:guidance, hideSummary:true,
     beforeDetails() {
       if (readyImagePreview?.scope === scope && imageScope() === scope && readyImagePreview.revision === revision) {
-        postPreview({type:'md2pdf-external-image-locate',revision:previewRevision});
+        postPreview({type:'md2pdf-external-image-locate',revision:previewRevision,key});
       }
     }
   });
@@ -937,9 +949,7 @@ async function renderPreview() {
   if (!editor.value.trim()) {
     preview.removeAttribute('srcdoc');
     readyImagePreview = null;
-    window.mdStatus?.set('preview', 'external-images', '');
-    window.mdMessages?.resolve('preview', 'external-images', imageScope());
-    latestImageNotice = null;
+    clearImageStatus(imageScope());
     renderedTemplateType = '';
     hasPreview = false;
     clearConfigErrors();
@@ -982,6 +992,7 @@ async function renderPreview() {
     reportLayoutWarnings(result);
     readyImagePreview = {scope,revision:current};
     publishImageStatus(images, scope);
+    publishLocalImageStatus(images.localNotice, result.localImageFailures, scope);
     renderedTemplateType = result.type || result.effective?.type || '';
     if (previewTelemetry?.revision === current) previewTelemetry.template = renderedTemplateType || 'general';
     if (result.policy) applyPolicy(result.policy);
@@ -1422,14 +1433,17 @@ async function exportDocument(mode) {
       setExportStatus('文档已更改，请重新导出。','warning');return;
     }
     publishImageStatus(images, exportScope);
-    const preflight = await (await request('/api/resolve', {md:exportMd, opts:exportOptions, checkExport:true})).json();
-    if (revision === exportRevision) reportLayoutWarnings(preflight);
+    const preflight = await (await request('/api/resolve', {md:exportMd, opts:exportOptions, imageAssets:images.imageAssets, checkExport:true})).json();
+    if (revision !== exportRevision || exportScope !== imageScope()) { setExportStatus('文档已更改，请重新导出。','warning');return; }
+    reportLayoutWarnings(preflight);
+    publishLocalImageStatus(images.localNotice, preflight.localImageFailures, exportScope);
+    const missingImageCount = images.count + (preflight.localImageFailures?.length || 0);
     const missing = new Set((preflight.layoutDiagnostics || []).map(issue => issue.code));
     const omitted = [
       ...(missing.has('gb-missing-toc') ? ['目次'] : []),
       ...(missing.has('missing-bibliography') || missing.has('gb-missing-bibliography') ? ['文献列表'] : [])
     ];
-    if ((omitted.length || images.count) && !await window.mdConfirmMissingSections(omitted, images.count)) {
+    if ((omitted.length || missingImageCount) && !await window.mdConfirmMissingSections(omitted, missingImageCount)) {
       setExportStatus(mode === 'print' ? '已取消打印。' : '已取消 PDF 下载。', 'success');
       return;
     }

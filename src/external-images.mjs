@@ -1,6 +1,9 @@
 export const IMAGE_FAILURE = '图片链接加载失败。';
 export const IMAGE_GUIDE = '请确认链接可直接访问图片。若仍无法加载，可先下载图片，再用「插入图片」从本地插入。';
 export const IMAGE_KEY = 'external-images';
+export const LOCAL_IMAGE_NOTICE = Object.freeze({
+  key:'local-images', text:'图片未加载。', guidance:'请重新插入本地或网络图片。'
+});
 export const SINGLE_IMAGE_BYTES = 10 * 1024 * 1024;
 export const TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 32_000_000;

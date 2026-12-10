@@ -45,7 +45,7 @@
   const knownTimes = item => item.timedCount ?? (item.recorded + Number(Boolean(item.legacyTime)));
   const isFontWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' &&
     typeof item.key === 'string' && (item.key === 'preview:fonts' || item.key.startsWith('fonts:warning:'));
-  const isImageWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' && item.key === 'external-images';
+  const isImageWarning = item => (item.source || item.category) === 'preview' && item.level === 'warning' && (item.key === 'external-images' || item.key === 'local-images');
   const trigger = document.querySelector('.md-messages-trigger');
   if (!trigger) return;
   const panel = document.createElement('section');
@@ -390,7 +390,7 @@
       }
 
       // Aggregate only the view; underlying records keep document-local recovery and their occurrence times.
-      const key = imageWarning ? 'preview-image-warning' : fontWarning ? 'preview-font-warning:' + item.text
+      const key = imageWarning ? (item.key === 'local-images' ? 'preview-local-image-warning' : 'preview-image-warning') : fontWarning ? 'preview-font-warning:' + item.text
         : 'preview-summary:' + JSON.stringify([item.key, item.text]);
       let summary = summaries.get(key);
       if (!summary) {
@@ -673,9 +673,10 @@
     }
     let imageDialog;
     if (!timelineOnly && isImageWarning(record)) {
-      const {IMAGE_FAILURE, IMAGE_GUIDE} = await import('../src/external-images.mjs').catch(() => ({}));
+      const {IMAGE_FAILURE, IMAGE_GUIDE, LOCAL_IMAGE_NOTICE} = await import('../src/external-images.mjs').catch(() => ({}));
       if (!button.isConnected || panel.hidden) return;
-      if (IMAGE_GUIDE) imageDialog = {text:IMAGE_FAILURE, detailsText:IMAGE_GUIDE, hideSummary:true};
+      const notice = record.key === 'local-images' ? LOCAL_IMAGE_NOTICE : {text:IMAGE_FAILURE,guidance:IMAGE_GUIDE};
+      if (notice?.guidance) imageDialog = {text:notice.text, detailsText:notice.guidance, hideSummary:true};
     }
     const operation = record.key.startsWith('operation:') && window.mdStatus.operationDetails?.(record.key.slice(10));
     const details = timelineOnly ? {

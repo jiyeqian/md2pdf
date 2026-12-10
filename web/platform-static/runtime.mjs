@@ -80,7 +80,7 @@ export async function renderDocument(body, preview = true, signal, autoPreview =
   const logo = (rendered.type === 'gb' || rendered.type === 'jjf') ? { logoUrl, logoData:await dataUrl(logoUrl, 'image/svg+xml', await assetBoundary(), signal) } : {};
   signal?.throwIfAborted();
   const prepared = prepareWebDocument(preview ? attachSourcePositions(html, resolved.md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets}) : html, {...scripts,...logo,preview,type:rendered.type});
-  return { html:prepared, formatSourceIds:rendered.formatSourceIds, type:rendered.type, effective:resolved.effective, policy:resolved.policy, resetOptions:resolved.resetOptions, authorDiagnostics:resolved.authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics, outline:rendered.printOptions.outline };
+  return { html:prepared, formatSourceIds:rendered.formatSourceIds, type:rendered.type, effective:resolved.effective, policy:resolved.policy, resetOptions:resolved.resetOptions, authorDiagnostics:resolved.authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures, outline:rendered.printOptions.outline };
 }
 export async function appFetch(input, init = {}) {
   const url = new URL(input, base);
@@ -107,7 +107,7 @@ export async function appFetch(input, init = {}) {
         const {checkExport, ...input} = body;
         const {md,opts,parsedFrontmatter,imageAssets,imageFailures,authorDiagnostics} = resolveWebInput(input);
         const rendered = await render(md,opts,{webSafe:true,parsedFrontmatter,imageAssets,imageFailures,signal:init.signal});
-        return json({layoutDiagnostics:rendered.layoutDiagnostics,authorDiagnostics});
+        return json({layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures,authorDiagnostics});
       }
       const {type,policy,authorDiagnostics} = resolveWebInput(body);
       return json({type,policy,authorDiagnostics});

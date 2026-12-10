@@ -258,7 +258,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
       if (req.url === '/api/resolve') {
         if (exportCheck) {
           const rendered = await render(md, opts, {webSafe:true, parsedFrontmatter, imageAssets, imageFailures});
-          json(200, {layoutDiagnostics:rendered.layoutDiagnostics, authorDiagnostics});
+          json(200, {layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures, authorDiagnostics});
         } else json(200, { type, policy, authorDiagnostics });
         return;
       }
@@ -274,7 +274,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
           const source = printing ? (rendered.pagedHtml || rendered.html) : attachSourcePositions(rendered.pagedHtml, md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets});
           const html = await webDocument(printing && allowFontFallback ? withGbFontFallback(source) : source, !printing, rendered.type, controller.signal);
           controller.signal.throwIfAborted();
-          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics });
+          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures });
         } finally {
           req.off('aborted', abortOnDisconnect);
           res.off('close', abortOnDisconnect);
