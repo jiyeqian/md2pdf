@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Marked } from '../vendor/marked.esm.js';
-import { createImageSession, externalImageAddress, imageHeader, imageSources, imageAddressSummary, responseFailure, imageFailureText } from '../src/external-images.mjs';
+import { createImageSession, externalImageAddress, imageHeader, imageSources, responseFailure, imageFailureText } from '../src/external-images.mjs';
 import { render } from '../src/render.mjs';
 const url='https://example.org/image.png';
 const src='# Test\n\n![图一]('+url+')\n\n![图二][ref]\n\n[ref]: '+url+'\n\n`![not image](https://example.org/code)`';
@@ -38,7 +38,7 @@ test('late response cannot update a different draft',async ()=>{
 test('plain and paged PDF never contain broken external URLs or UX labels; preview retains figure title',async ()=>{
   const failures={[url]:'http404'};
   const preview=await render(src,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageFailures:failures});
-  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接不存在（HTTP 404）。<small[^>]*>example.org\/image.png/);
+  assert.match(preview.pagedHtml,/md-external-image-failed">图片链接不存在（HTTP 404）。<small[^>]*>https:\/\/example.org\/image.png/);
   assert.match(preview.pagedHtml,/<figcaption>图 1：图一<\/figcaption>/);
   assert.doesNotMatch(preview.pagedHtml,/<img[^>]*src="https:/);
   const pdf=await render(src,{pagedHtml:true},{webSafe:true,imageFailures:failures});
@@ -47,16 +47,18 @@ test('plain and paged PDF never contain broken external URLs or UX labels; previ
   assert.match(cli.html,/data:image\/png;base64,/);
 });
 
-test('status reasons distinguish HTTP responses and addresses hide URL parameters',()=>{
+test('HTTP status reasons are precise and rejected URLs remain verbatim inert preview text only',async ()=>{
   assert.equal(imageFailureText(responseFailure(410)),'图片链接已失效（HTTP 410）。');
   assert.equal(imageFailureText(responseFailure(503)),'图片服务器暂时不可用。');
   assert.equal(imageFailureText(responseFailure(401)),'图片需要登录（HTTP 401）。');
-  assert.equal(imageAddressSummary('https://user:pass@example.org/private/assets/photo.png?token=secret#fragment'),'example.org/private/assets/photo.png');
-  assert.equal(imageAddressSummary('javascript:alert(1)'),'');
-  assert.equal(imageAddressSummary('https://httpbingo.org/status/410'),'httpbingo.org/status/410');
-  assert.equal(imageAddressSummary('https://httpbingo.org/base64/iVBORw0KGgoAAAA/AAAA?token=secret'),'httpbingo.org/base64/…');
-  const long='example.org/branch/path/'+'x'.repeat(250)+'.png';
-  assert.equal(imageAddressSummary('https://'+long),long);
+  const href='https://user:pass@example.org/base64/AAAA?x=tag&y=a%22b#fragment';
+  assert.throws(()=>externalImageAddress(href));
+  const source='# Test\n\n![Image]('+href+')';
+  const imageFailures={[href]:'invalid'};
+  const preview=await render(source,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageFailures});
+  assert.ok(preview.pagedHtml.includes('<small class="md-external-image-source" dir="ltr">'+href.replace('&','&amp;')+'</small>'));
+  const pdf=await render(source,{pagedHtml:true},{webSafe:true,imageFailures});
+  assert.doesNotMatch(pdf.pagedHtml,/user:pass|a%22b|fragment/);
 });
 test('two individually valid images can exceed the per-document byte budget',async ()=>{
   const second='https://example.org/second.png';

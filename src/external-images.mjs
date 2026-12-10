@@ -13,19 +13,6 @@ export function imageFailureText(code) {
     format:'仅支持 PNG、JPEG、GIF、WebP。', decode:'图片文件无法解码。', single:'图片超过 10 MiB。',
     total:'文档图片合计超过 16 MiB。', pixels:'图片分辨率过大。', count:'文档图片资源数量超过上限。'})[code] || '无法读取图片。';
 }
-export function imageAddressSummary(href) {
-  try {
-    const url = new URL(href.startsWith('//') ? 'https:' + href : href);
-    if (!['https:','http:'].includes(url.protocol)) return '';
-    // Keep real directories (often the cause of a 404). Explicit base64 routes carry data, not a filename.
-    const parts = url.pathname.split('/');
-    const encoded = parts.findIndex(part => /^(?:base64|base64url)$/i.test(part));
-    const pathname = encoded >= 0 && parts.slice(encoded + 1).some(Boolean)
-      ? parts.slice(0, encoded + 1).join('/') + '/…'
-      : url.pathname;
-    return url.host + pathname;
-  } catch { return ''; }
-}
 export const isExternalImage = href => /^(?:https?:|\/\/)/i.test(href || '');
 export function externalImageAddress(value) {
   const url = new URL(value.trim());
