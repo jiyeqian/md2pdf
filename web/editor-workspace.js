@@ -328,7 +328,7 @@
       { icon: 'inlineMath', label: '行内公式', action: 'inline-math', insert: 'inline-math' }
     ] }
   ];
-  var CHART_GROUP = { id: 'md-wt-chart-menu', label: '插入图表', icon: 'chartGroup', showLabels: true, items: [
+  var CHART_GROUP = { id: 'md-wt-chart-menu', label: '插入图表', icon: 'chartGroup', items: [
     { icon: 'localImage', label: '本地图片', insert: 'image' },
     { icon: 'imageLink', label: '图片链接', insert: 'image-link' },
     { icon: 'figure', label: 'Mermaid 图表', insert: 'figure' }
@@ -507,13 +507,11 @@
       menu.setAttribute('id', entry.id);
       button.setAttribute('aria-controls', entry.id);
     }
-    if (entry.showLabels) menu.classList.add('md-wt-chart-menu');
     var row = make('div', { class: 'md-wt-menu-row' });
     entry.items.forEach(function (item) {
       var action = appendItem(row, item);
       action.classList.add('md-wt-menu-item');
       action.setAttribute('role', 'menuitem');
-      if (entry.showLabels) action.appendChild(make('span', { class: 'md-wt-chart-label' }, item.label));
       action.addEventListener('click', function () { close(false); });
     });
     menu.appendChild(row);
