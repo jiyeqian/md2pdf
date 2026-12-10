@@ -62,14 +62,52 @@ try {
   `});
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:'http://localhost:'+server.address().port});
-  await wait('window.mdEditor?.__mounted && window.mdPreviewController && document.querySelector(".md-image-insert")');
-  assert.equal(await evalPage(`(()=>{
-    const original=HTMLInputElement.prototype.click;
-    let picked=false;
-    HTMLInputElement.prototype.click=function(){picked=this.type==='file'&&this.classList.contains('md-image-picker');};
-    try{document.querySelector('.md-image-insert').click();}finally{HTMLInputElement.prototype.click=original;}
-    return picked&&!document.querySelector('.md-image-source');
-  })()`),true,'toolbar action directly opens the native local image picker');
+  await wait('window.mdEditor?.__mounted && window.mdEditorTools && window.mdEditorImages && window.mdPreviewController && document.querySelector("#md-wt-chart-menu")');
+  const openChart = 'document.querySelector("[aria-controls=md-wt-chart-menu]").click()';
+  const selectChart = label => 'document.querySelector('+JSON.stringify('#md-wt-chart-menu [aria-label="'+label+'"]')+').click()';
+  assert.deepEqual(await evalPage('(()=>{'+
+    'const original=HTMLInputElement.prototype.click;let picked=false;'+
+    'HTMLInputElement.prototype.click=function(){picked=this.type==="file"&&this.classList.contains("md-image-picker");};'+
+    'try{'+openChart+';const shown=!document.querySelector("#md-wt-chart-menu").hidden&&!picked;'+selectChart('本地图片')+';'+
+    'return [shown,picked,document.querySelector("#md-wt-chart-menu").hidden];}finally{HTMLInputElement.prototype.click=original;}})()'),
+    [true,true,true],'chart launcher opens only the submenu; Local Image opens the native picker');
+  await evalPage('mdEditor.setValue('+JSON.stringify('# Toolbar\n\n![已有 {#fig:image-2}]('+png+')\n\n')+');mdEditor.setSelection(mdEditor.getValue().length);'+
+    '(async()=>{const input=document.querySelector(".md-image-picker"),dt=new DataTransfer(),canvas=document.createElement("canvas");'+
+    'canvas.width=canvas.height=2;const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));'+
+    'dt.items.add(new File([blob],"Screenshot.png",{type:"image/png"}));'+
+    'input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await wait('mdEditor.getValue().includes("![本地图片 {#fig:image-3}](data:image/png;base64,")');
+  await evalPage(openChart+';'+selectChart('图片链接'));
+  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-4}](https://...)")'),true);
+  const selected='(()=>{const s=mdEditor.getSelection();return mdEditor.getValue().slice(s.from,s.to)})()';
+  assert.equal(await evalPage(selected),'https://...');
+  assert.equal(await evalPage('document.querySelector("dialog[open]")===null'),true);
+  const triggerSlash='mdEditor.setValue('+JSON.stringify('# Slash\n\n/r')+');mdEditor.setSelection(mdEditor.getValue().length);mdEditor.focus()';
+  await evalPage(triggerSlash);
+  const slashMenu='.md-quick-actions:not(.md-preview-format-menu)';
+  const slashVisible='document.querySelector('+JSON.stringify(slashMenu)+')?.style.visibility==="visible"';
+  const clickSlash=action=>'document.querySelector('+JSON.stringify(slashMenu+' [data-action="'+action+'"]')+').click()';
+  const slashButtons='[...document.querySelectorAll('+JSON.stringify(slashMenu+' button')+')]';
+  await wait(slashVisible);
+  assert.deepEqual(await evalPage(slashButtons+'.map(b=>b.getAttribute("aria-label"))'),['表格','本地图片','图片链接','Mermaid 图表']);
+  assert.equal(await evalPage('[...document.querySelectorAll("#md-wt-chart-menu button")].every(b=>{'+
+    'const match='+slashButtons+'.find(other=>other.getAttribute("aria-label")===b.getAttribute("aria-label"));'+
+    'return Boolean(match?.querySelector("svg")?.children.length)&&match.querySelector("svg").outerHTML===b.querySelector("svg").outerHTML;})'),true);
+  await evalPage(clickSlash('image-link'));
+  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-1}](https://...)") && !mdEditor.getValue().includes("/r")'),true);
+  assert.equal(await evalPage(selected),'https://...');
+  assert.equal(await evalPage('document.querySelector('+JSON.stringify(slashMenu)+').hidden'),true);
+  await evalPage(triggerSlash);
+  await wait(slashVisible);
+  assert.equal(await evalPage('(()=>{const original=HTMLInputElement.prototype.click;let picked=false;'+
+    'HTMLInputElement.prototype.click=function(){picked=this.classList.contains("md-image-picker");};'+
+    'try{'+clickSlash('image')+';return picked&&!mdEditor.getValue().includes("/r");}finally{HTMLInputElement.prototype.click=original;}})()'),true);
+  await evalPage(triggerSlash);
+  await wait(slashVisible);
+  await evalPage(clickSlash('figure'));
+  assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
+  await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('Mermaid 图表'));
+  assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
   await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);
   if(!real){

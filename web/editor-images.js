@@ -86,7 +86,7 @@
   const GENERIC_NAME = /^(image|img|screenshot|screen[-_ ]?shot|pasted|clipboard|blob|untitled|clipboardimage|截图|屏幕快照|未命名)/i;
 
   // Caption for the alt text: basename without extension, safely escaped so it
-  // cannot break the ![alt {#fig:id}](...) syntax. Screenshots/generic names => 截图.
+  // cannot break the ![alt {#fig:id}](...) syntax. Screenshots/generic names => 本地图片.
   function sanitizeCaption(name) {
     let base = String(name == null ? '' : name);
     base = base.split(/[\\/]/).pop() || '';
@@ -94,18 +94,22 @@
     base = base.replace(/[\u0000-\u001f\u007f]/g, ' ');
     base = base.replace(/[\[\](){}<>\x60*|#~^\\!]/g, ' ');
     base = base.replace(/\s+/g, ' ').trim();
-    if (!base || GENERIC_NAME.test(base) || /^[\d\s]+$/.test(base)) return '截图';
-    return base.slice(0, 60).trim() || '截图';
+    if (!base || GENERIC_NAME.test(base) || /^[\d\s]+$/.test(base)) return '本地图片';
+    return base.slice(0, 60).trim() || '本地图片';
   }
 
-  // Next free {#fig:image-N} id, scanning the whole document for uniqueness.
-  function nextImageId(text) {
-    const src = typeof text === 'string' ? text : '';
+  // The same sequence is used for local files, pasted images and URLs.
+  function nextImageNumber(text) {
     const re = /\{#fig:image-(\d+)\}/g;
-    let max = 0, m;
-    while ((m = re.exec(src)) !== null) { const n = Number(m[1]); if (n > max) max = n; }
-    return 'image-' + (max + 1);
+    let max = 0n, m;
+    while ((m = re.exec(typeof text === 'string' ? text : '')) !== null) {
+      const n = BigInt(m[1]);
+      if (n > max) max = n;
+    }
+    return max + 1n;
   }
+
+  function nextImageId(text) { return 'image-' + nextImageNumber(text); }
 
   function buildImageBlock(image) {
     const caption = sanitizeCaption(image && image.caption);
@@ -135,18 +139,23 @@
     const to = clampInt(opts.to === undefined || opts.to === null ? from : opts.to, from, text.length);
     const images = Array.isArray(opts.images) ? opts.images.filter(Boolean) : [];
     if (!images.length) return { insert: '', selection: from, ids: [], count: 0 };
-    const re = /\{#fig:image-(\d+)\}/g;
-    let max = 0, m;
-    while ((m = re.exec(text)) !== null) { const n = Number(m[1]); if (n > max) max = n; }
+    let number = nextImageNumber(text);
     const ids = [];
     const blocks = [];
     for (const image of images) {
-      const id = 'image-' + (++max);
+      const id = 'image-' + number++;
       ids.push(id);
       blocks.push(buildImageBlock({ caption: image.caption, id: id, url: image.url }));
     }
     const insert = gapBefore(text, from) + blocks.join('\n\n') + gapAfter(text, to);
     return { insert: insert, selection: from + insert.length, ids: ids, count: images.length };
+  }
+
+  function planImageLink(text, from, to) {
+    const url = 'https://...';
+    const plan = planImageInsertion({text, from, to, images:[{caption:'网络图片', url}]});
+    const start = from + plan.insert.indexOf(url);
+    return {insert:plan.insert, anchor:start, head:start+url.length};
   }
 
   const DATA_URL_RE = /data:image\/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g;
@@ -214,6 +223,7 @@
     nextImageId: nextImageId,
     buildImageBlock: buildImageBlock,
     planImageInsertion: planImageInsertion,
+    planImageLink: planImageLink,
     findFoldRanges: findFoldRanges,
     foldPlaceholder: foldPlaceholder,
     gapBefore: gapBefore,
@@ -234,7 +244,6 @@
   const H = global.mdEditorImageHelpers;
   let doc = null;
   let picker = null;
-  let toolbarMounted = false;
 
   function fileName(file) { return file && file.name ? String(file.name) : '图片'; }
   function formatSize(bytes) {
@@ -628,84 +637,19 @@
     return picker;
   }
 
-  // Compact line-art SVG icon (same style as the workspace toolbar icons).
-  function imageIcon() {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = doc.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'md-wt-icon');
-    svg.setAttribute('viewBox', '0 0 20 20');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    const shapes = [
-      { rect: [4.2, 5, 11.6, 10], rx: 1.8 },
-      { circle: [7.8, 8.6, 1.3] },
-      { d: 'M5 14.6l3.2-3.4 2.4 2.3 3-3.4 1.2 1.3' },
-    ];
-    for (const shape of shapes) {
-      let node;
-      if (shape.circle) {
-        node = doc.createElementNS(NS, 'circle');
-        node.setAttribute('cx', shape.circle[0]);
-        node.setAttribute('cy', shape.circle[1]);
-        node.setAttribute('r', shape.circle[2]);
-      } else if (shape.rect) {
-        node = doc.createElementNS(NS, 'rect');
-        node.setAttribute('x', shape.rect[0]);
-        node.setAttribute('y', shape.rect[1]);
-        node.setAttribute('width', shape.rect[2]);
-        node.setAttribute('height', shape.rect[3]);
-        if (shape.rx != null) node.setAttribute('rx', shape.rx);
-      } else {
-        node = doc.createElementNS(NS, 'path');
-        node.setAttribute('d', shape.d);
-      }
-      node.setAttribute('fill', 'none');
-      node.setAttribute('stroke', 'currentColor');
-      node.setAttribute('stroke-width', '1.4');
-      node.setAttribute('stroke-linecap', 'round');
-      node.setAttribute('stroke-linejoin', 'round');
-      svg.appendChild(node);
-    }
-    return svg;
-  }
-
-  // Mount the icon button into the insert group's mount point (or the toolbar
-  // itself as a fallback). Only appearance/mounting changes here; the picker
-  // and the whole insertion pipeline below are untouched.
-  function installToolbarButton(container) {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'md-wt-button md-image-insert';
-    // Keep the dynamically mounted button in its group's arrow-key navigation.
-    button.tabIndex = container.closest('[role="group"]') ? -1 : 0;
-    button.setAttribute('aria-label', '图片');
-    button.title = '图片';
-    button.appendChild(imageIcon());
-    button.addEventListener('click', function () { ensurePicker().click(); });
-    container.append(button);
-  }
-
-  // Mount the button into the *visible* workspace toolbar. It is built
-  // by editor-workspace.js which may run after this module, so wait for it once.
-  function mountControls() {
-    if (toolbarMounted) return true;
-    const toolbar = doc.querySelector('.md-wt-toolbar');
-    if (!toolbar) return false;
-    toolbarMounted = true;
-    const mount = toolbar.querySelector('[data-md-wt-mount="images"]') || toolbar;
-    installToolbarButton(mount);
+  function openPicker() {
+    ensurePicker().click();
     return true;
   }
 
-  function waitForToolbar() {
-    if (mountControls()) return;
-    if (typeof global.MutationObserver !== 'function') return;
-    const root = doc.documentElement || doc.body;
-    if (!root) return;
-    const observer = new global.MutationObserver(function () {
-      if (mountControls()) observer.disconnect();
-    });
-    observer.observe(root, { childList: true, subtree: true });
+  function insertLink(range) {
+    const editor = global.mdEditor;
+    if (!editor?.__mounted) return false;
+    const {from,to} = range || editor.getSelection();
+    const plan = H.planImageLink(editor.getValue(), from, to);
+    editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head);
+    editor.focus();
+    return true;
   }
 
   function boot() {
@@ -721,7 +665,7 @@
     api.addExtension(extensions.foldPlugin);
     api.addExtension(extensions.atomicImages);
     api.addExtension(extensions.interactionExtension);
-    waitForToolbar();
+    global.mdEditorImages = {openPicker, insertLink};
     ensurePicker();
   }
 

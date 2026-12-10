@@ -401,9 +401,11 @@ function insertPagebreak(sel) {
   selectRange(cursor, cursor);
 }
 
-function insert(name) {
+function insert(name, range) {
   const editor = getApi();
   if (!editor || typeof name !== 'string') return false;
+  if (name === 'image') return window.mdEditorImages?.openPicker() ?? false;
+  if (name === 'image-link') return window.mdEditorImages?.insertLink(range) ?? false;
   const sel = editor.getSelection();
   try {
     switch (name) {

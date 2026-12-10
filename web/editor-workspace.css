@@ -60,6 +60,21 @@
 @media (max-width: 480px) {
   .md-wt-basic-menu .md-wt-menu-item { width: 28px; height: 28px; }
 }
+/* This submenu keeps the editor's buttons, with visible labels for touch. */
+.md-wt-basic-menu.md-wt-chart-menu .md-wt-menu-item {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 30px;
+  gap: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.md-wt-chart-menu .md-wt-icon { flex: none; }
+.md-wt-chart-label { overflow-wrap: anywhere; }
+
 
 
 /* 固定紧凑的图标按钮：工具条内所有按钮尺寸一致，仅图标随颜色变化。

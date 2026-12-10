@@ -21,7 +21,7 @@ export function externalImageAddress(value) {
   const url = new URL(value.trim());
   const host = url.hostname.replace(/\.$/, '').toLowerCase();
   if (value.length > 2048 || url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') ||
-    !host.includes('.') || /^\d+(?:\.\d+){3}$|^\[|(?:^|\.)(?:localhost|local|internal|test|invalid|onion|home\.arpa)$/.test(host)) throw new Error('invalid');
+    !host.includes('.') || host.includes('..') || /^\d+(?:\.\d+){3}$|^\[|(?:^|\.)(?:localhost|local|internal|test|invalid|onion|home\.arpa)$/.test(host)) throw new Error('invalid');
   url.hash = '';
   return url;
 }

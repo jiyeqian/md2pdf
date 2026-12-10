@@ -136,6 +136,21 @@ try {
     const expected = edge==='right' ? reference.at(-1).right : reference[0].left;
     assert.ok(Math.abs(actual-expected)<1, JSON.stringify(narrowRows));
   }
+  const chartTrigger='.md-wt-overflow-open [aria-controls="md-wt-chart-menu"]';
+  await evaluate('document.querySelector('+JSON.stringify(chartTrigger)+').click()');
+  await new Promise(resolve=>setTimeout(resolve,180));
+  const chartGeometry=await evaluate('(()=>{'+
+    'const menu=document.querySelector("#md-wt-chart-menu"),b=menu.getBoundingClientRect(),first=document.querySelector(".md-wt-toolbar .md-wt-overflow-background").getBoundingClientRect();'+
+    'return {shown:!menu.hidden,left:b.left,right:b.right,top:b.top,bottom:b.bottom,parentTop:first.top,parentBottom:first.bottom,'+
+    'items:[...menu.querySelectorAll("button")].map(e=>({top:e.getBoundingClientRect().top,label:e.textContent,svg:e.querySelector("svg").childElementCount}))};})()');
+  assert.ok(chartGeometry.shown && chartGeometry.left>=0 && chartGeometry.right<=120,JSON.stringify(chartGeometry));
+  assert.ok(chartGeometry.top>=chartGeometry.parentBottom || chartGeometry.bottom<=chartGeometry.parentTop,JSON.stringify(chartGeometry));
+  assert.ok(new Set(chartGeometry.items.map(item=>item.top)).size>1);
+  assert.deepEqual(chartGeometry.items.map(i=>i.label),['本地图片','图片链接','Mermaid 图表']);
+  assert.ok(chartGeometry.items.every(i=>i.svg>0));
+  await evaluate('document.querySelector('+JSON.stringify(chartTrigger)+').click()');
+  assert.equal(await evaluate('document.querySelector("#md-wt-chart-menu").hidden'),true);
+  assert.equal(await evaluate('document.querySelector(".md-wt-toolbar .md-wt-overflow-trigger").getAttribute("aria-expanded")'),'true');
   const academic = await evaluate(`(()=>{const item=document.querySelector('.md-wt-toolbar .md-wt-overflow-open [aria-label="插入参考文献"]');if(!item)return false;item.click();const menu=item.parentElement.querySelector('.md-wt-basic-menu');return !menu.hidden && [...menu.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).join(',')==='参考文献,BibTeX参考文献,DOI参考文献'})()`);
   assert.equal(academic,true,'overflowed bibliography submenu remains usable');
   const actualSubmenu = await evaluate(`(()=>{const panel=document.querySelector('.editor-panel').getBoundingClientRect(),menu=document.querySelector('.md-wt-toolbar .md-wt-overflow-open .md-wt-basic-menu:not([hidden])'),box=menu.getBoundingClientRect(),items=[...menu.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return {panel:{left:panel.left,right:panel.right},box:{left:box.left,right:box.right},rows:items.map(r=>r.top)}})()`);

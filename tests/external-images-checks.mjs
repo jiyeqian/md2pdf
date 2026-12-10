@@ -9,7 +9,7 @@ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCA
 test('parse GFM image destinations and reject credentials and non-public URL forms',()=>{
   assert.deepEqual([...imageSources(src,Marked)],[[url,2]]);
   assert.equal(externalImageAddress(url+'#location').href,url);
-  for(const value of ['http://example.org/x','https://x@example.org/x','https://127.0.0.1/x','https://[::1]/x','https://foo.local/x','https://example.org:8443/x'])assert.throws(()=>externalImageAddress(value));
+  for(const value of ['https://...','http://example.org/x','https://x@example.org/x','https://127.0.0.1/x','https://[::1]/x','https://foo.local/x','https://example.org:8443/x'])assert.throws(()=>externalImageAddress(value));
   assert.equal(imageHeader(Buffer.from(png,'base64')),'image/png');
   assert.throws(()=>imageHeader(Buffer.from('<html>oops</html>')),/html/);
   assert.throws(()=>imageHeader(Buffer.from([137,80,78,71,13,10,26,10])),/decode/);
