@@ -1,6 +1,6 @@
 {
   "name": "@jiyeqian/md2pdf",
-  "version": "1.19.4",
+  "version": "1.19.5",
   "description": "MAKE MD2PDF GREAT",
   "type": "module",
   "bin": {
