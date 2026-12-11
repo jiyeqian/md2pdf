@@ -316,12 +316,20 @@ test('Mermaid 片段接受共用图片 ID 并保留可引用的图题', () => {
 
 test('公式片段：唯一 \\label，不追加自动引用句，回灌解析器无缺失诊断', () => {
   const { text, id } = renderSnippet('formula');
+  assert.equal(id, 'eq:formula-1');
   assert.ok(text.includes('\\label{' + id + '}'));
   assert.ok(!text.includes('\\eqref{'), '不应自动追加 \\eqref 引用句');
   assert.ok(!text.includes('如式'), '不应自动生成「如式 … 所示」句子');
   const r = analyzeMarkdown(text);
   assert.deepEqual(r.equations.map((e) => e.id), [id]);
   assert.deepEqual(codes(r), []);
+});
+
+test('公式编号从 1 开始、跳过已有最大编号，并与图片或旧式标签分开', () => {
+  const next = taken => renderSnippet('formula', {}, { taken }).id;
+  assert.equal(next(new Set(['eq:formula', 'eq:custom-9', 'fig:image-15'])), 'eq:formula-1');
+  assert.equal(next(['eq:formula-1','eq:formula-3','eq:formula-3-2']), 'eq:formula-4');
+  assert.equal(next(['eq:formula-9007199254740992']), 'eq:formula-9007199254740993');
 });
 
 test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断', () => {
@@ -332,6 +340,8 @@ test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断',
   assert.deepEqual(codes(r1), ['missing-bibliography']);
 
   const tb = renderSnippet('table', { title: '指标' });
+  assert.equal(tb.id, 'tab:table-1');
+  assert.equal(renderSnippet('table', {title:'附表'}, {taken:['tab:old','tab:table-5','eq:formula-9']}).id, 'tab:table-6');
   const r2 = analyzeMarkdown(tb.text);
   assert.deepEqual(r2.tables.map((t) => t.id), [tb.id]);
   assert.deepEqual(codes(r2), []);
@@ -501,7 +511,8 @@ test('引用插入展示已有候选；无候选保留空引用并提示', () =>
     const sandbox = {
       getApi: () => ({ getValue: () => '', getSelection: () => ({ from: 0, to: 0 }), replaceRange: (a, b, text) => { inserted = text; }, startCompletion: () => { opened++; } }),
       analyzeValue: () => ({}), analyzeAndCache: () => ({}), provideCompletions: () => ({ options: candidates ? [{ label: 'existing' }] : [] }),
-      selectRange: (a, b) => { selection = [a, b]; }, document: { getElementById: () => status },
+      selectRange: (a, b) => { selection = [a, b]; },
+      window: { mdStatus: { set: (_source, _key, text) => { status.textContent = text; } } },
     };
     vm.runInNewContext(fn + `\n;insertReference('${mode}');`, sandbox);
     const open = mode === 'noteref' ? '[^' : '\\' + mode + '{';

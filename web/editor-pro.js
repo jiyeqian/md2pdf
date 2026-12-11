@@ -248,12 +248,13 @@ function insertReference(mode) {
 function insertBlock(name, sel) {
   const editor = getApi();
   const options = { taken: collectTaken() };
-  const images = name === 'figure' ? window.mdEditorImageHelpers : null;
-  const source = images ? editor.getValue() : '';
-  if (images) options.idBase = images.nextImageId(source);
+  const displayBlock = ['figure', 'formula', 'table'].includes(name) ? window.mdEditorImageHelpers : null;
+  const source = displayBlock ? editor.getValue() : '';
+  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextImageId(source);
   const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, options);
-  const insertion = images
-    ? images.gapBefore(source, sel.from) + rendered.text.trimEnd() + images.gapAfter(source, sel.to)
+  const leading = displayBlock ? displayBlock.gapBefore(source, sel.from) : '';
+  const insertion = displayBlock
+    ? leading + rendered.text.trimEnd() + displayBlock.gapAfter(source, sel.to)
     : rendered.text;
   editor.replaceRange(sel.from, sel.to, insertion);
   const body = BLOCK_SELECT[name];
@@ -262,7 +263,8 @@ function insertBlock(name, sel) {
     if (at >= 0) selectRange(sel.from + at, sel.from + at + body.length);
     else selectRange(sel.from, sel.from);
   } else {
-    selectRange(sel.from, sel.from);
+    const start = sel.from + leading.length;
+    selectRange(start, start);
   }
 }
 

@@ -567,7 +567,7 @@ export const SNIPPETS = {
     // id 已含 tab: 命名空间（idPrefix），模板不再补前缀，保证回显 ID 与渲染器目标 ID 一致
     text: '表：{{title}} {#{{id}}}\n\n| 列 A | 列 B |\n| --- | --- |\n| | |\n',
     idPrefix: 'tab:',
-    idFrom: 'title',
+    numbered: true,
   },
   footnote: {
     title: '脚注引用',
@@ -593,6 +593,7 @@ export const SNIPPETS = {
     // 只插入公式块与唯一标签，不追加「如式 \eqref{…} 所示」等自动引用句，避免污染正文。
     text: '$$\n\\begin{aligned}\nx &= y \\\\\n\\end{aligned}\n\\label{{{id}}}\n$$\n',
     idPrefix: 'eq:',
+    numbered: true,
   },
   rule: { title: '分割线', text: '\n\n---\n\n' },
   figure: {
@@ -633,6 +634,20 @@ function snippetNeedsId(snippet) {
   return typeof snippet.idPrefix === 'string' && snippet.idPrefix.length > 0;
 }
 
+// Numbered snippets use the same max-plus-one rule as image labels.
+function nextNumberedId(stem, taken) {
+  const prefix = stem + '-';
+  let max = 0n;
+  for (const id of taken) {
+    if (typeof id !== 'string' || !id.startsWith(prefix)) continue;
+    const suffix = id.slice(prefix.length);
+    if (!/^\d+$/.test(suffix)) continue;
+    const n = BigInt(suffix);
+    if (n > max) max = n;
+  }
+  return prefix + (max + 1n);
+}
+
 /**
  * 渲染片段。
  * @param {string} name SNIPPETS 的键
@@ -651,7 +666,7 @@ export function renderSnippet(name, values, options) {
   if (snippetNeedsId(snippet)) {
     const source = snippet.idFrom ? merged[snippet.idFrom] : null;
     const stem = snippet.idPrefix + (opts.idBase || slugify(source || name, 'item'));
-    id = uniqueId(stem, opts.taken || []);
+    id = snippet.numbered ? nextNumberedId(stem, opts.taken || []) : uniqueId(stem, opts.taken || []);
     merged.id = id;
   }
   let text = snippet.text != null ? snippet.text : '';
