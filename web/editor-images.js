@@ -98,7 +98,7 @@
     return base.slice(0, 60).trim() || '本地图片';
   }
 
-  // The same sequence is used for local files, pasted images and URLs.
+  // The same sequence is used for local files, pasted images, URLs and Mermaid figures.
   function nextImageNumber(text) {
     const re = /\{#fig:image-(\d+)\}/g;
     let max = 0n, m;

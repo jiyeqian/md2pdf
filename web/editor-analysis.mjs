@@ -639,6 +639,7 @@ function snippetNeedsId(snippet) {
  * @param {object} [values] 占位符取值，如 { title: '总体指标' }
  * @param {object} [options]
  * @param {Set<string>|string[]} [options.taken] 已占用的 ID，必要时自动去重
+ * @param {string} [options.idBase] 不含命名空间的 ID 基础值
  * @returns {{text: string, id: string|null}} 渲染后的文本与实际使用的 ID
  */
 export function renderSnippet(name, values, options) {
@@ -649,7 +650,7 @@ export function renderSnippet(name, values, options) {
   let id = null;
   if (snippetNeedsId(snippet)) {
     const source = snippet.idFrom ? merged[snippet.idFrom] : null;
-    const stem = snippet.idPrefix + slugify(source || name, 'item');
+    const stem = snippet.idPrefix + (opts.idBase || slugify(source || name, 'item'));
     id = uniqueId(stem, opts.taken || []);
     merged.id = id;
   }

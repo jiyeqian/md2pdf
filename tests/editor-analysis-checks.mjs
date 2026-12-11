@@ -305,6 +305,15 @@ test('renderSnippet：ID 为 ASCII 安全串，重复插入互不冲突', () => 
   assert.deepEqual(ids.slice(0, 3), ['fig:robot-arm', 'fig:robot-arm-2', 'fig:robot-arm-3']);
 });
 
+test('Mermaid 片段接受共用图片 ID 并保留可引用的图题', () => {
+  const { text, id } = renderSnippet('figure', { title: 'Mermaid 图表' }, { idBase: 'image-3' });
+  assert.equal(id, 'fig:image-3');
+  assert.ok(text.startsWith('图：Mermaid 图表 {#fig:image-3}\n\n'));
+  const result = analyzeMarkdown(text);
+  assert.equal(result.figures[0].id, id);
+  assert.equal(result.figures[0].title, 'Mermaid 图表');
+});
+
 test('公式片段：唯一 \\label，不追加自动引用句，回灌解析器无缺失诊断', () => {
   const { text, id } = renderSnippet('formula');
   assert.ok(text.includes('\\label{' + id + '}'));

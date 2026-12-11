@@ -145,6 +145,14 @@ try {
   const selected='(()=>{const s=mdEditor.getSelection();return mdEditor.getValue().slice(s.from,s.to)})()';
   assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector("dialog[open]")===null'),true);
+  const mermaid = openChart+';'+selectChart('Mermaid 图表');
+  const assertMermaid = async number => {
+    assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
+    assert.ok((await evalPage('mdEditor.getValue()')).includes('图：Mermaid 图表 {#fig:image-'+number+'}\n\n'));
+    assert.equal(await evalPage(selected),'Mermaid 图表');
+  };
+  await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+mermaid);
+  await assertMermaid(5);
   const triggerSlash='mdEditor.setValue('+JSON.stringify('# Slash\n\n/r')+');mdEditor.setSelection(mdEditor.getValue().length);mdEditor.focus()';
   await evalPage(triggerSlash);
   const slashMenu='.md-quick-actions:not(.md-preview-format-menu)';
@@ -169,9 +177,13 @@ try {
   await evalPage(triggerSlash);
   await wait(slashVisible);
   await evalPage(clickSlash('figure'));
-  assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
-  await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('Mermaid 图表'));
-  assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
+  await assertMermaid(1);
+  await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('图片链接'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![网络图片 {#fig:image-2}]'));
+  await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+mermaid);
+  await assertMermaid(1);
+  assert.ok((await evalPage('mdEditor.getValue()')).startsWith('# Empty\n\n图：Mermaid 图表'));
+  await wait('mdPreviewController.state().ready && document.querySelector("#preview").srcdoc.includes("图 1：Mermaid 图表")');
   if(!real) await evalPage('imageReads.length=0');
   await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);

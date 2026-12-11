@@ -33,16 +33,17 @@ const TYPE_LABELS = {
 };
 
 // 片段：插入时的可选默认占位值与插入后要选中的占位正文。
+const MERMAID_CAPTION = 'Mermaid 图表';
 const BLOCK_VALUES = {
   table: { title: '表格标题' },
-  figure: { title: '图题' },
+  figure: { title: MERMAID_CAPTION },
   'gb-scope': { subject: '本文件规定的对象' },
   'gb-terms': { title: '术语', definition: '术语定义' },
   'gb-appendix': { letter: 'A', title: '附录标题', content: '附录内容' },
   skill: { title: '命令名' },
 };
 const BLOCK_SELECT = {
-  table: '表格标题', figure: '图题', 'gb-scope': '本文件规定的对象',
+  table: '表格标题', figure: MERMAID_CAPTION, 'gb-scope': '本文件规定的对象',
   'gb-terms': '术语', 'gb-appendix': '附录标题', skill: '命令名', formula: null,
 };
 
@@ -246,11 +247,18 @@ function insertReference(mode) {
 
 function insertBlock(name, sel) {
   const editor = getApi();
-  const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, { taken: collectTaken() });
-  editor.replaceRange(sel.from, sel.to, rendered.text);
+  const options = { taken: collectTaken() };
+  const images = name === 'figure' ? window.mdEditorImageHelpers : null;
+  const source = images ? editor.getValue() : '';
+  if (images) options.idBase = images.nextImageId(source);
+  const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, options);
+  const insertion = images
+    ? images.gapBefore(source, sel.from) + rendered.text.trimEnd() + images.gapAfter(source, sel.to)
+    : rendered.text;
+  editor.replaceRange(sel.from, sel.to, insertion);
   const body = BLOCK_SELECT[name];
   if (body) {
-    const at = rendered.text.indexOf(body);
+    const at = insertion.indexOf(body);
     if (at >= 0) selectRange(sel.from + at, sel.from + at + body.length);
     else selectRange(sel.from, sel.from);
   } else {
