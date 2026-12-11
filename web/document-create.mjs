@@ -53,11 +53,9 @@ export async function openCreateMenu(anchor) {
         reportCreate('创建失败，请重试。', true);
       }
     });
-    menu.append(blank);
-    const heading = document.createElement('div');
-    heading.className = 'md-drafts-heading';
-    heading.textContent = '从模板创建';
-    menu.append(heading);
+    const separator = document.createElement('hr');
+    separator.className = 'md-create-separator';
+    menu.append(blank, separator);
     const template = document.createElement('a');
     template.id = 'browse-examples';
     template.href = window.__MD2PDF_STATIC_BASE__ || '/';
