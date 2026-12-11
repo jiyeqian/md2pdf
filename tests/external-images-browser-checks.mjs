@@ -174,12 +174,17 @@ try {
     'canvas.width=canvas.height=2;const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));'+
     'dt.items.add(new File([blob],"Screenshot.png",{type:"image/png"}));'+
     'input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
-  await wait('mdEditor.getValue().includes("![本地图片 {#fig:image-3}](data:image/png;base64,")');
+  await wait('mdEditor.getValue().includes("![Screenshot {#fig:image-3}](data:image/png;base64,")');
   await evalPage(openChart+';'+selectChart('图片链接'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-4}](https://md2pdf.qianjiye.de/icons/app-180.png)")'),true);
+  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:image-4}](https://md2pdf.qianjiye.de/icons/app-180.png)")'),true);
   const selected='(()=>{const s=mdEditor.getSelection();return mdEditor.getValue().slice(s.from,s.to)})()';
   assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector("dialog[open]")===null'),true);
+  // Replace the selected example URL in one editor transaction.
+  const replaceUrl=url=>'(()=>{const p=mdEditor.getSelection();mdEditor.applyEdit(p.from,p.to,'+JSON.stringify(url)+',p.from+'+url.length+');})()';
+  const sameTitleUrl='https://example.org/files/Screenshot.png?name=ignore.svg#ignore';
+  await evalPage(replaceUrl(sameTitleUrl));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![Screenshot {#fig:image-4}]('+sameTitleUrl+')'));
   const mermaid = openChart+';'+selectChart('Mermaid 图表');
   const assertMermaid = async number => {
     assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
@@ -200,10 +205,20 @@ try {
     'const match='+slashButtons+'.find(other=>other.getAttribute("aria-label")===b.getAttribute("aria-label"));'+
     'return Boolean(match?.querySelector("svg")?.children.length)&&match.querySelector("svg").outerHTML===b.querySelector("svg").outerHTML;})'),true);
   await evalPage(clickSlash('image-link'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-1}](https://md2pdf.qianjiye.de/icons/app-180.png)") && !mdEditor.getValue().includes("/r")'),true);
+  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:image-1}](https://md2pdf.qianjiye.de/icons/app-180.png)") && !mdEditor.getValue().includes("/r")'),true);
   assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector('+JSON.stringify(slashMenu)+').hidden'),true);
-  await wait(String.raw`mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="网络图片/.test(document.querySelector("#preview").srcdoc)`);
+  await wait(String.raw`mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="app-180/.test(document.querySelector("#preview").srcdoc)`);
+  const namedUrl='https://example.org/'+encodeURIComponent('流程图.v2.svg')+'?download=1';
+  await evalPage(replaceUrl(namedUrl));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![流程图.v2 {#fig:image-1}]('+namedUrl+')'));
+  await evalPage(triggerSlash);
+  await wait(slashVisible);
+  await evalPage(clickSlash('image-link'));
+  await evalPage('(()=>{const at=mdEditor.getValue().indexOf("app-180");mdEditor.replaceRange(at,at+7,"手写图题");const url=mdEditor.getValue().indexOf("https://");mdEditor.setSelection(url,mdEditor.getValue().indexOf(")",url));})()');
+  await evalPage(replaceUrl(namedUrl));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![手写图题 {#fig:image-1}]('+namedUrl+')'));
+
   await evalPage(triggerSlash);
   await wait(slashVisible);
   assert.equal(await evalPage('(()=>{const original=HTMLInputElement.prototype.click;let picked=false;'+
@@ -214,7 +229,7 @@ try {
   await evalPage(clickSlash('figure'));
   await assertMermaid(1);
   await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('图片链接'));
-  assert.ok((await evalPage('mdEditor.getValue()')).includes('![网络图片 {#fig:image-2}]'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![app-180 {#fig:image-2}]'));
   await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+mermaid);
   await assertMermaid(1);
   assert.ok((await evalPage('mdEditor.getValue()')).startsWith('# Empty\n\n图：Mermaid 图表'));

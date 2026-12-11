@@ -78,19 +78,28 @@
     return out;
   }
 
-  const GENERIC_NAME = /^(image|img|screenshot|screen[-_ ]?shot|pasted|clipboard|blob|untitled|clipboardimage|截图|屏幕快照|未命名)/i;
+  const LAST_EXTENSION = /\.[A-Za-z0-9]+$/;
 
-  // Caption for the alt text: basename without extension, safely escaped so it
-  // cannot break the ![alt {#fig:id}](...) syntax. Screenshots/generic names => 本地图片.
+  // Derive a caption once, then remove characters that could break the alt syntax.
+  function captionFromBasename(name) {
+    const stem = name.replace(LAST_EXTENSION, '')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/[\[\](){}<>\x60*|#~^\\!/]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return Array.from(stem).slice(0, 60).join('').trim() || '图片';
+  }
+
   function sanitizeCaption(name) {
-    let base = String(name == null ? '' : name);
-    base = base.split(/[\\/]/).pop() || '';
-    base = base.replace(/\.[A-Za-z0-9]+$/, '');
-    base = base.replace(/[\u0000-\u001f\u007f]/g, ' ');
-    base = base.replace(/[\[\](){}<>\x60*|#~^\\!]/g, ' ');
-    base = base.replace(/\s+/g, ' ').trim();
-    if (!base || GENERIC_NAME.test(base) || /^[\d\s]+$/.test(base)) return '本地图片';
-    return base.slice(0, 60).trim() || '本地图片';
+    return captionFromBasename(String(name ?? '').split(/[\\/]/).pop() || '');
+  }
+
+  function linkImageCaption(url) {
+    try {
+      const parsed = new URL(url);
+      if (!/^https?:$/.test(parsed.protocol)) return '图片';
+      const filename = decodeURIComponent(parsed.pathname.split('/').pop() || '');
+      return captionFromBasename(LAST_EXTENSION.test(filename) ? filename : '');
+    } catch { return '图片'; }
   }
 
   // The same sequence is used for local files, pasted images, URLs and Mermaid figures.
@@ -107,7 +116,7 @@
   function nextImageId(text) { return 'image-' + nextImageNumber(text); }
 
   function buildImageBlock(image) {
-    const caption = sanitizeCaption(image && image.caption);
+    const caption = image?.linked ? linkImageCaption(image.url) : sanitizeCaption(image?.caption);
     const id = image && image.id ? String(image.id) : 'image-1';
     const url = image && image.url != null ? String(image.url) : '';
     return '![' + caption + ' {#fig:' + id + '}](' + url + ')';
@@ -140,7 +149,7 @@
     for (const image of images) {
       const id = 'image-' + number++;
       ids.push(id);
-      blocks.push(buildImageBlock({ caption: image.caption, id: id, url: image.url }));
+      blocks.push(buildImageBlock({ ...image, id }));
     }
     const insert = gapBefore(text, from) + blocks.join('\n\n') + gapAfter(text, to);
     return { insert: insert, selection: from + insert.length, ids: ids, count: images.length };
@@ -148,9 +157,13 @@
 
   function planImageLink(text, from, to) {
     const url = 'https://md2pdf.qianjiye.de/icons/app-180.png';
-    const plan = planImageInsertion({text, from, to, images:[{caption:'网络图片', url}]});
+    const plan = planImageInsertion({text, from, to, images:[{linked:true, url}]});
     const start = from + plan.insert.indexOf(url);
-    return {insert:plan.insert, anchor:start, head:start+url.length};
+    const caption = linkImageCaption(url);
+    const captionFrom = from + plan.insert.indexOf('![') + 2;
+    const captionTo = captionFrom + caption.length;
+    return {insert:plan.insert, anchor:start, head:start+url.length, captionFrom, captionTo,
+      original:plan.insert.slice(captionFrom-from,start+url.length+1-from)};
   }
 
   const DATA_URL_RE = /data:image\/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g;
@@ -215,6 +228,7 @@
     SUPPORTED_MIME: SUPPORTED_MIME,
     classifyFile: classifyFile,
     sanitizeCaption: sanitizeCaption,
+    linkImageCaption: linkImageCaption,
     nextImageId: nextImageId,
     buildImageBlock: buildImageBlock,
     planImageInsertion: planImageInsertion,
@@ -466,7 +480,7 @@
         const verdict = item.verdict;
         if (verdict.mime === 'image/svg+xml') {
           const svg = await checkedSvg(file);
-          if (svg.url) images.push({caption:H.sanitizeCaption(file.name),url:svg.url});
+          if (svg.url) images.push({caption:file.name,url:svg.url});
           else { rejected++; notes.push(fileName(file) + '：' + svg.message); }
           continue;
         }
@@ -491,7 +505,7 @@
             }
           }
         }
-        images.push({ caption: H.sanitizeCaption(file.name), url: url });
+        images.push({ caption: file.name, url: url });
       }
       if (reset) { setStatus('文档已切换，图片未插入，请重试。', true); return; }
       if (!images.length) { setStatus(notes.join(' '), rejected > 0); return; }
@@ -659,12 +673,34 @@
     return true;
   }
 
+  // Only the next edit which replaces the freshly inserted selected URL can
+  // update its generated title. Never scan or rewrite captions in old drafts.
+  let pendingLink = null;
+  function replaceGeneratedCaption(tr) {
+    if (!pendingLink || !tr.docChanged) return tr;
+    const {anchor,head,captionFrom,captionTo,original} = pendingLink;
+    pendingLink = null;
+    const selection = tr.startState.selection.main;
+    if (selection.from !== anchor || selection.to !== head ||
+        tr.startState.doc.sliceString(captionFrom,head+1) !== original) return tr;
+    let url = '', edits = 0;
+    tr.changes.iterChanges((from,to,_a,_b,inserted)=>{
+      edits++;
+      if (from === anchor && to === head) url = inserted.toString();
+    });
+    if (edits !== 1 || !/^https?:\/\/[^\s<>]+$/i.test(url)) return tr;
+    const insert = linkImageCaption(url);
+    if (tr.startState.doc.sliceString(captionFrom,captionTo) === insert) return tr;
+    return [tr,{changes:{from:captionFrom,to:captionTo,insert},sequential:true}];
+  }
+
   function insertLink(range) {
     const editor = global.mdEditor;
     if (!editor?.__mounted) return false;
     const {from,to} = range || editor.getSelection();
     const plan = H.planImageLink(editor.getValue(), from, to);
     editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head);
+    pendingLink = plan;
     editor.focus();
     return true;
   }
@@ -682,6 +718,8 @@
     api.addExtension(extensions.foldPlugin);
     api.addExtension(extensions.atomicImages);
     api.addExtension(extensions.interactionExtension);
+    api.addExtension(Vend.EditorState.transactionFilter.of(replaceGeneratedCaption));
+    doc.addEventListener('md-editor-reset', () => { pendingLink = null; });
     global.mdEditorImages = {openPicker, insertLink};
     ensurePicker();
   }

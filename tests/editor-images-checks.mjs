@@ -103,16 +103,25 @@ test('超过 10MB 拒绝，恰好 10MB 通过；2MB 阈值标记 large', () => {
   assert.equal(H.classifyFile({ name: 'x.png', type: 'image/png', size: 2 * MB + 1 }).large, true);
 });
 
-test('标题：文件名安全转义，截图/通用名回落', () => {
+test('标题：本地文件名和链接文件名只除最后一段后缀', () => {
   assert.equal(H.sanitizeCaption('photo.png'), 'photo');
   assert.equal(H.sanitizeCaption('/tmp/图 表.png'), '图 表');
   assert.equal(H.sanitizeCaption('C:\\Users\\x\\图表.png'), '图表');
   assert.equal(H.sanitizeCaption('a]b[c(d).png'), 'a b c d');
-  assert.equal(H.sanitizeCaption('image.png'), '本地图片');
-  assert.equal(H.sanitizeCaption('Screenshot 2024-01-01.png'), '本地图片');
-  assert.equal(H.sanitizeCaption(''), '本地图片');
+  assert.equal(H.sanitizeCaption('image.png'), 'image');
+  assert.equal(H.sanitizeCaption('Screenshot 2024-01-01.png'), 'Screenshot 2024-01-01');
+  assert.equal(H.sanitizeCaption(''), '图片');
   assert.equal(H.sanitizeCaption('a'.repeat(100) + '.png').length, 60);
   assert.ok(!/[\[\](){}]/.test(H.sanitizeCaption('a]b[c(d)e{f}.png')), '结果不含破坏语法的字符');
+  for (const [name, caption] of [['Screenshot.png','Screenshot'],['流程图.v2.svg','流程图.v2'],['ImageNet.svg','ImageNet'],['2019.png','2019']]) {
+    const url = 'https://example.org/files/'+encodeURIComponent(name)+'?name=ignored.svg#source';
+    assert.equal(H.sanitizeCaption(name), caption);
+    assert.equal(H.linkImageCaption(url), caption);
+    const block = H.planImageInsertion({text:'',images:[{caption:name,url:'data:image/png;base64,AAAA'},{linked:true,url}]});
+    assert.equal((block.insert.match(new RegExp('!\\['+caption.replace('.', '\\.')+' ', 'g')) || []).length, 2);
+  }
+  assert.equal(H.linkImageCaption('https://example.org/download?file=Screenshot.png'), '图片');
+  assert.equal(H.linkImageCaption('https://example.org/'), '图片');
 });
 
 test('唯一图引用 ID 顺序递增并跳过已用编号', () => {
@@ -310,12 +319,12 @@ test('拖放使用鼠标坐标映射的文档位置，失败时安全回落', ()
 test('图片链接与本地图片使用同一序列，链接占位可直接替换', () => {
   const text='![已有 {#fig:image-2}](./sample.png)\n\n/r';
   const plan=H.planImageLink(text,text.length-2,text.length);
-  assert.equal(plan.insert,'![网络图片 {#fig:image-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
+  assert.equal(plan.insert,'![app-180 {#fig:image-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
   const next=text.slice(0,-2)+plan.insert;
   assert.equal(next.slice(plan.anchor,plan.head),'https://md2pdf.qianjiye.de/icons/app-180.png');
   const local=H.planImageInsertion({text:next,from:next.length,images:[{caption:'截图.png',url:'data:image/png;base64,AAAA'}]});
   assert.deepEqual(local.ids,['image-4']);
-  assert.match(local.insert,/!\[本地图片 /);
+  assert.match(local.insert,/!\[截图 /);
   assert.equal(H.nextImageId('{#fig:image-9007199254740992}'),'image-9007199254740993');
 });
 
