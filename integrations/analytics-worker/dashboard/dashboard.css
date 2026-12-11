@@ -1,4 +1,4 @@
-:root{font:14px/1.55 system-ui,-apple-system,sans-serif;background:#f4f6f9;color:#273b54;--line:#dbe2ec;--muted:#5d6f86;--accent:#365e88;color-scheme:light}
+:root{font:14px/1.55 system-ui,-apple-system,sans-serif;background:#f4f6f9;color:#26394f;--line:#dfe5ed;--muted:#677389;--accent:#42648b;--focus:#6f93bc;--panel-radius:12px;--dialog-shadow:0 18px 60px #233e6033;color-scheme:light}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0}
@@ -10,20 +10,21 @@ h1{font-size:19px;margin-bottom:12px}
 h2{font-size:16px}
 h3{font-size:14px;margin:12px 0 4px}
 button,select,input{font:inherit;color:inherit}
-button,select,input:not([type=checkbox]){min-height:34px;padding:5px 10px;border:1px solid #ccd7e5;border-radius:6px;background:#fff}
+button,select,input:not([type=checkbox]){min-height:34px;padding:5px 10px;border:1px solid #d9e0e9;border-radius:7px;background:#fff}
 button,select,summary{cursor:pointer}
-button:hover{background:#edf3f9}
+button:hover:not(:disabled){background:#f3f6fa}
 button:disabled{opacity:.6;cursor:default}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:where(button,a,summary,input[type=checkbox]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:where(input:not([type=checkbox]),select):focus{outline:none;border-color:#96aac3}
 .primary{background:#e7eff8;border-color:#a9bfd7;color:#233f60}
-.panel,dialog{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.panel,dialog{background:#fff;border:1px solid var(--line);border-radius:var(--panel-radius);padding:14px 16px;margin-bottom:12px}
 .login{max-width:370px;margin:12vh auto 0}
 .toolbar,.section-head,.check,#invite-actions,.invite-buttons{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .section-head{justify-content:space-between;margin-bottom:10px}
 .toolbar label{display:flex;align-items:center;gap:6px}
-.muted,#status,#invite-status{color:var(--muted)}
-#timestamp,#status,#invite-status{margin:7px 0}
-#status:empty,#invite-status:empty{display:none}
+.muted,#status,#invite-status,#profile-status{color:var(--muted)}
+#timestamp,#status,#invite-status,#profile-status{margin:7px 0}
+#status:empty,#invite-status:empty,#profile-status:empty{display:none}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
 .metric{background:#f5f8fc;border-radius:7px;padding:8px 10px;color:var(--muted)}
 .metric strong{display:block;color:#273b54;font-size:20px;font-variant-numeric:tabular-nums}
@@ -37,12 +38,23 @@ li+li{border-top:1px solid var(--line)}
 li{padding:5px 0;overflow-wrap:anywhere}
 .profile-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .profile-row button{flex:none}
+.profile-actions,.dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px 10px;flex-wrap:wrap}
+.profile-actions,.profile-label{min-width:0}
+.danger{color:#a93131}
 .invite-buttons{justify-content:flex-end}
-dialog{width:min(410px,calc(100% - 24px));margin:auto;max-height:90dvh;overflow:auto}
-dialog::backdrop{background:#233b5b55}
-.close{float:right;min-width:34px}
-#invite,#enrollment{display:grid;gap:10px;margin-top:10px}
-#invite label,#enrollment label{display:grid;gap:4px}
-#invite button,#enrollment button{justify-self:end}
+dialog{width:min(420px,calc(100vw - 32px));margin:auto;padding:20px 22px;max-height:calc(100dvh - 32px);overflow:auto;box-shadow:var(--dialog-shadow)}
+dialog::backdrop{background:#233e6055}
+dialog h2{margin:0 0 12px;color:#233e60}
+dialog p{color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.dialog-close{float:right;margin:-4px -6px 0 8px}
+.dialog-close button{min-width:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;color:#61738c;font-size:20px;line-height:1}
+#invite,#enrollment,#profile-rename{display:grid;gap:10px;margin-top:10px}
+#invite label,#enrollment label,#profile-rename label{display:grid;gap:4px;min-width:0}
+#invite label :is(input,select),#enrollment input,#profile-rename input{width:100%;min-width:0}
+#invite button,#enrollment button,#profile-rename button{justify-self:end}
+#profile-settings h3{margin-top:14px}
+#profile-settings .dialog-actions,#profile-confirmation .dialog-actions{margin-top:14px}
 a{color:var(--accent);text-underline-offset:3px}
 @media(max-width:550px){main{margin-top:10px}.panel{padding:11px}.toolbar{gap:6px 8px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.section-head{align-items:flex-start;flex-direction:column}}
+
+@media(max-width:390px){dialog{padding:16px}.profile-row{flex-wrap:wrap}.profile-actions{margin-left:auto}}

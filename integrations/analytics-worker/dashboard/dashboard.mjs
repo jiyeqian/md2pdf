@@ -12,13 +12,17 @@ const errors = {
   'challenge-expired': '请求已过期，请重试。',
   'credential-rejected': '通行密钥校验失败。',
   'rate-limit': '操作太频繁，请稍后再试。',
-  'profile-name': '请填写浏览器名称。',
+  'profile-name': '请输入 1 至 50 个字符的浏览器名称。',
+  'profile-not-found': '这条浏览器记录已删除。',
 };
 let report;
 let loadId = 0;
 let series = [];
 let applications = [];
 let lastInvite;
+let profilesById = new Map();
+let managedProfile;
+let pendingRemoval;
 function status(message = '') { el('status').textContent = message; }
 
 async function api(path, body) {
@@ -80,6 +84,7 @@ function showLogin() {
   lastInvite = undefined;
   el('dashboard').hidden = true;
   el('registration').close();
+  el('profile-management').close();
   el('logout').hidden = true;
   el('login').hidden = false;
 }
@@ -219,8 +224,9 @@ async function loadProfiles() {
   const grouped = new Map();
   for (const row of profiles) {
     if (!grouped.has(row.id)) grouped.set(row.id, { label: row.label, sites: [] });
-    if (row.site) grouped.get(row.id).sites.push(`${applications.find(app => app.id === row.application)?.name || row.application} · ${siteNames[row.site] || row.site}`);
+    if (row.site) grouped.get(row.id).sites.push({ application: row.application, site: row.site });
   }
+  profilesById = grouped;
   const invite = el('invite');
   select(invite.elements.profile, ['', ...grouped.keys()], Object.fromEntries([['', '新建浏览器记录'], ...Array.from(grouped, ([id, entry]) => [id, entry.label])]));
   select(invite.elements.site, sites, siteNames);
@@ -230,17 +236,127 @@ async function loadProfiles() {
     const row = document.createElement('li');
     row.className = 'profile-row';
     const label = document.createElement('span');
-    label.textContent = profile.label + ' · ' + (profile.sites.join('、') || '待关联');
+    label.className = 'profile-label';
+    label.textContent = profile.label + ' · ' + (profile.sites.map(siteLabel).join('、') || '待关联');
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = '关联站点';
     button.setAttribute('aria-label', '关联站点：' + profile.label);
     button.onclick = () => openRegistration(id);
-    row.append(label, button);
+    const manage = document.createElement('button');
+    manage.type = 'button';
+    manage.textContent = '管理';
+    manage.setAttribute('aria-label', '管理：' + profile.label);
+    manage.onclick = () => openProfileManagement(id);
+    const actions = document.createElement('span');
+    actions.className = 'profile-actions';
+    actions.append(button, manage);
+    row.append(label, actions);
     output.append(row);
   }
   updateProfileField();
 }
+function siteLabel({ application, site }) {
+  const name = applications.find(app => app.id === application)?.name || application;
+  return `${name} · ${siteNames[site] || site}`;
+}
+
+function renderProfileManagement() {
+  const profile = profilesById.get(managedProfile);
+  el('profile-rename').elements.label.value = profile.label;
+  const sites = el('profile-sites');
+  sites.replaceChildren();
+  if (!profile.sites.length) {
+    const empty = document.createElement('li');
+    empty.className = 'muted';
+    empty.textContent = '暂无关联站点。';
+    sites.append(empty);
+  }
+  for (const link of profile.sites) {
+    const row = document.createElement('li');
+    row.className = 'profile-row';
+    const label = document.createElement('span');
+    label.textContent = siteLabel(link);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'danger';
+    remove.textContent = '解除关联';
+    remove.setAttribute('aria-label', '解除关联：' + siteLabel(link));
+    remove.onclick = () => confirmProfileRemoval(link);
+    row.append(label, remove);
+    sites.append(row);
+  }
+}
+
+function openProfileManagement(id) {
+  managedProfile = id;
+  renderProfileManagement();
+  el('profile-settings').hidden = false;
+  el('profile-confirmation').hidden = true;
+  el('profile-status').textContent = '';
+  el('profile-management').showModal();
+}
+
+function confirmProfileRemoval(link) {
+  const profile = profilesById.get(managedProfile);
+  pendingRemoval = link;
+  el('profile-confirm').textContent = link ? '解除关联' : '删除记录';
+  el('profile-confirm-copy').textContent = link
+    ? `解除「${profile.label}」与「${siteLabel(link)}」的关联后，该站点的访问会重新计入活跃浏览器。`
+    : `删除「${profile.label}」并解除全部站点关联。各站点的访问会重新计入活跃浏览器。`;
+  el('profile-status').textContent = '';
+  el('profile-settings').hidden = true;
+  el('profile-confirmation').hidden = false;
+  el('profile-cancel').focus();
+}
+
+function showProfileSettings() {
+  el('profile-confirmation').hidden = true;
+  el('profile-settings').hidden = false;
+  el('profile-rename').elements.label.focus();
+}
+
+el('profile-delete').onclick = () => confirmProfileRemoval();
+el('profile-cancel').onclick = showProfileSettings;
+el('profile-rename').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('profiles/rename', { profile: managedProfile, label: form.elements.label.value });
+    await loadProfiles();
+    if (profilesById.has(managedProfile)) renderProfileManagement();
+    el('profile-status').textContent = '名称已保存。';
+  } catch (error) {
+    el('profile-status').textContent = error.message;
+  } finally { button.disabled = false; }
+};
+el('profile-confirm').onclick = async () => {
+  const button = el('profile-confirm');
+  const link = pendingRemoval;
+  button.disabled = true;
+  el('profile-cancel').disabled = true;
+  try {
+    await api(link ? 'profiles/unlink' : 'profiles/delete', { profile: managedProfile, ...link });
+    await loadProfiles();
+    if (link && profilesById.has(managedProfile)) {
+      renderProfileManagement();
+      showProfileSettings();
+      el('profile-status').textContent = '已解除关联。';
+    } else {
+      el('profile-management').close();
+      el('manage').focus();
+    }
+    if (!link || link.application === el('application').value) await loadReport();
+  } catch (error) {
+    el('profile-status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+    el('profile-cancel').disabled = false;
+  }
+};
+
 function updateProfileField() {
   const isNew = !el('invite').elements.profile.value;
   el('profile-name').hidden = !isNew;
