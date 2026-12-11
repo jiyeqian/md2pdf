@@ -285,21 +285,21 @@
       control.setAttribute('aria-haspopup', 'dialog');
       const levelLabel = window.mdMessages?.levelMeta?.(entry.level)?.label;
       if (levelLabel) control.setAttribute('aria-label', levelLabel + '：' + entry.text);
-      control.addEventListener('click', () => details(control, entry));
+      control.addEventListener('click', () => { entry.beforeDetails?.(); details(control, entry); });
     }
     node.append(control);
   }
 
-  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, baseline = false, rank, run, key = slot + ':' + group, repeat = false, history = true} = {}) {
+  function set(slot, group, text, {level = 'info', category = slot, href, linkText, detailsText, hideSummary, renderDetails, beforeDetails, baseline = false, rank, run, key = slot + ':' + group, repeat = false, history = true} = {}) {
     text = window.mdMessages?.formatText?.(text) ?? text;
     const groups = slots[slot];
     const old = groups.get(group);
     const sameMessage = old && old.text === text && old.level === level && old.run === run;
-    if (!repeat && sameMessage && old.href === href && old.linkText === linkText && old.detailsText === detailsText && old.hideSummary === hideSummary && !renderDetails) return;
+    if (!repeat && sameMessage && old.href === href && old.linkText === linkText && old.detailsText === detailsText && old.hideSummary === hideSummary && !renderDetails && old.beforeDetails === beforeDetails) return;
     clearTimeout(old?.timer);
     groups.delete(group);
     if (text) {
-      const entry = {text, level, run, href, linkText, detailsText, hideSummary, renderDetails,
+      const entry = {text, level, run, href, linkText, detailsText, hideSummary, renderDetails, beforeDetails,
         rank:rank ?? (baseline && level !== 'error' ? (level === 'warning' ? 1.5 : 1) : priority[level])};
       const message = {category, level, text, key, run};
       if (level === 'warning' || level === 'error') {

@@ -196,9 +196,7 @@ test('editor-workspace.js：工具栏为分组 SVG 图标按钮，title/aria-lab
   for (const token of ["label: '撤销'", "action: 'undo'", "label: '查找与替换'", "iconButton('basicFormat', '基础格式'", "label: '一级标题'", "label: '二级标题'", "label: '三级标题'", "label: '粗体'", "label: '斜体'", "label: '无序列表'", "label: '有序列表'", "label: '链接'", "label: '引用块'", "label: '行内代码'", "label: '行内公式'", "label: '参考文献'", "label: 'BibTeX参考文献'", "label: 'DOI参考文献'", "label: '公式块'", "label: '图表引用'", "label: '公式引用'", "SHORTCUTS = {"]) {
     assert.ok(wsJs.includes(token), '缺少按钮文案：' + token);
   }
-  // 插入组挂载点（图片按钮由图片模块挂入）
-  assert.match(wsJs, /'data-md-wt-mount': mount/, '插入组应暴露图片挂载点');
-  assert.match(wsJs, /IMAGE_MOUNT_ATTR = 'data-md-wt-mount'/);
+  assert.match(wsJs, /appendToolbarSubmenu\(group, CHART_GROUP\)/, '图表与引用复用子菜单实现');
   // 折叠/展开共用一个命令按钮，不猜状态
   assert.ok(!wsJs.includes("runCommand('toggleFold')"), '工具条不再提供折叠按钮');
   // 同步定位：图标开关按钮（aria-pressed）+ .checked 兼容访问器，不是隐藏复选框
@@ -469,14 +467,15 @@ test('行为：工具栏生成分组 SVG 图标按钮；同步定位是图标开
   assert.ok(templateLink.getAttribute('title'), '锚点需有 title');
   assert.ok((templateLink.children || []).some(c => c.tagName === 'SVG'), '锚点应含文档+图标');
 
-  const mount = all.find(n => n.getAttribute && n.getAttribute('data-md-wt-mount') === 'images');
-  assert.ok(mount, '插入组应暴露图片按钮挂载点');
-  assert.notEqual(mount.getAttribute('aria-hidden'), 'true', '图片挂载点不能隐藏其子按钮的可访问名称');
-  // 表格不重复：插入组只保留左侧一个表格按钮，图片挂载点位于其右侧。
-  assert.equal(buttons.filter(b => b.getAttribute('aria-label') === '表格').length, 1, '插入组应只有一个表格按钮');
+  const chart = buttons.find(b => b.getAttribute('aria-label') === '插入图表');
+  assert.ok(chart, '插入组应有图表子菜单触发按钮');
+  assert.equal(chart.getAttribute('aria-controls'), 'md-wt-chart-menu');
+  assert.equal(buttons.filter(b => b.getAttribute('aria-label') === '表格').length, 1);
   const insertGroup = all.find(n => n.classList && n.classList.contains('md-wt-group--insert'));
-  const tableButton = buttons.find(b => b.getAttribute('aria-label') === '表格');
-  assert.ok(insertGroup.children.indexOf(tableButton) < insertGroup.children.indexOf(mount), '表格在左，图片在右');
+  assert.equal(insertGroup.children[0].getAttribute('aria-label'), '表格');
+  const chartMenu = all.find(n => n.getAttribute?.('id') === 'md-wt-chart-menu');
+  assert.ok(chartMenu.hidden, '图表菜单初始收起');
+  assert.deepEqual(chartMenu.children[0].children.map(b => b.getAttribute('aria-label')), ['本地图片','图片链接','Mermaid 图表']);
 
   const syncBtn = walk(env.workspace, []).find(n => n.getAttribute && n.getAttribute('id') === 'md-wt-sync');
   assert.ok(syncBtn, '应存在 #md-wt-sync');
@@ -524,7 +523,7 @@ test('行为：基础格式面板的命令插入、快捷键与焦点（vm 执�
   assert.equal(topButton('插入参考文献').getAttribute('title'), '参考文献');
   assert.equal(topButton('插入引用').getAttribute('title'), '引用');
   // 无绑定项标题必须与功能名完全一致（不得残留冗长说明）。
-  for (const label of ['参考文献', 'BibTeX参考文献', 'DOI参考文献', '表格', '图表引用', '公式引用', '插入 Mermaid 图表']) {
+  for (const label of ['参考文献', 'BibTeX参考文献', 'DOI参考文献', '表格', '图表引用', '公式引用', 'Mermaid 图表']) {
     assert.equal(topButton(label).getAttribute('title'), label.replace(/^插入\s*/, ''), label + ' 的 title 应为简洁功能名');
   }
 

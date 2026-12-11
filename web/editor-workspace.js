@@ -106,7 +106,7 @@
   function runInsert(name) {
     if (!hasTools()) return;
     try { window.mdEditorTools.insert(name); } catch (e) { /* 片段失败不应中断界面 */ }
-    focusEditor();
+    if (name !== 'image') focusEditor();
   }
   function runCommand(name) {
     if (!hasEditor()) return;
@@ -153,6 +153,10 @@
     code: [{ d: 'M8.4 6.2 5 10l3.4 3.8' }, { d: 'M11.6 6.2 15 10l-3.4 3.8' }],
     codeblock: [{ rect: [2.5, 3.5, 15, 13], rx: 1.6 }, { d: 'M7 8 5.5 10 7 12M13 8l1.5 2-1.5 2M11 7l-2 6' }],
     table: [{ rect: [4.2, 5.4, 11.6, 9.2], rx: 1.6 }, { d: 'M4.2 9.5h11.6' }, { d: 'M9.7 5.4v9.2' }],
+    chartGroup: [{ rect: [2.8, 4.4, 12.2, 11.2], rx: 1.7 }, { circle: [6.4, 8, 1] }, { d: 'M4 13.8 7.7 10l2.3 2 1.4-1.4M16.3 7.5h3.1M17.85 6v3' }],
+    localImage: [{ d: 'M2.7 6h5l1.4 2h8.2l-.8 7H3.5zM2.7 6V4.7h4.8L9 6h6.7v2M5.6 13l3-2.7 2.2 2 1.6-1.6 2.3 2.3' }],
+    // Leave the lower-right corner open so the link badge doesn't cross the frame.
+    imageLink: [{ d: 'M9.2 15.7H4.3a1.6 1.6 0 0 1-1.6-1.6V5.7a1.6 1.6 0 0 1 1.6-1.6h10.4a1.6 1.6 0 0 1 1.6 1.6v2.6' }, { circle: [6.1, 7.5, 0.8] }, { d: 'M4.8 13.7 8.2 10.2l2.1 2.1 1.5-1.5' }, { d: 'M14.3 12.1l1.6-1.6a1.7 1.7 0 0 1 2.4 2.4l-1.4 1.4M15.3 15.2l-1.6 1.6a1.7 1.7 0 0 1-2.4-2.4l1.4-1.4m.2 2.5 3.7-3.7' }],
     figure: [{ rect: [2.5, 3, 5, 4], rx: 1 }, { rect: [12.5, 3, 5, 4], rx: 1 }, { rect: [7.5, 13, 5, 4], rx: 1 }, { d: 'M7.5 5h5M5 7v3h5v3M15 7v3h-5' }],
     bibliographyGroup: [{ d: 'M3 4h6a3 3 0 0 1 2 1v11a3 3 0 0 0-2-1H3zM11 5a3 3 0 0 1 2-1h4v11h-4a3 3 0 0 0-2 1M5 7h3M13 7h2M5 10h3M13 10h2' }],
     referenceGroup: [{ d: 'M4 6h5v5H6l-2 3V6zM12 6h5v5h-3l-2 3V6z' }],
@@ -325,11 +329,15 @@
       { icon: 'inlineMath', label: '行内公式', action: 'inline-math', insert: 'inline-math' }
     ] }
   ];
-  // 复杂插入保留在第一级：代码块 / 表格 / 图片（图片模块挂载）/ 图表 / 脚注 / 文献 / 公式块。
-  var INSERT_ITEMS = [
-    { icon: 'table', label: '表格', insert: 'table' },
-    { icon: 'figure', label: '插入 Mermaid 图表', insert: 'figure' }
-  ];
+  var CHART_GROUP = { id: 'md-wt-chart-menu', label: '插入图表', icon: 'chartGroup', items: [
+    { icon: 'localImage', label: '本地图片', insert: 'image' },
+    { icon: 'imageLink', label: '图片链接', insert: 'image-link' },
+    { icon: 'figure', label: 'Mermaid 图表', insert: 'figure' }
+  ] };
+  window.mdChartTools = {
+    item: function (name) { return CHART_GROUP.items.find(function (item) { return item.insert === name; }); },
+    icon: function (name) { return iconSvg(name); }
+  };
   var ACADEMIC_GROUPS = [
     { label: '插入参考文献', icon: 'bibliographyGroup', items: [
       { icon: 'footnote', label: '参考文献', insert: 'footnote' },
@@ -342,9 +350,6 @@
       { icon: 'noteref', label: '文献引用', insert: 'noteref' }
     ] }
   ];
-  // 图片按钮挂载点：图片模块只把按钮挂到这里（不改导入管线）；找不到时回落到工具条。
-  var IMAGE_MOUNT_ATTR = 'data-md-wt-mount';
-
   function itemTitle(item) {
     var label = item.label.replace(/^插入\s*/, '');
     if (item.icon === 'codeblock' || item.icon === 'formula') label = '插入' + label;
@@ -374,15 +379,17 @@
     return button;
   }
 
-  function buildGroup(label, className, items, mount) {
+  function buildGroup(label, className, items) {
     var group = make('div', { class: 'md-wt-group ' + className, role: 'group', 'aria-label': label });
-    items.forEach(function (item) {
-      appendItem(group, item);
-      // 图片按钮紧跟「表格」之后，位于「图表」之前。
-      if (mount && item.insert === 'table') {
-        group.appendChild(make('span', { class: 'md-wt-mount', 'data-md-wt-mount': mount }));
-      }
-    });
+    items.forEach(function (item) { appendItem(group, item); });
+    wireRovingTabindex(group);
+    return group;
+  }
+
+  function buildInsertGroup() {
+    var group = make('div', { class: 'md-wt-group md-wt-group--insert', role: 'group', 'aria-label': '插入' });
+    appendItem(group, { icon: 'table', label: '表格', insert: 'table' });
+    appendToolbarSubmenu(group, CHART_GROUP);
     wireRovingTabindex(group);
     return group;
   }
@@ -485,54 +492,61 @@
 
   function buildAcademicGroup() {
     var group = make('div', { class: 'md-wt-group md-wt-group--academic', role: 'group', 'aria-label': '学术' });
-    ACADEMIC_GROUPS.forEach(function (entry) {
-      var wrap = make('div', { class: 'md-wt-basic' });
-      var button = iconButton(entry.icon, entry.label, entry.label);
-      var menu = make('div', { class: 'md-wt-basic-menu', role: 'menu', 'aria-label': entry.label, tabindex: '-1' });
-      menu.hidden = true;
-      button.setAttribute('aria-haspopup', 'menu');
-      button.setAttribute('aria-expanded', 'false');
-      var row = make('div', { class: 'md-wt-menu-row' });
-      entry.items.forEach(function (item) {
-        var action = appendItem(row, item);
-        action.classList.add('md-wt-menu-item');
-        action.setAttribute('role', 'menuitem');
-        action.addEventListener('click', function () { close(false); });
-      });
-      menu.appendChild(row);
-      function close(restore) {
-        menu.hidden = true;
-        button.setAttribute('aria-expanded', 'false');
-        if (restore) button.focus();
-      }
-      button.addEventListener('click', function () {
-        if (!menu.hidden) { close(true); return; }
-        menu.hidden = false;
-        button.setAttribute('aria-expanded', 'true');
-        positionToolbarSubmenu(button, menu, false);
-        menu.focus({ preventScroll: true });
-      });
-      watchToolbarMenuPointer(button, function () { return menu; }, function () { return !menu.hidden; }, function () { close(false); });
-      menu.addEventListener('keydown', function (event) {
-        var buttons = Array.prototype.slice.call(row.querySelectorAll('button:not(:disabled)'));
-        var index = buttons.indexOf(menu.ownerDocument.activeElement);
-        if (event.key === 'Escape') { event.preventDefault(); close(true); }
-        else if (event.key === 'Tab') close(false);
-        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-          event.preventDefault(); event.stopPropagation();
-          buttons[index < 0 ? (event.key === 'ArrowRight' ? 0 : buttons.length - 1) : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-        }
-      });
-      onWorkspaceDOM('pointerdown', function (event) {
-        if (!menu.hidden && !wrap.contains(event.target)) close(false);
-      }, true);
-      wrap.appendChild(button);
-      wrap.appendChild(menu);
-      group.appendChild(wrap);
-      commandButtons.push(button);
-    });
+    ACADEMIC_GROUPS.forEach(function (entry) { appendToolbarSubmenu(group, entry); });
     wireRovingTabindex(group);
     return group;
+  }
+
+  function appendToolbarSubmenu(group, entry) {
+    var wrap = make('div', { class: 'md-wt-basic' });
+    var button = iconButton(entry.icon, entry.label, entry.label);
+    var menu = make('div', { class: 'md-wt-basic-menu', role: 'menu', 'aria-label': entry.label, tabindex: '-1' });
+    menu.hidden = true;
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    if (entry.id) {
+      menu.setAttribute('id', entry.id);
+      button.setAttribute('aria-controls', entry.id);
+    }
+    var row = make('div', { class: 'md-wt-menu-row' });
+    entry.items.forEach(function (item) {
+      var action = appendItem(row, item);
+      action.classList.add('md-wt-menu-item');
+      action.setAttribute('role', 'menuitem');
+      action.addEventListener('click', function () { close(false); });
+    });
+    menu.appendChild(row);
+    function close(restore) {
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (restore) button.focus();
+    }
+    button.addEventListener('click', function () {
+      if (!menu.hidden) { close(true); return; }
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      positionToolbarSubmenu(button, menu, false);
+      menu.focus({ preventScroll: true });
+    });
+    watchToolbarMenuPointer(button, function () { return menu; }, function () { return !menu.hidden; }, function () { close(false); });
+    menu.addEventListener('md-toolbar-dismiss', function () { close(false); });
+    menu.addEventListener('keydown', function (event) {
+      var buttons = Array.prototype.slice.call(row.querySelectorAll('button:not(:disabled)'));
+      var index = buttons.indexOf(menu.ownerDocument.activeElement);
+      if (event.key === 'Escape') { event.preventDefault(); close(true); }
+      else if (event.key === 'Tab') close(false);
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault(); event.stopPropagation();
+        buttons[index < 0 ? (event.key === 'ArrowRight' ? 0 : buttons.length - 1) : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+      }
+    });
+    onWorkspaceDOM('pointerdown', function (event) {
+      if (!menu.hidden && !wrap.contains(event.target)) close(false);
+    }, true);
+    wrap.appendChild(button);
+    wrap.appendChild(menu);
+    group.appendChild(wrap);
+    commandButtons.push(button);
   }
 
   // ---------------- 基础格式：第一级单入口 + 第二级多行面板 ----------------
@@ -669,7 +683,7 @@
     appendItem(formatGroup, { icon: 'codeblock', label: '插入代码块', action: 'codeblock', insert: 'codeblock' });
     appendItem(formatGroup, { icon: 'formula', label: '公式块', action: 'formula', insert: 'formula' });
     toolbar.appendChild(formatGroup);
-    toolbar.appendChild(buildGroup('插入', 'md-wt-group--insert', INSERT_ITEMS, 'images'));
+    toolbar.appendChild(buildInsertGroup());
     toolbar.appendChild(buildAcademicGroup());
 
     var heading = editorPanel.querySelector('.panel-heading');

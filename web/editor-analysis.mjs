@@ -1,3 +1,5 @@
+import { Marked, Lexer } from '../vendor/marked.esm.js';
+import { nextCitationId } from './editor-doi-helpers.mjs';
 import {CONTENT_ROLES} from '../src/document-content.mjs';
 const CONTENT_COMPLETION_BODIES = {
   kicker: '技术报告',
@@ -567,12 +569,13 @@ export const SNIPPETS = {
     // id 已含 tab: 命名空间（idPrefix），模板不再补前缀，保证回显 ID 与渲染器目标 ID 一致
     text: '表：{{title}} {#{{id}}}\n\n| 列 A | 列 B |\n| --- | --- |\n| | |\n',
     idPrefix: 'tab:',
-    idFrom: 'title',
+    numbered: true,
   },
   footnote: {
     title: '脚注引用',
     text: '[^{{id}}]\n\n[^{{id}}]: {{note}}\n',
-    idPrefix: 'note-',
+    idPrefix: 'ref-',
+    citation: true,
     defaults: { note: '注释内容' },
   },
   bibliography: {
@@ -583,6 +586,7 @@ export const SNIPPETS = {
       + '  author = {{{author}}},\n  title = {{{title}}},\n'
       + '  journal = {{{journal}}},\n  year = {{{year}}},\n  }\n',
     idPrefix: 'ref-',
+    citation: true,
     defaults: {
       author: '张三 and 李四', title: '文献标题', journal: '期刊名称', year: '2026',
     },
@@ -593,6 +597,9 @@ export const SNIPPETS = {
     // 只插入公式块与唯一标签，不追加「如式 \eqref{…} 所示」等自动引用句，避免污染正文。
     text: '$$\n\\begin{aligned}\nx &= y \\\\\n\\end{aligned}\n\\label{{{id}}}\n$$\n',
     idPrefix: 'eq:',
+    idBase: 'equation',
+    legacyBases: ['formula'],
+    numbered: true,
   },
   rule: { title: '分割线', text: '\n\n---\n\n' },
   figure: {
@@ -633,12 +640,53 @@ function snippetNeedsId(snippet) {
   return typeof snippet.idPrefix === 'string' && snippet.idPrefix.length > 0;
 }
 
+// Only actual Markdown reference occurrences reserve a generated number.
+export function numberedReferenceIds(source) {
+  const ids = new Set();
+  if (typeof source !== 'string' || !/\\(?:eq)?ref\{/.test(source)) return ids;
+  const body = source.replace(/^\uFEFF?[ \t]*(?:---|\+\+\+)[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
+  const markdown = new Marked({ gfm: true });
+  const ref = new RegExp(REF_RE.source, 'g');
+  const visit = token => {
+    // Single-line footnotes can appear as link definitions in Marked.
+    if (token.type === 'def' && /^ {0,3}\[\^/.test(token.raw)) {
+      markdown.walkTokens(Lexer.lexInline(token.raw.replace(/^ {0,3}\[\^[^\]\n]+\]:[ \t]*/, '')), visit);
+    }
+    if (token.type !== 'text' || token.tokens?.length) return;
+    for (const m of token.raw.matchAll(ref)) {
+      if (isEscapedAt(token.raw, m.index)) continue;
+      const id = m[2].trim();
+      if (m[1] ? /^eq:(?:equation|formula)-\d+$/.test(id)
+        : /^(?:fig:(?:figure|image)|tab:table)-\d+$/.test(id)) ids.add(id);
+    }
+  };
+  markdown.walkTokens(markdown.lexer(body), visit);
+  return ids;
+}
+
+// Numbered snippets use the same max-plus-one rule as image labels.
+function nextNumberedId(stem, taken, legacy = []) {
+  const prefixes = [stem, ...legacy].map(base => base + '-');
+  let max = 0n;
+  for (const id of taken) {
+    if (typeof id !== 'string') continue;
+    const prefix = prefixes.find(base => id.startsWith(base));
+    if (!prefix) continue;
+    const suffix = id.slice(prefix.length);
+    if (!/^\d+$/.test(suffix)) continue;
+    const n = BigInt(suffix);
+    if (n > max) max = n;
+  }
+  return prefixes[0] + (max + 1n);
+}
+
 /**
  * 渲染片段。
  * @param {string} name SNIPPETS 的键
  * @param {object} [values] 占位符取值，如 { title: '总体指标' }
  * @param {object} [options]
  * @param {Set<string>|string[]} [options.taken] 已占用的 ID，必要时自动去重
+ * @param {string} [options.idBase] 不含命名空间的 ID 基础值
  * @returns {{text: string, id: string|null}} 渲染后的文本与实际使用的 ID
  */
 export function renderSnippet(name, values, options) {
@@ -649,8 +697,10 @@ export function renderSnippet(name, values, options) {
   let id = null;
   if (snippetNeedsId(snippet)) {
     const source = snippet.idFrom ? merged[snippet.idFrom] : null;
-    const stem = snippet.idPrefix + slugify(source || name, 'item');
-    id = uniqueId(stem, opts.taken || []);
+    const stem = snippet.idPrefix + (opts.idBase || snippet.idBase || slugify(source || name, 'item'));
+    const legacy = snippet.legacyBases?.map(base => snippet.idPrefix + base);
+    if (snippet.citation) id = nextCitationId(opts.taken);
+    else id = snippet.numbered ? nextNumberedId(stem, opts.taken || [], legacy) : uniqueId(stem, opts.taken || []);
     merged.id = id;
   }
   let text = snippet.text != null ? snippet.text : '';

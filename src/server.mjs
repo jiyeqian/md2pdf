@@ -131,7 +131,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
     try { return await task; } finally { queued--; }
   }
   const staticRoutes = new Map([['/', ['web/index.html', 'text/html']], ['/app.js', ['web/app.js', 'text/javascript']], ['/app.css', ['web/app.css', 'text/css']], ['/examples.js', ['web/examples.js', 'text/javascript']], ['/examples.css', ['web/examples.css', 'text/css']], ['/visible-time-budget.js', ['web/visible-time-budget.js', 'text/javascript']]]);
-  for (const file of ['workspace-hosts.js', 'independent-window.js', 'editor-gutter.js', 'editor-gutter.css', 'panel-sidebars.js', 'preview-thumbnails.js', 'panel-sidebars.css', 'template-confirm.js', 'editor-vendor.js', 'editor-vendor.LICENSE.txt', 'editor-core.js', 'editor-images.js', 'editor-pro.js', 'editor-workspace.js', 'editor-analysis.mjs', 'preview-format.mjs', 'editor-quick-actions.mjs', 'editor-files.mjs', 'workspace-navigation.mjs', 'draft-store.mjs', 'local-drafts.mjs', 'url-markdown.mjs', 'url-markdown-worker.mjs', 'url-markdown-dialog.mjs', 'document-create.mjs', 'cache-readiness.mjs', 'manual-update.mjs', 'app-shell.js', 'footer-status.js', 'ui-controls.js', 'overflow-tip.js', 'help.css', 'message-center.js', 'message-center.css', 'app-shell.css', 'local-drafts.css', 'editor-core.css', 'editor-images.css', 'editor-pro.css', 'editor-workspace.css', 'editor-doi.js', 'editor-doi-helpers.mjs', 'editor-doi.css', 'onedrive-ui.mjs', 'onedrive-auth.mjs', 'onedrive-graph.mjs', 'onedrive-images.mjs', 'onedrive-callback.js', 'print-document.mjs']) {
+  for (const file of ['workspace-hosts.js', 'independent-window.js', 'editor-gutter.js', 'editor-gutter.css', 'panel-sidebars.js', 'preview-thumbnails.js', 'panel-sidebars.css', 'template-confirm.js', 'editor-vendor.js', 'editor-vendor.LICENSE.txt', 'editor-core.js', 'editor-images.js', 'editor-pro.js', 'editor-workspace.js', 'editor-analysis.mjs', 'preview-format.mjs', 'editor-quick-actions.mjs', 'editor-files.mjs', 'workspace-navigation.mjs', 'draft-store.mjs', 'local-drafts.mjs', 'url-markdown.mjs', 'external-images.mjs', 'external-image-worker.mjs', 'url-markdown-worker.mjs', 'url-markdown-dialog.mjs', 'document-create.mjs', 'cache-readiness.mjs', 'manual-update.mjs', 'app-shell.js', 'footer-status.js', 'ui-controls.js', 'overflow-tip.js', 'help.css', 'message-center.js', 'message-center.css', 'app-shell.css', 'local-drafts.css', 'editor-core.css', 'editor-images.css', 'editor-pro.css', 'editor-workspace.css', 'editor-doi.js', 'editor-doi-helpers.mjs', 'editor-doi.css', 'onedrive-ui.mjs', 'onedrive-auth.mjs', 'onedrive-graph.mjs', 'onedrive-images.mjs', 'onedrive-callback.js', 'print-document.mjs']) {
     staticRoutes.set('/' + file, ['web/' + file, file.endsWith('.css') ? 'text/css' : file.endsWith('.txt') ? 'text/plain' : 'text/javascript']);
   }
   staticRoutes.set('/vendor/marked.esm.js', ['vendor/marked.esm.js', 'text/javascript']);
@@ -143,6 +143,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
   for (const size of [180, 192, 512]) staticRoutes.set('/icons/app-' + size + '.png', ['web/icons/app-' + size + '.png', 'image/png']);
   for (const id of ['general', 'paper', 'gb', 'jjf', 'skill']) staticRoutes.set('/template-previews/' + id + '.png', ['web/template-previews/' + id + '.png', 'image/png']);
   staticRoutes.set('/src/frontmatter-fields.mjs', ['src/frontmatter-fields.mjs', 'text/javascript']);
+  for (const file of ['external-images.mjs','image-budget.mjs','svg-images.mjs']) staticRoutes.set('/src/'+file, ['src/'+file,'text/javascript']);
   staticRoutes.set('/src/profiles.mjs', ['src/profiles.mjs', 'text/javascript']);
   staticRoutes.set('/src/gb-blocks.mjs', ['src/gb-blocks.mjs', 'text/javascript']);
   staticRoutes.set('/vendor/yaml/yaml.mjs', ['vendor/yaml/yaml.mjs', 'text/javascript']);
@@ -166,7 +167,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
       const shell = staticPath === '/' || staticPath === '/examples' || staticPath === '/examples/';
       // Only the import worker can make arbitrary public HTTPS reads, not the page or server.
       const workerPolicy = "default-src 'none'; script-src 'self'; connect-src https:";
-      res.setHeader('Content-Security-Policy', staticPath === '/url-markdown-worker.mjs' ? workerPolicy : shell ? appShellCsp : pageCsp(analytics, { callback: staticPath === '/onedrive-callback.html' }));
+      res.setHeader('Content-Security-Policy', ['/url-markdown-worker.mjs','/external-image-worker.mjs'].includes(staticPath) ? workerPolicy : shell ? appShellCsp : pageCsp(analytics, { callback: staticPath === '/onedrive-callback.html' }));
       const port = server.address()?.port;
       if (!publicHost) {
         // 本地模式：仅信任回环地址，Host 与 Origin 都必须匹配本机。
@@ -253,11 +254,11 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
       const printing = req.url === '/api/render' && body?.printDocument === true;
       const exportCheck = req.url === '/api/resolve' && body?.checkExport === true;
       const input = printing || exportCheck ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== (printing ? 'printDocument' : 'checkExport'))) : body;
-      const { md, opts, filename, allowFontFallback, type, effective, policy, authorDiagnostics, parsedFrontmatter, resetOptions, imageAssets } = resolveWebInput(input, { autoPreview: req.url === '/api/preview' });
+      const { md, opts, filename, allowFontFallback, type, effective, policy, authorDiagnostics, parsedFrontmatter, resetOptions, imageAssets, imageFailures } = resolveWebInput(input, { autoPreview: req.url === '/api/preview' });
       if (req.url === '/api/resolve') {
         if (exportCheck) {
-          const rendered = await render(md, opts, {webSafe:true, parsedFrontmatter, imageAssets});
-          json(200, {layoutDiagnostics:rendered.layoutDiagnostics, authorDiagnostics});
+          const rendered = await render(md, opts, {webSafe:true, parsedFrontmatter, imageAssets, imageFailures});
+          json(200, {layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures, authorDiagnostics});
         } else json(200, { type, policy, authorDiagnostics });
         return;
       }
@@ -268,19 +269,19 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
         else req.once('aborted', abortOnDisconnect);
         res.once('close', abortOnDisconnect);
         try {
-          const rendered = await render(md, opts, { webSafe: true, formatProvenance: !printing, signal:controller.signal, parsedFrontmatter, imageAssets });
+          const rendered = await render(md, opts, { webSafe: true, formatProvenance: !printing, signal:controller.signal, parsedFrontmatter, imageAssets, imageFailures });
           controller.signal.throwIfAborted();
           const source = printing ? (rendered.pagedHtml || rendered.html) : attachSourcePositions(rendered.pagedHtml, md, {type:rendered.type,referenceKeys:rendered.referenceKeys,referenceTargets:rendered.referenceTargets});
           const html = await webDocument(printing && allowFontFallback ? withGbFontFallback(source) : source, !printing, rendered.type, controller.signal);
           controller.signal.throwIfAborted();
-          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics });
+          json(200, { html, formatSourceIds:rendered.formatSourceIds, type:rendered.type, policy:policyForType(rendered.type, effective), effective, resetOptions, authorDiagnostics, layoutDiagnostics:rendered.layoutDiagnostics, localImageFailures:rendered.localImageFailures });
         } finally {
           req.off('aborted', abortOnDisconnect);
           res.off('close', abortOnDisconnect);
         }
         return;
       }
-      const rendered = await render(md, opts, { webSafe: true, parsedFrontmatter, imageAssets });
+      const rendered = await render(md, opts, { webSafe: true, parsedFrontmatter, imageAssets, imageFailures });
       const pdf = await pdfTask(await webDocument(allowFontFallback ? withGbFontFallback(rendered.html) : rendered.html, false, rendered.type), rendered.printOptions);
       // 与 Markdown 下载共用同一命名：客户端提交的 filename 优先（共享浏览器时间戳），
       // 否则服务端按同一 helper 从正文推导，保证直接调用 API 的命名同样合理。

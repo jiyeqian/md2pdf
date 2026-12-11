@@ -5,6 +5,7 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { gbFontDiagnostic } from './gb-fonts.mjs';
+import { canDecodeImageBitmap } from './external-images.mjs';
 import { pathToFileURL } from 'node:url';
 let _WS;
 async function getWSClass() {
@@ -113,6 +114,21 @@ export class Chrome {
       try { this.ws.send(JSON.stringify({ id, method, params })); }
       catch (e) { clearTimeout(timer); this.pending.delete(id); rej(e); }
     });
+  }
+  async decodeImage(bytes, mime) {
+    // Do not use the preceding document's script context or make a browser request.
+    const {frameTree} = await this.send('Page.getFrameTree');
+    const {executionContextId} = await this.send('Page.createIsolatedWorld', {
+      frameId:frameTree.frame.id, worldName:'md2pdf-image-decoder'
+    });
+    const base64 = bytes.toString('base64');
+    const {result, exceptionDetails} = await this.send('Runtime.evaluate', {
+      contextId:executionContextId, awaitPromise:true, returnByValue:true,
+      expression:'(' + canDecodeImageBitmap.toString() + ')(new Blob([Uint8Array.from(atob(' +
+        JSON.stringify(base64) + '), c => c.charCodeAt(0))], {type:' + JSON.stringify(mime) + '}))'
+    });
+    if (exceptionDetails || typeof result?.value !== 'boolean') throw new Error('Chrome 图片解码器未能返回结果。');
+    return result.value;
   }
   async print(htmlPath, opts) {
     return this.printURL(pathToFileURL(htmlPath).href, opts);

@@ -7,11 +7,11 @@
 //     used to keep a pending insertion anchor correct while files are read.
 //
 // Behaviour:
-//   * Paste / drop / toolbar button accept PNG/JPEG/GIF/WebP only (<= 10 MB each;
-//     PDF/SVG rejected with a clear message). Files are encoded locally to full
+//   * Paste / drop / toolbar button accept PNG/JPEG/GIF/WebP (<= 10 MiB each) and
+//     validated static SVG (<= 1 MiB each); PDF is not an image. Files are encoded locally to full
 //     data URLs via FileReader — this module uploads nothing.
-//   * Inserted as an independent paragraph ![说明 {#fig:image-N}](data:...); the
-//     image-N id is unique across the whole document. One transaction => one undo.
+//   * Inserted as an independent paragraph ![说明 {#fig:figure-N}](data:...); the
+//     figure-N id is unique across the whole document. One transaction => one undo.
 //   * Images larger than 2 MB open an accessible <dialog>: keep original (default),
 //     compress, or cancel. Never silently compressed.
 //   * Plain-text paste keeps its default behaviour (files.length === 0 => false).
@@ -32,7 +32,7 @@
   const MAX_IMAGE_BYTES = 10 * 1024 * 1024;   // hard per-image limit
   const LARGE_IMAGE_BYTES = 2 * 1024 * 1024;  // prompt threshold (never auto-compress)
   const FOLD_THRESHOLD = 0;                   // fold every embedded image data URL
-  const SUPPORTED_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  const SUPPORTED_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
   const EXT_MIME = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg',
     gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', svg: 'image/svg+xml',
@@ -55,21 +55,16 @@
     let type = file && file.type ? String(file.type).toLowerCase() : '';
     const size = file && Number.isFinite(file.size) ? file.size : 0;
     const ext = fileExt(name);
-    if (!type && ext && EXT_MIME[ext]) type = EXT_MIME[ext];
+    if ((!type || type === 'application/octet-stream') && ext && EXT_MIME[ext]) type = EXT_MIME[ext];
     const out = { ok: false, code: '', message: '', kind: '', mime: type, size: size, large: size > LARGE_IMAGE_BYTES, animated: false };
     if (type === 'application/pdf' || ext === 'pdf') {
       out.code = 'pdf'; out.kind = 'pdf';
       out.message = 'PDF 文件无法作为图片插入，请先转换为 PNG / JPEG 图片再试。';
       return out;
     }
-    if (type === 'image/svg+xml' || ext === 'svg') {
-      out.code = 'svg'; out.kind = 'svg';
-      out.message = 'SVG 为矢量格式，暂不支持本地编码，请改用 PNG / JPEG / GIF / WebP。';
-      return out;
-    }
     if (SUPPORTED_MIME.indexOf(type) === -1) {
       out.code = 'unsupported'; out.kind = 'unsupported';
-      out.message = '不支持的格式：' + (type || (ext ? '.' + ext : '未知')) + '（仅支持 PNG / JPEG / GIF / WebP）。';
+      out.message = '不支持的格式：' + (type || (ext ? '.' + ext : '未知')) + '（仅支持 PNG / JPEG / GIF / WebP / SVG）。';
       return out;
     }
     if (size > MAX_IMAGE_BYTES) {
@@ -83,33 +78,53 @@
     return out;
   }
 
-  const GENERIC_NAME = /^(image|img|screenshot|screen[-_ ]?shot|pasted|clipboard|blob|untitled|clipboardimage|截图|屏幕快照|未命名)/i;
+  const LAST_EXTENSION = /\.[A-Za-z0-9]+$/;
 
-  // Caption for the alt text: basename without extension, safely escaped so it
-  // cannot break the ![alt {#fig:id}](...) syntax. Screenshots/generic names => 截图.
+  // Derive a caption once, then remove characters that could break the alt syntax.
+  function captionFromBasename(name) {
+    const stem = name.replace(LAST_EXTENSION, '')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/[\[\](){}<>\x60*|#~^\\!/]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return Array.from(stem).slice(0, 60).join('').trim() || '图片';
+  }
+
   function sanitizeCaption(name) {
-    let base = String(name == null ? '' : name);
-    base = base.split(/[\\/]/).pop() || '';
-    base = base.replace(/\.[A-Za-z0-9]+$/, '');
-    base = base.replace(/[\u0000-\u001f\u007f]/g, ' ');
-    base = base.replace(/[\[\](){}<>\x60*|#~^\\!]/g, ' ');
-    base = base.replace(/\s+/g, ' ').trim();
-    if (!base || GENERIC_NAME.test(base) || /^[\d\s]+$/.test(base)) return '截图';
-    return base.slice(0, 60).trim() || '截图';
+    return captionFromBasename(String(name ?? '').split(/[\\/]/).pop() || '');
   }
 
-  // Next free {#fig:image-N} id, scanning the whole document for uniqueness.
-  function nextImageId(text) {
-    const src = typeof text === 'string' ? text : '';
-    const re = /\{#fig:image-(\d+)\}/g;
-    let max = 0, m;
-    while ((m = re.exec(src)) !== null) { const n = Number(m[1]); if (n > max) max = n; }
-    return 'image-' + (max + 1);
+  function linkImageCaption(url) {
+    try {
+      const parsed = new URL(url);
+      if (!/^https?:$/.test(parsed.protocol)) return '图片';
+      const filename = decodeURIComponent(parsed.pathname.split('/').pop() || '');
+      return captionFromBasename(LAST_EXTENSION.test(filename) ? filename : '');
+    } catch { return '图片'; }
   }
+
+  // Local, linked and Mermaid figures share a sequence with legacy image-N labels.
+  function nextFigureNumber(text, reserved = []) {
+    const re = /\{#fig:(?:figure|image)-(\d+)\}/g;
+    let max = 0n, m;
+    while ((m = re.exec(typeof text === 'string' ? text : '')) !== null) {
+      const n = BigInt(m[1]);
+      if (n > max) max = n;
+    }
+    for (const id of reserved) {
+      const match = /^fig:(?:figure|image)-(\d+)$/.exec(id);
+      if (match) {
+        const n = BigInt(match[1]);
+        if (n > max) max = n;
+      }
+    }
+    return max + 1n;
+  }
+
+  function nextFigureId(text, reserved) { return 'figure-' + nextFigureNumber(text, reserved); }
 
   function buildImageBlock(image) {
-    const caption = sanitizeCaption(image && image.caption);
-    const id = image && image.id ? String(image.id) : 'image-1';
+    const caption = image?.linked ? linkImageCaption(image.url) : sanitizeCaption(image?.caption);
+    const id = image && image.id ? String(image.id) : 'figure-1';
     const url = image && image.url != null ? String(image.url) : '';
     return '![' + caption + ' {#fig:' + id + '}](' + url + ')';
   }
@@ -135,18 +150,27 @@
     const to = clampInt(opts.to === undefined || opts.to === null ? from : opts.to, from, text.length);
     const images = Array.isArray(opts.images) ? opts.images.filter(Boolean) : [];
     if (!images.length) return { insert: '', selection: from, ids: [], count: 0 };
-    const re = /\{#fig:image-(\d+)\}/g;
-    let max = 0, m;
-    while ((m = re.exec(text)) !== null) { const n = Number(m[1]); if (n > max) max = n; }
+    let number = nextFigureNumber(text, opts.reserved);
     const ids = [];
     const blocks = [];
     for (const image of images) {
-      const id = 'image-' + (++max);
+      const id = 'figure-' + number++;
       ids.push(id);
-      blocks.push(buildImageBlock({ caption: image.caption, id: id, url: image.url }));
+      blocks.push(buildImageBlock({ ...image, id }));
     }
     const insert = gapBefore(text, from) + blocks.join('\n\n') + gapAfter(text, to);
     return { insert: insert, selection: from + insert.length, ids: ids, count: images.length };
+  }
+
+  function planImageLink(text, from, to, reserved) {
+    const url = 'https://md2pdf.qianjiye.de/icons/app-180.png';
+    const plan = planImageInsertion({text, from, to, reserved, images:[{linked:true, url}]});
+    const start = from + plan.insert.indexOf(url);
+    const caption = linkImageCaption(url);
+    const captionFrom = from + plan.insert.indexOf('![') + 2;
+    const captionTo = captionFrom + caption.length;
+    return {insert:plan.insert, anchor:start, head:start+url.length, captionFrom, captionTo,
+      original:plan.insert.slice(captionFrom-from,start+url.length+1-from)};
   }
 
   const DATA_URL_RE = /data:image\/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g;
@@ -211,9 +235,11 @@
     SUPPORTED_MIME: SUPPORTED_MIME,
     classifyFile: classifyFile,
     sanitizeCaption: sanitizeCaption,
-    nextImageId: nextImageId,
+    linkImageCaption: linkImageCaption,
+    nextFigureId: nextFigureId,
     buildImageBlock: buildImageBlock,
     planImageInsertion: planImageInsertion,
+    planImageLink: planImageLink,
     findFoldRanges: findFoldRanges,
     foldPlaceholder: foldPlaceholder,
     gapBefore: gapBefore,
@@ -234,7 +260,6 @@
   const H = global.mdEditorImageHelpers;
   let doc = null;
   let picker = null;
-  let toolbarMounted = false;
 
   function fileName(file) { return file && file.name ? String(file.name) : '图片'; }
   function formatSize(bytes) {
@@ -316,6 +341,16 @@
     } catch (error) {
       return false;
     }
+  }
+
+  async function checkedSvg(file) {
+    const { validateSvg, SVG_MIME } = await import('../src/svg-images.mjs');
+    const { imageData, imageFailureText, canDecodeImageBitmap } = await import('../src/external-images.mjs');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try { validateSvg(bytes); }
+    catch (error) { return {message:imageFailureText(error.message)}; }
+    if (!await canDecodeImageBitmap(new Blob([bytes],{type:SVG_MIME}))) return {message:imageFailureText('decode')};
+    return {url:imageData(bytes,SVG_MIME)};
   }
 
   // Only used when the user explicitly chooses 压缩 in the large-image dialog.
@@ -450,6 +485,12 @@
       for (const item of accepted) {
         const file = item.file;
         const verdict = item.verdict;
+        if (verdict.mime === 'image/svg+xml') {
+          const svg = await checkedSvg(file);
+          if (svg.url) images.push({caption:file.name,url:svg.url});
+          else { rejected++; notes.push(fileName(file) + '：' + svg.message); }
+          continue;
+        }
         if (!(await canDecode(file))) {
           rejected++;
           notes.push(fileName(file) + '：无法解码（文件可能已损坏），未插入');
@@ -471,12 +512,17 @@
             }
           }
         }
-        images.push({ caption: H.sanitizeCaption(file.name), url: url });
+        images.push({ caption: file.name, url: url });
       }
+      if (!images.length && !reset) { setStatus(notes.join(' '), rejected > 0); return; }
+      // Read the live draft after file decoding and after the scanner loads;
+      // references typed while decoding are part of the occupied sequence too.
+      const scanRefs = !reset && api.getValue().includes('\\ref{')
+        ? (await import('./editor-analysis.mjs')).numberedReferenceIds : null;
       if (reset) { setStatus('文档已切换，图片未插入，请重试。', true); return; }
-      if (!images.length) { setStatus(notes.join(' '), false); return; }
 
-      const plan = H.planImageInsertion({ text: api.getValue(), from: from, to: to, images: images });
+      const text = api.getValue();
+      const plan = H.planImageInsertion({ text, from, to, reserved:scanRefs?.(text), images });
       if (!plan.insert) return;
       api.replaceRange(from, to, plan.insert, plan.selection); // one transaction => one undo step
       api.focus();
@@ -531,15 +577,21 @@
         image.alt = '';
         image.hidden = true;
         button.append(label, image);
-        button.addEventListener('click', function (event) {
+        button.addEventListener('click', async function (event) {
           event.preventDefault();
           event.stopPropagation();
           const expanded = button.getAttribute('aria-expanded') === 'true';
           button.setAttribute('aria-expanded', String(!expanded));
           button.setAttribute('aria-label', expanded ? '展开图片缩略图' : '收起图片缩略图');
           label.textContent = expanded ? '图片 ▸' : '图片 ▾';
-          if (!expanded && !image.src) image.src = this.url;
-          image.hidden = expanded;
+          if (!expanded && !image.src) {
+            if (H.dataUrlMime(this.url) === 'image/svg+xml') {
+              const { svgDataFailure } = await import('../src/svg-images.mjs');
+              if (svgDataFailure(this.url)) { label.textContent = '图片未加载'; return; }
+            }
+            image.src = this.url;
+          }
+          image.hidden = button.getAttribute('aria-expanded') !== 'true';
         }.bind(this));
         button.addEventListener('keydown', function (event) {
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); button.click(); }
@@ -628,84 +680,41 @@
     return picker;
   }
 
-  // Compact line-art SVG icon (same style as the workspace toolbar icons).
-  function imageIcon() {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = doc.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'md-wt-icon');
-    svg.setAttribute('viewBox', '0 0 20 20');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    const shapes = [
-      { rect: [4.2, 5, 11.6, 10], rx: 1.8 },
-      { circle: [7.8, 8.6, 1.3] },
-      { d: 'M5 14.6l3.2-3.4 2.4 2.3 3-3.4 1.2 1.3' },
-    ];
-    for (const shape of shapes) {
-      let node;
-      if (shape.circle) {
-        node = doc.createElementNS(NS, 'circle');
-        node.setAttribute('cx', shape.circle[0]);
-        node.setAttribute('cy', shape.circle[1]);
-        node.setAttribute('r', shape.circle[2]);
-      } else if (shape.rect) {
-        node = doc.createElementNS(NS, 'rect');
-        node.setAttribute('x', shape.rect[0]);
-        node.setAttribute('y', shape.rect[1]);
-        node.setAttribute('width', shape.rect[2]);
-        node.setAttribute('height', shape.rect[3]);
-        if (shape.rx != null) node.setAttribute('rx', shape.rx);
-      } else {
-        node = doc.createElementNS(NS, 'path');
-        node.setAttribute('d', shape.d);
-      }
-      node.setAttribute('fill', 'none');
-      node.setAttribute('stroke', 'currentColor');
-      node.setAttribute('stroke-width', '1.4');
-      node.setAttribute('stroke-linecap', 'round');
-      node.setAttribute('stroke-linejoin', 'round');
-      svg.appendChild(node);
-    }
-    return svg;
-  }
-
-  // Mount the icon button into the insert group's mount point (or the toolbar
-  // itself as a fallback). Only appearance/mounting changes here; the picker
-  // and the whole insertion pipeline below are untouched.
-  function installToolbarButton(container) {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'md-wt-button md-image-insert';
-    // Keep the dynamically mounted button in its group's arrow-key navigation.
-    button.tabIndex = container.closest('[role="group"]') ? -1 : 0;
-    button.setAttribute('aria-label', '图片');
-    button.title = '图片';
-    button.appendChild(imageIcon());
-    button.addEventListener('click', function () { ensurePicker().click(); });
-    container.append(button);
-  }
-
-  // Mount the button into the *visible* workspace toolbar. It is built
-  // by editor-workspace.js which may run after this module, so wait for it once.
-  function mountControls() {
-    if (toolbarMounted) return true;
-    const toolbar = doc.querySelector('.md-wt-toolbar');
-    if (!toolbar) return false;
-    toolbarMounted = true;
-    const mount = toolbar.querySelector('[data-md-wt-mount="images"]') || toolbar;
-    installToolbarButton(mount);
+  function openPicker() {
+    ensurePicker().click();
     return true;
   }
 
-  function waitForToolbar() {
-    if (mountControls()) return;
-    if (typeof global.MutationObserver !== 'function') return;
-    const root = doc.documentElement || doc.body;
-    if (!root) return;
-    const observer = new global.MutationObserver(function () {
-      if (mountControls()) observer.disconnect();
+  // Only the next edit which replaces the freshly inserted selected URL can
+  // update its generated title. Never scan or rewrite captions in old drafts.
+  let pendingLink = null;
+  function replaceGeneratedCaption(tr) {
+    if (!pendingLink || !tr.docChanged) return tr;
+    const {anchor,head,captionFrom,captionTo,original} = pendingLink;
+    pendingLink = null;
+    const selection = tr.startState.selection.main;
+    if (selection.from !== anchor || selection.to !== head ||
+        tr.startState.doc.sliceString(captionFrom,head+1) !== original) return tr;
+    let url = '', edits = 0;
+    tr.changes.iterChanges((from,to,_a,_b,inserted)=>{
+      edits++;
+      if (from === anchor && to === head) url = inserted.toString();
     });
-    observer.observe(root, { childList: true, subtree: true });
+    if (edits !== 1 || !/^https?:\/\/[^\s<>]+$/i.test(url)) return tr;
+    const insert = linkImageCaption(url);
+    if (tr.startState.doc.sliceString(captionFrom,captionTo) === insert) return tr;
+    return [tr,{changes:{from:captionFrom,to:captionTo,insert},sequential:true}];
+  }
+
+  function insertLink(range, reserved) {
+    const editor = global.mdEditor;
+    if (!editor?.__mounted) return false;
+    const {from,to} = range || editor.getSelection();
+    const plan = H.planImageLink(editor.getValue(), from, to, reserved);
+    editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head);
+    pendingLink = plan;
+    editor.focus();
+    return true;
   }
 
   function boot() {
@@ -721,7 +730,9 @@
     api.addExtension(extensions.foldPlugin);
     api.addExtension(extensions.atomicImages);
     api.addExtension(extensions.interactionExtension);
-    waitForToolbar();
+    api.addExtension(Vend.EditorState.transactionFilter.of(replaceGeneratedCaption));
+    doc.addEventListener('md-editor-reset', () => { pendingLink = null; });
+    global.mdEditorImages = {openPicker, insertLink};
     ensurePicker();
   }
 

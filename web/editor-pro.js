@@ -15,11 +15,13 @@ import { appFetch } from './runtime-request.mjs';
 
 import { installQuickActions, protectedRanges } from './editor-quick-actions.mjs';
 import { Lexer } from '../vendor/marked.esm.js';
+import { scanFootnotes } from './editor-doi-helpers.mjs';
 
 import {
   analyzeMarkdown,
   renderSnippet,
   provideCompletions,
+  numberedReferenceIds,
 } from './editor-analysis.mjs';
 
 const MAX_OUTLINE = 150;        // 大纲最多渲染条目
@@ -33,16 +35,17 @@ const TYPE_LABELS = {
 };
 
 // 片段：插入时的可选默认占位值与插入后要选中的占位正文。
+const MERMAID_CAPTION = 'Mermaid 图表';
 const BLOCK_VALUES = {
   table: { title: '表格标题' },
-  figure: { title: '图题' },
+  figure: { title: MERMAID_CAPTION },
   'gb-scope': { subject: '本文件规定的对象' },
   'gb-terms': { title: '术语', definition: '术语定义' },
   'gb-appendix': { letter: 'A', title: '附录标题', content: '附录内容' },
   skill: { title: '命令名' },
 };
 const BLOCK_SELECT = {
-  table: '表格标题', figure: '图题', 'gb-scope': '本文件规定的对象',
+  table: '表格标题', figure: MERMAID_CAPTION, 'gb-scope': '本文件规定的对象',
   'gb-terms': '术语', 'gb-appendix': '附录标题', skill: '命令名', formula: null,
 };
 
@@ -246,15 +249,27 @@ function insertReference(mode) {
 
 function insertBlock(name, sel) {
   const editor = getApi();
-  const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, { taken: collectTaken() });
-  editor.replaceRange(sel.from, sel.to, rendered.text);
+  const options = { taken: collectTaken() };
+  const numberedBlock = ['figure', 'formula', 'table'].includes(name);
+  const displayBlock = numberedBlock ? window.mdEditorImageHelpers : null;
+  const source = numberedBlock ? editor.getValue() : '';
+  const reserved = numberedReferenceIds(source);
+  for (const id of reserved) options.taken.add(id);
+  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextFigureId(source, reserved);
+  const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, options);
+  const leading = displayBlock ? displayBlock.gapBefore(source, sel.from) : '';
+  const insertion = displayBlock
+    ? leading + rendered.text.trimEnd() + displayBlock.gapAfter(source, sel.to)
+    : rendered.text;
+  editor.replaceRange(sel.from, sel.to, insertion);
   const body = BLOCK_SELECT[name];
   if (body) {
-    const at = rendered.text.indexOf(body);
+    const at = insertion.indexOf(body);
     if (at >= 0) selectRange(sel.from + at, sel.from + at + body.length);
     else selectRange(sel.from, sel.from);
   } else {
-    selectRange(sel.from, sel.from);
+    const start = sel.from + leading.length;
+    selectRange(start, start);
   }
 }
 
@@ -273,12 +288,12 @@ function insertCodeBlock(sel) {
 // 脚注 / 参考文献：光标处插入引用，文末追加定义，不覆盖既有文本。
 function insertDefinition(name, sel, bodyText) {
   const editor = getApi();
-  const rendered = renderSnippet(name, name === 'footnote' ? { note: bodyText } : {}, { taken: collectTaken() });
+  const before = editor.getValue();
+  const rendered = renderSnippet(name, name === 'footnote' ? { note: bodyText } : {}, { taken: scanFootnotes(before).taken });
   const parts = rendered.text.split('\n\n');
   const reference = parts[0].replace(/\s+$/, '') + ' ';
   const definition = parts.slice(1).join('\n\n').replace(/\n?$/, '\n');
 
-  const before = editor.getValue();
   const atRef = sel.to;
   const after = before.slice(0, atRef) + reference + before.slice(atRef);
   const prefix = after.endsWith('\n\n') ? '' : after.endsWith('\n') ? '\n' : '\n\n';
@@ -401,9 +416,11 @@ function insertPagebreak(sel) {
   selectRange(cursor, cursor);
 }
 
-function insert(name) {
+function insert(name, range) {
   const editor = getApi();
   if (!editor || typeof name !== 'string') return false;
+  if (name === 'image') return window.mdEditorImages?.openPicker() ?? false;
+  if (name === 'image-link') return window.mdEditorImages?.insertLink(range, numberedReferenceIds(editor.getValue())) ?? false;
   const sel = editor.getSelection();
   try {
     switch (name) {

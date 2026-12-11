@@ -10,7 +10,7 @@ test('mixed blocks are normalized and one-line source does not offer block edits
 test('protected regions suppress actions, including crossed and unclosed fences',()=>{for(const input of ['---\ntitle: a\n---\nx','```js\nx\n```\ny','$$\nx\n$$\ny','~~~\nx']){assert.equal(isProtected(input,1),true);assert.deepEqual(selectionActions(input,0,input.length),[]);}assert.equal(isProtected('x\n```\na\n```\ny',0),false);});
 
 test('slash commands use scoped triggers and exact replacement spans',()=>{
-  for(const text of ['/r','  /r']) assert.deepEqual(slashActions(text,text.length),{from:text.length-2,actions:['table','image','figure']});
+  for(const text of ['/r','  /r']) assert.deepEqual(slashActions(text,text.length),{from:text.length-2,actions:['table','image','image-link','figure']});
   for(const text of ['/b','正文/b','正文/b后续']) {const pos=text.indexOf('/b')+2;assert.deepEqual(slashActions(text,pos),{from:pos-2,actions:['footnote','bibliography','doi']});}
   for(const text of ['正文/r','/m','/more','/book','```\n/b','---\n/b\n---','$$\n/m\n$$']) assert.equal(slashActions(text,text.includes('\n')?text.indexOf('/')+2:text.length),null);
 });
@@ -92,5 +92,13 @@ test('unformatted selection on a line with preview tags gets Markdown markers',(
     const out=edit(source,start,start+3,action);
     assert.equal(out.text,`<${tag}>a</${tag}> ${mark}xyz${mark}`);
     assert.equal(out.text.slice(out.from,out.to),'xyz');
+  }
+});
+
+test('selected image destinations suppress the formatting popup without changing ordinary links',()=>{
+  for(const url of ['https://md2pdf.qianjiye.de/icons/app-180.png','https://example.org/other.png']) {
+    const text='![网络图片 {#fig:image-1}]('+url+')', from=text.indexOf('https://');
+    assert.deepEqual(selectionActions(text,from,text.length-1),[]);
+    assert.equal(selectionActions(text.slice(1),from-1,text.length-2)[0],'link');
   }
 });

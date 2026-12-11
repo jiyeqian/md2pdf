@@ -1,3 +1,5 @@
+import { scanFootnotes, planCitation, applyChanges } from '../web/editor-doi-helpers.mjs';
+import { numberedReferenceIds } from '../web/editor-analysis.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { Lexer } from '../vendor/marked.esm.js';
@@ -305,14 +307,66 @@ test('renderSnippet：ID 为 ASCII 安全串，重复插入互不冲突', () => 
   assert.deepEqual(ids.slice(0, 3), ['fig:robot-arm', 'fig:robot-arm-2', 'fig:robot-arm-3']);
 });
 
+test('Mermaid 片段接受共用图片 ID 并保留可引用的图题', () => {
+  const { text, id } = renderSnippet('figure', { title: 'Mermaid 图表' }, { idBase: 'figure-3' });
+  assert.equal(id, 'fig:figure-3');
+  assert.ok(text.startsWith('图：Mermaid 图表 {#fig:figure-3}\n\n'));
+  const result = analyzeMarkdown(text);
+  assert.equal(result.figures[0].id, id);
+  assert.equal(result.figures[0].title, 'Mermaid 图表');
+});
+
 test('公式片段：唯一 \\label，不追加自动引用句，回灌解析器无缺失诊断', () => {
   const { text, id } = renderSnippet('formula');
+  assert.equal(id, 'eq:equation-1');
   assert.ok(text.includes('\\label{' + id + '}'));
   assert.ok(!text.includes('\\eqref{'), '不应自动追加 \\eqref 引用句');
   assert.ok(!text.includes('如式'), '不应自动生成「如式 … 所示」句子');
   const r = analyzeMarkdown(text);
   assert.deepEqual(r.equations.map((e) => e.id), [id]);
   assert.deepEqual(codes(r), []);
+});
+
+test('公式编号从 1 开始、跳过已有最大编号，并与图片或旧式标签分开', () => {
+  const next = taken => renderSnippet('formula', {}, { taken }).id;
+  assert.equal(next(new Set(['eq:formula', 'eq:custom-9', 'fig:image-15'])), 'eq:equation-1');
+  assert.equal(next(['eq:equation-1','eq:formula-3','eq:equation-3-2']), 'eq:equation-4');
+  assert.equal(next(['eq:formula-2','eq:equation-5']), 'eq:equation-6');
+  assert.equal(next(['eq:formula-9007199254740992']), 'eq:equation-9007199254740993');
+});
+
+test('分配编号时保留正文的悬空引用，但不计算代码或不匹配的引用命令', () => {
+  const tick = String.fromCharCode(96);
+  const source = [
+    '---', String.raw`title: '\ref{fig:figure-90}'`, '---', '',
+    String.raw`见 \ref{fig:image-5} 和 \eqref{eq:formula-7}。`, '',
+    String.raw`- 列表中的 \ref{tab:table-4}`, '',
+    String.raw`[^note]: \ref{fig:figure-6}`, '',
+    tick + String.raw`\ref{fig:figure-91}` + tick, '',
+    FENCE + 'md', String.raw`\eqref{eq:equation-92}`, FENCE, '',
+    '    ' + String.raw`\ref{tab:table-93}`, '',
+    String.raw`\\ref{fig:figure-94} \eqref{tab:table-95} \ref{eq:equation-96}`,
+  ].join('\n');
+  const reserved = numberedReferenceIds(source);
+  assert.deepEqual([...reserved], ['fig:image-5','eq:formula-7','tab:table-4','fig:figure-6']);
+  assert.equal(renderSnippet('formula', {}, {taken:reserved}).id,'eq:equation-8');
+  assert.equal(renderSnippet('table', {}, {taken:reserved}).id,'tab:table-5');
+  const diagnostics = analyzeMarkdown(source).diagnostics;
+  assert.ok(diagnostics.some(d => d.code === 'missing-target' && d.id === 'fig:image-5'));
+});
+
+test('普通、BibTeX 和 DOI 共享 ref-N 序列，保留已有正文引用', () => {
+  let md = '未定义的旧引用 [^ref-5]；代码 `[^ref-99]`。';
+  for (const [kind, expected] of [['footnote', 'ref-6'], ['bibliography','ref-7']]) {
+    const result = renderSnippet(kind, {}, {taken:scanFootnotes(md).taken});
+    assert.equal(result.id,expected);
+    md += '\n\n'+result.text;
+  }
+  const result = planCitation({markdown:md, at:0, doi:'10.1000/example', bibtex:'@article{originalKey, doi={10.1000/example}}'});
+  assert.equal(result.id,'ref-8');
+  const out = applyChanges(md,result.changes);
+  assert.match(out, /\[\^ref-8\]: @article\{originalKey,/);
+  assert.match(out, /旧引用 \[\^ref-5\]/);
 });
 
 test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断', () => {
@@ -323,6 +377,8 @@ test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断',
   assert.deepEqual(codes(r1), ['missing-bibliography']);
 
   const tb = renderSnippet('table', { title: '指标' });
+  assert.equal(tb.id, 'tab:table-1');
+  assert.equal(renderSnippet('table', {title:'附表'}, {taken:['tab:old','tab:table-5','eq:formula-9']}).id, 'tab:table-6');
   const r2 = analyzeMarkdown(tb.text);
   assert.deepEqual(r2.tables.map((t) => t.id), [tb.id]);
   assert.deepEqual(codes(r2), []);
@@ -492,7 +548,8 @@ test('引用插入展示已有候选；无候选保留空引用并提示', () =>
     const sandbox = {
       getApi: () => ({ getValue: () => '', getSelection: () => ({ from: 0, to: 0 }), replaceRange: (a, b, text) => { inserted = text; }, startCompletion: () => { opened++; } }),
       analyzeValue: () => ({}), analyzeAndCache: () => ({}), provideCompletions: () => ({ options: candidates ? [{ label: 'existing' }] : [] }),
-      selectRange: (a, b) => { selection = [a, b]; }, document: { getElementById: () => status },
+      selectRange: (a, b) => { selection = [a, b]; },
+      window: { mdStatus: { set: (_source, _key, text) => { status.textContent = text; } } },
     };
     vm.runInNewContext(fn + `\n;insertReference('${mode}');`, sandbox);
     const open = mode === 'noteref' ? '[^' : '\\' + mode + '{';

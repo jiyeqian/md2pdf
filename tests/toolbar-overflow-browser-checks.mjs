@@ -136,6 +136,21 @@ try {
     const expected = edge==='right' ? reference.at(-1).right : reference[0].left;
     assert.ok(Math.abs(actual-expected)<1, JSON.stringify(narrowRows));
   }
+  const chartTrigger='.md-wt-overflow-open [aria-controls="md-wt-chart-menu"]';
+  await evaluate('document.querySelector('+JSON.stringify(chartTrigger)+').click()');
+  await new Promise(resolve=>setTimeout(resolve,180));
+  const chartGeometry=await evaluate('(()=>{'+
+    'const menu=document.querySelector("#md-wt-chart-menu"),b=menu.getBoundingClientRect(),first=document.querySelector(".md-wt-toolbar .md-wt-overflow-background").getBoundingClientRect();'+
+    'return {shown:!menu.hidden,left:b.left,right:b.right,top:b.top,bottom:b.bottom,parentTop:first.top,parentBottom:first.bottom,'+
+    'items:[...menu.querySelectorAll("button")].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,name:e.getAttribute("aria-label"),text:e.textContent,svg:e.querySelector("svg").childElementCount};})};})()');
+  assert.ok(chartGeometry.shown && chartGeometry.left>=0 && chartGeometry.right<=120,JSON.stringify(chartGeometry));
+  assert.ok(chartGeometry.top>=chartGeometry.parentBottom || chartGeometry.bottom<=chartGeometry.parentTop,JSON.stringify(chartGeometry));
+  assert.deepEqual(chartGeometry.items.map(i=>i.name),['本地图片','图片链接','Mermaid 图表']);
+  assert.ok(chartGeometry.items.every(i=>i.svg>0 && !i.text.trim() && i.width===i.height &&
+    i.left>=chartGeometry.left && i.right<=chartGeometry.right && i.top>=chartGeometry.top && i.bottom<=chartGeometry.bottom),JSON.stringify(chartGeometry));
+  await evaluate('document.querySelector('+JSON.stringify(chartTrigger)+').click()');
+  assert.equal(await evaluate('document.querySelector("#md-wt-chart-menu").hidden'),true);
+  assert.equal(await evaluate('document.querySelector(".md-wt-toolbar .md-wt-overflow-trigger").getAttribute("aria-expanded")'),'true');
   const academic = await evaluate(`(()=>{const item=document.querySelector('.md-wt-toolbar .md-wt-overflow-open [aria-label="插入参考文献"]');if(!item)return false;item.click();const menu=item.parentElement.querySelector('.md-wt-basic-menu');return !menu.hidden && [...menu.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).join(',')==='参考文献,BibTeX参考文献,DOI参考文献'})()`);
   assert.equal(academic,true,'overflowed bibliography submenu remains usable');
   const actualSubmenu = await evaluate(`(()=>{const panel=document.querySelector('.editor-panel').getBoundingClientRect(),menu=document.querySelector('.md-wt-toolbar .md-wt-overflow-open .md-wt-basic-menu:not([hidden])'),box=menu.getBoundingClientRect(),items=[...menu.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return {panel:{left:panel.left,right:panel.right},box:{left:box.left,right:box.right},rows:items.map(r=>r.top)}})()`);
@@ -150,6 +165,26 @@ try {
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1800,height:900,deviceScaleFactor:1,mobile:false});
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(await evaluate(`document.querySelector('.md-wt-toolbar .md-wt-overflow-trigger').hidden`),true);
+  // At full width compare the actual chart submenu against the existing reference submenu.
+  const chartButton='document.querySelector("[aria-controls=md-wt-chart-menu]")';
+  const refButton='document.querySelector("[aria-label=插入引用]")';
+  const currentMenu='document.querySelector(".md-wt-toolbar .md-wt-basic-menu:not([hidden])")';
+  const dimensions='Array.from('+currentMenu+'.querySelectorAll("button"),e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [r.width,r.height,s.borderRadius,s.padding,e.textContent]})';
+  await evaluate(refButton+'.click()');
+  const referenceDimensions=await evaluate(dimensions);
+  await evaluate(refButton+'.click();'+chartButton+'.click()');
+  assert.deepEqual(await evaluate(dimensions),referenceDimensions,'chart and reference submenus use the same rendered icon button style');
+  const chartFirst=await evaluate('(()=>{const r='+currentMenu+'.querySelector("button").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()');
+  // Wait for the existing popover entrance animation before sending a mouse event.
+  await new Promise(resolve=>setTimeout(resolve,150));
+  await move(chartFirst.x,chartFirst.y);
+  await wait('document.querySelector(".md-ui-tip")?.textContent==="本地图片"');
+  if(process.env.MD2PDF_CHART_SCREENSHOT) {
+    const clip=await evaluate('(()=>{const r='+currentMenu+'.getBoundingClientRect();return {x:Math.max(0,r.left-30+scrollX),y:Math.max(0,r.top-52+scrollY),width:240,height:135,scale:1}})()');
+    const result=await browser.send('Page.captureScreenshot',{format:'png',clip});
+    await writeFile(process.env.MD2PDF_CHART_SCREENSHOT,Buffer.from(result.data,'base64'));
+  }
+  await evaluate(chartButton+'.click()');
   await evaluate(`document.querySelector('.preview-toolbar').dataset.documentType='general'`);
   // Every preview popover stays open over its contents and closes when the pointer enters the preview iframe.
   for (const name of ['type','theme','toc','numbering','fontSize','margin','lineHeight']) {

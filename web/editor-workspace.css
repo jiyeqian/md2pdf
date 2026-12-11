@@ -61,7 +61,6 @@
   .md-wt-basic-menu .md-wt-menu-item { width: 28px; height: 28px; }
 }
 
-
 /* 固定紧凑的图标按钮：工具条内所有按钮尺寸一致，仅图标随颜色变化。
  * 「从模板创建」是 <a> 锚点，沿用同一外观（文字按钮语义，随 currentColor）。 */
 .md-wt-toolbar button,

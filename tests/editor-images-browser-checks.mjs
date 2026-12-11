@@ -86,7 +86,7 @@ try {
       const deadline = Date.now() + 5000;
       function check() {
         const value = mdEditor.getValue();
-        if (value.includes(${JSON.stringify(mode === 'paste' ? '{#fig:image-1}' : '{#fig:image-2}')})) {
+        if (value.includes(${JSON.stringify(mode === 'paste' ? '{#fig:figure-1}' : '{#fig:figure-2}')})) {
           requestAnimationFrame(() => requestAnimationFrame(() => resolve({ value, selection: mdEditor.getSelection(), focused: document.activeElement.classList.contains('cm-content'), visible: (() => { const cursor = document.querySelector('.cm-cursor'); const r = cursor?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })() })));
         } else if (Date.now() > deadline) reject(new Error('image insertion timed out'));
         else setTimeout(check, 20);
@@ -95,7 +95,7 @@ try {
     })`);
     assert.equal(result.value.slice(0, anchor), original.slice(0, anchor), `${mode}: prefix preserved`);
     assert.ok(result.value.endsWith(original.slice(anchor)), `${mode}: suffix preserved`);
-    assert.ok(result.selection.from > result.value.indexOf(')', result.value.indexOf(mode === 'paste' ? '{#fig:image-1}' : '{#fig:image-2}')), `${mode}: cursor follows last image`);
+    assert.ok(result.selection.from > result.value.indexOf(')', result.value.indexOf(mode === 'paste' ? '{#fig:figure-1}' : '{#fig:figure-2}')), `${mode}: cursor follows last image`);
     assert.ok(result.selection.from < result.value.length, `${mode}: cursor stays before remaining text`);
     assert.equal(result.selection.from, result.selection.to);
     assert.equal(result.focused, true, `${mode}: editor retains focus`);
@@ -117,13 +117,13 @@ try {
   const mapped = await evaluate(`new Promise((resolve, reject) => {
     const end = Date.now() + 5000;
     function check() { const value = mdEditor.getValue();
-      if (value.includes('{#fig:image-1}')) resolve({ value, selection: mdEditor.getSelection() });
+      if (value.includes('{#fig:figure-1}')) resolve({ value, selection: mdEditor.getSelection() });
       else if (Date.now() > end) reject(new Error('async insertion timed out')); else setTimeout(check, 20);
     } check();
   })`);
   assert.ok(mapped.value.startsWith('added before\n'));
   assert.ok(mapped.value.endsWith('TARGET\nafter'));
-  assert.ok(mapped.selection.from > mapped.value.indexOf('{#fig:image-1}') && mapped.selection.from <= mapped.value.indexOf('TARGET'));
+  assert.ok(mapped.selection.from > mapped.value.indexOf('{#fig:figure-1}') && mapped.selection.from <= mapped.value.indexOf('TARGET'));
   await evaluate(`window.createImageBitmap = window.originalImageBitmap`);
   console.log('Chromium: image fold, keyboard, thumbnail, small viewport, selections, editing, deletion and value roundtrip passed');
 } finally {

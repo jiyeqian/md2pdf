@@ -76,15 +76,16 @@ test('受支持格式通过，尺寸与类型可判定', () => {
   assert.equal(H.classifyFile({ name: 'b.JPG', type: '', size: 10 }).mime, 'image/jpeg');
 });
 
-test('PDF / SVG 被拒绝并给出清晰信息', () => {
+test('PDF 被拒绝；SVG 通过格式识别并交给共享校验', () => {
   const pdf = H.classifyFile({ name: 'doc.pdf', type: 'application/pdf', size: 100 });
   assert.equal(pdf.ok, false);
   assert.equal(pdf.code, 'pdf');
   assert.match(pdf.message, /PDF/);
   assert.equal(H.classifyFile({ name: 'c.PDF', type: '', size: 100 }).code, 'pdf');
   const svg = H.classifyFile({ name: 'i.svg', type: 'image/svg+xml', size: 100 });
-  assert.equal(svg.code, 'svg');
-  assert.match(svg.message, /SVG/);
+  assert.equal(svg.ok, true);
+  assert.equal(svg.mime, 'image/svg+xml');
+  assert.equal(H.classifyFile({ name: 'i.svg', type: '', size: 100 }).mime, 'image/svg+xml');
 });
 
 test('不支持的格式被拒绝', () => {
@@ -102,48 +103,57 @@ test('超过 10MB 拒绝，恰好 10MB 通过；2MB 阈值标记 large', () => {
   assert.equal(H.classifyFile({ name: 'x.png', type: 'image/png', size: 2 * MB + 1 }).large, true);
 });
 
-test('标题：文件名安全转义，截图/通用名回落', () => {
+test('标题：本地文件名和链接文件名只除最后一段后缀', () => {
   assert.equal(H.sanitizeCaption('photo.png'), 'photo');
   assert.equal(H.sanitizeCaption('/tmp/图 表.png'), '图 表');
   assert.equal(H.sanitizeCaption('C:\\Users\\x\\图表.png'), '图表');
   assert.equal(H.sanitizeCaption('a]b[c(d).png'), 'a b c d');
-  assert.equal(H.sanitizeCaption('image.png'), '截图');
-  assert.equal(H.sanitizeCaption('Screenshot 2024-01-01.png'), '截图');
-  assert.equal(H.sanitizeCaption(''), '截图');
+  assert.equal(H.sanitizeCaption('image.png'), 'image');
+  assert.equal(H.sanitizeCaption('Screenshot 2024-01-01.png'), 'Screenshot 2024-01-01');
+  assert.equal(H.sanitizeCaption(''), '图片');
   assert.equal(H.sanitizeCaption('a'.repeat(100) + '.png').length, 60);
   assert.ok(!/[\[\](){}]/.test(H.sanitizeCaption('a]b[c(d)e{f}.png')), '结果不含破坏语法的字符');
+  for (const [name, caption] of [['Screenshot.png','Screenshot'],['流程图.v2.svg','流程图.v2'],['ImageNet.svg','ImageNet'],['2019.png','2019']]) {
+    const url = 'https://example.org/files/'+encodeURIComponent(name)+'?name=ignored.svg#source';
+    assert.equal(H.sanitizeCaption(name), caption);
+    assert.equal(H.linkImageCaption(url), caption);
+    const block = H.planImageInsertion({text:'',images:[{caption:name,url:'data:image/png;base64,AAAA'},{linked:true,url}]});
+    assert.equal((block.insert.match(new RegExp('!\\['+caption.replace('.', '\\.')+' ', 'g')) || []).length, 2);
+  }
+  assert.equal(H.linkImageCaption('https://example.org/download?file=Screenshot.png'), '图片');
+  assert.equal(H.linkImageCaption('https://example.org/'), '图片');
 });
 
 test('唯一图引用 ID 顺序递增并跳过已用编号', () => {
-  assert.equal(H.nextImageId(''), 'image-1');
-  assert.equal(H.nextImageId('![x](y) {#fig:image-1}'), 'image-2');
-  assert.equal(H.nextImageId('{#fig:image-1} {#fig:image-3} {#tab:t-9}'), 'image-4');
+  assert.equal(H.nextFigureId(''), 'figure-1');
+  assert.equal(H.nextFigureId('![x](y) {#fig:image-1}'), 'figure-2');
+  assert.equal(H.nextFigureId('{#fig:image-1} {#fig:figure-3} {#tab:t-9}'), 'figure-4');
 });
 
 test('块语法与要求一致', () => {
   assert.equal(
-    H.buildImageBlock({ caption: 'photo', id: 'image-2', url: 'data:image/png;base64,AAAA' }),
-    '![photo {#fig:image-2}](data:image/png;base64,AAAA)',
+    H.buildImageBlock({ caption: 'photo', id: 'figure-2', url: 'data:image/png;base64,AAAA' }),
+    '![photo {#fig:figure-2}](data:image/png;base64,AAAA)',
   );
 });
 
 test('planImageInsertion：独立段落、顺序稳定、ID 不重复', () => {
   const one = H.planImageInsertion({ text: '', from: 0, to: 0, images: [{ caption: 'a', url: 'data:image/png;base64,AAAA' }] });
-  assert.equal(one.insert, '![a {#fig:image-1}](data:image/png;base64,AAAA)\n');
+  assert.equal(one.insert, '![a {#fig:figure-1}](data:image/png;base64,AAAA)\n');
   assert.equal(one.selection, one.insert.length);
-  assert.deepEqual(one.ids, ['image-1']);
+  assert.deepEqual(one.ids, ['figure-1']);
 
   const mid = H.planImageInsertion({ text: 'hello', from: 5, to: 5, images: [{ caption: 'b', url: 'u' }] });
-  assert.equal(mid.insert, '\n\n![b {#fig:image-1}](u)\n');
+  assert.equal(mid.insert, '\n\n![b {#fig:figure-1}](u)\n');
 
   const multi = H.planImageInsertion({
     text: '{#fig:image-5}',
     from: 0, to: 0,
     images: [{ caption: '一', url: 'u1' }, { caption: '二', url: 'u2' }],
   });
-  assert.deepEqual(multi.ids, ['image-6', 'image-7']);
+  assert.deepEqual(multi.ids, ['figure-6', 'figure-7']);
   assert.equal(multi.count, 2);
-  assert.equal(multi.insert, '![一 {#fig:image-6}](u1)\n\n![二 {#fig:image-7}](u2)\n\n');
+  assert.equal(multi.insert, '![一 {#fig:figure-6}](u1)\n\n![二 {#fig:figure-7}](u2)\n\n');
 
   const none = H.planImageInsertion({ text: 'abc', from: 1, to: 2, images: [] });
   assert.equal(none.count, 0);
@@ -243,14 +253,11 @@ test('图片模块源码契约：真实折叠、无 confirm、插入单事务', 
   assert.match(src, /插入图片/, '工具栏按钮文案');
 });
 
-test('集成缺陷：按钮/状态挂到可见工作区工具条，等 DOM 且只挂一次', async () => {
-  const src = await readFile(path.join(ROOT, 'web/editor-images.js'), 'utf8');
-  assert.match(src, /'\.md-wt-toolbar'/, '使用可见的 .md-wt-toolbar');
-  assert.ok(!/querySelector\('\.md-editor-toolbar'\)/.test(src), '不再挂到隐藏的 .md-editor-toolbar');
-  assert.match(src, /MutationObserver/, '工具条未生成时用 MutationObserver 等待');
-  assert.match(src, /observer\.disconnect\(\)/, '找到后断开 observer');
-  assert.match(src, /let toolbarMounted = false/, '存在只挂一次的守卫');
-  assert.match(src, /if \(toolbarMounted\) return true/, '重复调用不再重复挂载');
+test('图表菜单只由可见的工作台工具栏构建', async () => {
+  const workspace = await readFile(path.join(ROOT, 'web/editor-workspace.js'), 'utf8');
+  assert.match(workspace, /toolbar\.appendChild\(buildInsertGroup\(\)\)/);
+  assert.match(workspace, /appendToolbarSubmenu\(group, CHART_GROUP\)/);
+  assert.match(workspace, /label: '本地图片', insert: 'image'/);
 });
 
 test('集成缺陷：picker.files 为 liveFileList，先快照再清空 value', async () => {
@@ -309,21 +316,21 @@ test('拖放使用鼠标坐标映射的文档位置，失败时安全回落', ()
   assert.equal(H.dropRange({clientX: 120, clientY: 340}, {posAtCoords: () => NaN}), null);
 });
 
-test('图片按钮挂到插入组挂载点并图标化，点击真正打开 picker（不改导入管线）', async () => {
-  const src = await readFile(path.join(ROOT, 'web/editor-images.js'), 'utf8');
-  assert.match(src, /querySelector\('\[data-md-wt-mount="images"\]'\) \|\| toolbar/, '优先使用插入组挂载点，缺省回落到工具条');
-  assert.match(src, /doc\.querySelector\('\.md-wt-toolbar'\)/, '仍定位可见工作台工具条');
-  assert.match(src, /button\.className = 'md-wt-button md-image-insert'/, '按钮沿用工作台图标按钮外观');
-  assert.match(src, /function imageIcon/, '内联 SVG 图标（无新依赖）');
-  assert.match(src, /createElementNS\(NS, 'svg'\)/, '用 SVG 命名空间建图标');
-  assert.match(src, /ensurePicker\(\)\.click\(\)/, '点击按钮真正触发文件选择');
-  assert.match(src, /installToolbarButton\(mount\)/, '挂载到插入组挂载点');
-  // 导入管线未被改动
-  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection\)/);
-  assert.match(src, /planImageInsertion/);
+test('图片链接与本地图片使用同一序列，链接占位可直接替换', () => {
+  const text='![已有 {#fig:image-2}](./sample.png)\n\n/r';
+  const plan=H.planImageLink(text,text.length-2,text.length);
+  assert.equal(plan.insert,'![app-180 {#fig:figure-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
+  const next=text.slice(0,-2)+plan.insert;
+  assert.equal(next.slice(plan.anchor,plan.head),'https://md2pdf.qianjiye.de/icons/app-180.png');
+  const local=H.planImageInsertion({text:next,from:next.length,images:[{caption:'截图.png',url:'data:image/png;base64,AAAA'}]});
+  assert.deepEqual(local.ids,['figure-4']);
+  assert.match(local.insert,/!\[截图 /);
+  assert.equal(H.nextFigureId('{#fig:image-9007199254740992}'),'figure-9007199254740993');
 });
 
-test('工具栏挂载点由工作台提供（字符契约对齐）', async () => {
-  const workspace = await readFile(path.join(ROOT, 'web/editor-workspace.js'), 'utf8');
-  assert.match(workspace, /'data-md-wt-mount': mount/, '工作台插入组应暴露图片挂载点');
+test('文件选择器直接打开并复用原有导入管线', async () => {
+  const src = await readFile(path.join(ROOT, 'web/editor-images.js'), 'utf8');
+  assert.match(src, /ensurePicker\(\)\.click\(\)/);
+  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection\)/);
+  assert.match(src, /global\.mdEditorImages = \{openPicker, insertLink\}/);
 });

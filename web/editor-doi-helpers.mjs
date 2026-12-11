@@ -245,22 +245,17 @@ export function pendingIncompleteBibtex(scan) {
 
 // ------------------------------------------------------------------ ID 生成
 
-// 生成的 ID 必须是纯 ASCII，且不把 DOI 的斜杠等字符带进来
-function idStem(doi) {
-  const tail = String(doi || '').replace(/^10\.\d{4,9}\//, '');
-  const words = tail.split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 3);
-  const stem = words.map(w => w.toLowerCase()).join('-').slice(0, 24).replace(/^-+|-+$/g, '');
-  return 'ref-doi-' + (stem || 'item');
-}
-
-/** 在 taken（Set 或数组）里挑一个不冲突的 ASCII 脚注 ID。 */
-export function uniqueDoiId(doi, taken) {
-  const used = taken instanceof Set ? taken : new Set(taken || []);
-  const stem = idStem(doi);
-  if (!used.has(stem)) return stem;
-  let n = 2;
-  while (used.has(stem + '-' + n)) n += 1;
-  return stem + '-' + n;
+// All three citation insert commands share one numeric Markdown label sequence.
+// Include dangling references so a later insertion cannot silently bind one.
+export function nextCitationId(taken) {
+  let max = 0n;
+  for (const id of taken || []) {
+    const match = /^ref-(\d+)$/.exec(id);
+    if (!match) continue;
+    const n = BigInt(match[1]);
+    if (n > max) max = n;
+  }
+  return 'ref-' + (max + 1n);
 }
 
 // ---------------------------------------------------------------- 插入计划
@@ -349,7 +344,7 @@ export function planCitation(input) {
     };
   }
 
-  const id = existing ? existing.id : uniqueDoiId(want, scan.taken);
+  const id = existing ? existing.id : nextCitationId(scan.taken);
   const reference = referenceText(id);
   const body = useBibtex ? formatDefinitionBody(bibtex) : doiOnlyBody(want);
   const definition = '[^' + id + ']: ' + body + '\n';

@@ -1,3 +1,5 @@
+import { imageFailureText, isExternalImage } from './external-images.mjs';
+import { SVG_DATA_PREFIX, svgDataFailure } from './svg-images.mjs';
 import { installSafeInlineHtml } from './safe-inline-html.mjs';
 import { buildContentSourceMap } from './content-source-map.mjs';
 import { installInlineScripts } from './inline-scripts.mjs';
@@ -795,15 +797,28 @@ export async function render(src, options = {}, context = {}) {
       },
     },
   });
-  if (context.webSafe) marked.use({ renderer: {
+  const invalidEmbeddedSvg = new Set();
+  marked.use({ renderer: {
     image(token) {
+      const external = isExternalImage(token.href);
       const imageHref = Object.hasOwn(context.imageAssets || {}, token.href) ? context.imageAssets[token.href] : token.href;
-      const embedded = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageHref);
+      const svg = imageHref.startsWith(SVG_DATA_PREFIX);
+      if (!context.webSafe && !svg && (!external || !context.imageAssets)) return false;
+      const svgError = svg ? svgDataFailure(imageHref) : '';
+      if (svgError && !external) invalidEmbeddedSvg.add(svgError);
+      const embedded = svg ? !svgError : /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageHref);
       // Preserve figure labels while making unsupported resources visible to the author.
       const placeholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
-      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}${embedded ? '' : '（图片未加载：不支持本机或远程资源）'}">`;
+      const localMissing = context.webSafe && !embedded && !external;
+      const localReason = /^file:|^\\/i.test(token.href) || token.href.startsWith('/')
+        ? '无法从本机路径读取图片。'
+        : /^[a-z][a-z\d+.-]*:/i.test(token.href) ? '不支持此图片来源或格式。' : '无法从相对路径读取图片。';
+      const reason = localMissing || (external && !embedded && context.formatProvenance)
+        ? ' data-external-image-failed="' + esc(svgError ? imageFailureText(svgError) : localMissing ? localReason : imageFailureText(context.imageFailures?.[token.href]))
+          + '" data-external-image-href="' + esc(svg ? (external ? token.href : '') : token.href) + '"' + (localMissing ? ' data-local-image-failed="true"' : '') : '';
+      return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}"${reason}>`;
     },
-    link(token) { const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
+    link(token) { if (!context.webSafe) return false; const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
   } });
   // 配置解析与校验统一走 config 模块：YAML 语法/重复键/类型冲突在此抛 ConfigError。
   const reusableParse = context.parsedFrontmatter?.source === src ? context.parsedFrontmatter.parsed : undefined;
@@ -1141,6 +1156,16 @@ export async function render(src, options = {}, context = {}) {
       (m, href, text) => `${m} <span class="link-url">(${esc(href)})</span>`);
   }
   const dir = context.resourceBase || path.dirname(path.resolve(mdPath));
+  const localImageFailures = [];
+  html = html.replace(/(<img\b[^>]*?) data-external-image-failed="([^"]+)" data-external-image-href="([^"]*)"( data-local-image-failed="true")?([^>]*>)/g,
+    (_, image, reason, href, local, suffix) => {
+      if (local) {
+        localImageFailures.push(href);
+        if (!context.formatProvenance) return image + suffix;
+      }
+      return '<span class="md-external-image-failed' + (local ? ' md-local-image-failed' : '') + '">' + reason +
+        (href ? '<small class="md-external-image-source" dir="ltr">' + href + '</small>' : '') + '</span>';
+    });
   html = html.replace(/<img\s+([^>]*?)src="([^"]+)"([^>]*)>/g, (m, pre, src, post) => {
     if (/^(https?:|data:|file:)/.test(src)) return m;
     const abs = path.resolve(dir, src);
@@ -1277,7 +1302,7 @@ export async function render(src, options = {}, context = {}) {
   const version = typeof fm.version==='string'||(typeof fm.version==='number'&&Number.isFinite(fm.version)) ? String(fm.version) : '';
   const cellHtml=value=>{
     const result=marked.parseInline(esc(value));
-    if(/<img\b/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
+    if(/<img\b|class="md-external-image-failed\b/.test(result))throw Object.assign(new Error('colophon 仅支持行内文字，不支持图片'),{status:400});
     return result.replace(/href="([^"]*)"/g,(attribute,url)=>{
       if(!/^(?:https?:|mailto:|#)/i.test(decodeHeadingText(url).replace(/[\u0000-\u0020]/g,'')))throw Object.assign(new Error('colophon 链接仅支持 HTTP、HTTPS、邮件或文内锚点'),{status:400});
       return attribute;
@@ -1480,7 +1505,8 @@ export async function render(src, options = {}, context = {}) {
   const headerTemplate = showHeader ? `<div style="width:100%;font-size:8px;color:#8a8578;display:flex;padding:0 12mm;">${['Left', 'Center', 'Right'].map(side => `<span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:${side.toLowerCase()};">${esc(eff['header' + side] || '')}</span>`).join('')}</div>` : '<span></span>';
 
   const assetHtml = value => context.assetBase ? value.replaceAll(pathToFileURL(ROOT + path.sep).href, context.assetBase.replace(/\/$/, '') + '/') : value;
-  return { title, warnings, layoutDiagnostics, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
+  for (const code of invalidEmbeddedSvg) warnings.push(imageFailureText(code));
+  return { title, warnings, layoutDiagnostics, localImageFailures, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),
