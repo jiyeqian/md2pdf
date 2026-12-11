@@ -17,7 +17,9 @@
 .analytics-hint, .analytics-status { color: #677389; font-size: 12px; }
 .analytics-dialog a { color: #42648b; text-underline-offset: 2px; }
 .analytics-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.analytics-registration-actions { display: flex; justify-content: flex-end; }
 .analytics-actions button { border: 1px solid #dbe4f0; border-radius: 5px; padding: 6px 3px; min-height: 32px; background: #fff; white-space: nowrap; }
+.analytics-registration-actions button { padding-inline: 10px; }
 .analytics-actions button:hover:not(:disabled), .analytics-close:hover { background: #f0f4f9; }
 .analytics-controls button:focus-visible, .analytics-dialog :is(button, input, a):focus-visible { outline: 2px solid #42648b; outline-offset: 2px; }
 .analytics-controls button:disabled, .analytics-dialog button:disabled { cursor: default; opacity: .55; }

@@ -28,7 +28,7 @@ test('Node serves shared privacy assets and caches public configuration without 
   try {
     await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${app.server.address().port}`;
-    for (const file of ['analytics.mjs', 'analytics-schema.mjs', 'analytics-bootstrap.mjs', 'analytics.css', 'privacy.html']) {
+    for (const file of ['analytics.mjs', 'analytics-schema.mjs', 'analytics-registration.mjs', 'analytics-bootstrap.mjs', 'analytics.css', 'privacy.html']) {
       assert.equal((await fetch(`${base}/${file}`)).status, 200, file);
     }
     const response = await fetch(`${base}/analytics-config.json`);
@@ -47,6 +47,7 @@ test('static build contains the same consent/schema/config and project-relative 
   const file = name => readFile(`${build.directory}/${name}`, 'utf8');
   assert.deepEqual(JSON.parse(await file('analytics-config.json')), analyticsConfig());
   assert.equal(await file('analytics-schema.mjs'), await readFile(new URL('../web/analytics-schema.mjs', import.meta.url), 'utf8'));
+  assert.equal(await file('analytics-registration.mjs'), await readFile(new URL('../web/analytics-registration.mjs', import.meta.url), 'utf8'));
   assert.match(await file('index.html'), /src="\.\/analytics-bootstrap\.mjs"/);
   assert.match(await file('privacy.html'), /href="\.\/"/);
   assert.match(await file('service-worker.js'), /analytics-config\.json/);
