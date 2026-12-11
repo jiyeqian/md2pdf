@@ -24,8 +24,10 @@ export function isProtected(text, from, to = from) {
 }
 export function selectionActions(text, from, to) {
   if (from === to || isProtected(text, from, to)) return [];
-  // The inserted URL is selected for immediate replacement, not word formatting.
-  if (text.slice(from,to) === 'https://...' && text.slice(from-2,from) === '](' && text[to] === ')') return [];
+  // An image destination is edited as a URL, not formatted as a word.
+  const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+  if (text[to] === ')' && /!\[(?:\\.|[^\]\\])*\]\($/.test(text.slice(lineStart,from)) &&
+      /^https?:\/\/[^\s]+$/i.test(text.slice(from,to))) return [];
   return text.slice(from,to).includes('\n') ? ['ul','ol','task-list','quote'] : ['link','bold','italic','strike'];
 }
 // Rebuild simple preview-generated HTML without changing nested inline styles.

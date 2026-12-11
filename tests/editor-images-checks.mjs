@@ -309,9 +309,9 @@ test('拖放使用鼠标坐标映射的文档位置，失败时安全回落', ()
 test('图片链接与本地图片使用同一序列，链接占位可直接替换', () => {
   const text='![已有 {#fig:image-2}](./sample.png)\n\n/r';
   const plan=H.planImageLink(text,text.length-2,text.length);
-  assert.equal(plan.insert,'![网络图片 {#fig:image-3}](https://...)\n');
+  assert.equal(plan.insert,'![网络图片 {#fig:image-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
   const next=text.slice(0,-2)+plan.insert;
-  assert.equal(next.slice(plan.anchor,plan.head),'https://...');
+  assert.equal(next.slice(plan.anchor,plan.head),'https://md2pdf.qianjiye.de/icons/app-180.png');
   const local=H.planImageInsertion({text:next,from:next.length,images:[{caption:'截图.png',url:'data:image/png;base64,AAAA'}]});
   assert.deepEqual(local.ids,['image-4']);
   assert.match(local.insert,/!\[本地图片 /);

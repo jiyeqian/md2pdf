@@ -152,7 +152,7 @@
   }
 
   function planImageLink(text, from, to) {
-    const url = 'https://...';
+    const url = 'https://md2pdf.qianjiye.de/icons/app-180.png';
     const plan = planImageInsertion({text, from, to, images:[{caption:'网络图片', url}]});
     const start = from + plan.insert.indexOf(url);
     return {insert:plan.insert, anchor:start, head:start+url.length};

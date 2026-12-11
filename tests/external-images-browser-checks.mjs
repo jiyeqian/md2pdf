@@ -141,9 +141,9 @@ try {
     'input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
   await wait('mdEditor.getValue().includes("![本地图片 {#fig:image-3}](data:image/png;base64,")');
   await evalPage(openChart+';'+selectChart('图片链接'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-4}](https://...)")'),true);
+  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-4}](https://md2pdf.qianjiye.de/icons/app-180.png)")'),true);
   const selected='(()=>{const s=mdEditor.getSelection();return mdEditor.getValue().slice(s.from,s.to)})()';
-  assert.equal(await evalPage(selected),'https://...');
+  assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector("dialog[open]")===null'),true);
   const triggerSlash='mdEditor.setValue('+JSON.stringify('# Slash\n\n/r')+');mdEditor.setSelection(mdEditor.getValue().length);mdEditor.focus()';
   await evalPage(triggerSlash);
@@ -157,9 +157,10 @@ try {
     'const match='+slashButtons+'.find(other=>other.getAttribute("aria-label")===b.getAttribute("aria-label"));'+
     'return Boolean(match?.querySelector("svg")?.children.length)&&match.querySelector("svg").outerHTML===b.querySelector("svg").outerHTML;})'),true);
   await evalPage(clickSlash('image-link'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-1}](https://...)") && !mdEditor.getValue().includes("/r")'),true);
-  assert.equal(await evalPage(selected),'https://...');
+  assert.equal(await evalPage('mdEditor.getValue().includes("![网络图片 {#fig:image-1}](https://md2pdf.qianjiye.de/icons/app-180.png)") && !mdEditor.getValue().includes("/r")'),true);
+  assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector('+JSON.stringify(slashMenu)+').hidden'),true);
+  await wait(String.raw`mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="网络图片/.test(document.querySelector("#preview").srcdoc)`);
   await evalPage(triggerSlash);
   await wait(slashVisible);
   assert.equal(await evalPage('(()=>{const original=HTMLInputElement.prototype.click;let picked=false;'+
@@ -171,6 +172,7 @@ try {
   assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
   await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('Mermaid 图表'));
   assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
+  if(!real) await evalPage('imageReads.length=0');
   await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);
   if(!real){

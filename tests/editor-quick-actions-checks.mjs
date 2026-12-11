@@ -95,7 +95,10 @@ test('unformatted selection on a line with preview tags gets Markdown markers',(
   }
 });
 
-test('a selected image link placeholder does not reopen the formatting popup',()=>{
-  const text='![网络图片 {#fig:image-1}](https://...)', from=text.indexOf('https://');
-  assert.deepEqual(selectionActions(text,from,text.length-1),[]);
+test('selected image destinations suppress the formatting popup without changing ordinary links',()=>{
+  for(const url of ['https://md2pdf.qianjiye.de/icons/app-180.png','https://example.org/other.png']) {
+    const text='![网络图片 {#fig:image-1}]('+url+')', from=text.indexOf('https://');
+    assert.deepEqual(selectionActions(text,from,text.length-1),[]);
+    assert.equal(selectionActions(text.slice(1),from-1,text.length-2)[0],'link');
+  }
 });
