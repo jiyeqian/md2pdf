@@ -88,6 +88,56 @@ test('snapshot is shared across sessions and cleared by test browser registratio
   assert.equal((await (await admin(reportPath)).json()).cache, 'miss');
 });
 
+test('profile management requires a same-origin authenticated session and rename preserves links', async t => {
+  const { admin, issue, redeem, sqlite } = setup(t);
+  assert.equal((await admin('profiles/delete', { profile }, { Cookie: '' })).status, 401);
+  assert.equal((await admin('profiles/unlink', { profile, application: 'md2pdf', site: 'official-static' }, { Origin: origin })).status, 403);
+  assert.equal((await admin('profiles/rename', { profile, label: '  ' })).status, 400);
+  const token = await fragmentToken(await issue());
+  assert.equal((await redeem(token)).status, 204);
+  const reportPath = 'report?application=md2pdf&days=7';
+  assert.equal((await (await admin(reportPath)).json()).cache, 'miss');
+  assert.equal((await admin('profiles/rename', { profile, label: '  我的 Chrome  ' })).status, 200);
+  assert.equal(sqlite.prepare('SELECT label FROM test_browser_profiles WHERE id=?').get(profile).label, '我的 Chrome');
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM test_browser_profile_links WHERE profile_id=?').get(profile).count, 1);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM test_browsers').get().count, 1);
+  assert.equal((await (await admin(reportPath)).json()).cache, 'hit');
+});
+
+test('unlink and delete revoke grants and exclusions without removing visit history or other profiles', async t => {
+  const { admin, issue, redeem, sqlite } = setup(t);
+  const server = 'https://md2pdf.app.workbuddy.host';
+  const serverLink = async () => new URL((await (await issue('official-server')).json()).link).hash.split('=')[1];
+  assert.equal((await redeem(await fragmentToken(await issue()))).status, 204);
+  assert.equal((await redeem(await serverLink(), visitorId, server)).status, 204);
+  const pendingStatic = await fragmentToken(await issue());
+  const pendingServer = await serverLink();
+  sqlite.prepare("INSERT INTO test_browsers (site,visitor_id) VALUES ('official-static',?)").run(secondId);
+  sqlite.prepare(`INSERT INTO events (minute,event,version,deployment,properties,country,site,visitor_id)
+    VALUES (strftime('%Y-%m-%dT%H:%M:00Z','now'),'page_view','1.19.6','static','{}','XX','official-static',?)`).run(visitorId);
+
+  const reportPath = 'report?application=md2pdf&days=7';
+  const before = await (await admin(reportPath)).json();
+  assert.equal(before.report.activeBrowsers.period.find(row => row.site === 'official-static').count, 1);
+  assert.equal(before.report.ordinaryBrowsers.period.some(row => row.site === 'official-static'), false);
+
+  const unlinked = await admin('profiles/unlink', { profile, application:'md2pdf', site:'official-static' });
+  assert.equal(unlinked.status, 200);
+  assert.equal((await redeem(pendingStatic)).status, 409);
+  assert.deepEqual(sqlite.prepare('SELECT site FROM test_browser_profile_links ORDER BY site').all().map(row => row.site), ['official-server']);
+  const after = await (await admin(reportPath)).json();
+  assert.equal(after.cache, 'miss');
+  assert.equal(after.report.ordinaryBrowsers.period.find(row => row.site === 'official-static').count, 1);
+
+  assert.equal((await admin('profiles/delete', { profile })).status, 200);
+  assert.equal((await redeem(pendingServer, visitorId, server)).status, 409);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM test_browser_profiles WHERE id=?').get(profile).count, 0);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM test_browser_profile_links').get().count, 0);
+  assert.deepEqual(sqlite.prepare('SELECT visitor_id FROM test_browsers').all().map(row => row.visitor_id), [secondId]);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM events').get().count, 1);
+  assert.equal(sqlite.prepare("SELECT payload FROM analytics_snapshots WHERE application='md2pdf'").get().payload, null);
+});
+
 test('Passkey enrollment options require the enrollment key and verify is challenge-bound', async t => {
   const { admin } = setup(t);
   assert.equal((await admin('register/options', {})).status, 403);

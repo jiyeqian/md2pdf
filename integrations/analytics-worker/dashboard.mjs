@@ -1,3 +1,4 @@
+import { changeBrowserProfile, profileLabel } from './browser-profiles.mjs';
 import { dashboardAuth, hasDashboardSession } from './dashboard-auth.mjs';
 import { applications, loadApplicationReport } from './sources.mjs';
 import { reportSnapshot } from './snapshots.mjs';
@@ -6,6 +7,7 @@ import { registrationSites } from '../../web/analytics-registration.mjs';
 
 const mount = '/api/';
 const authPaths = new Set(['login/options', 'login/verify', 'register/options', 'register/verify', 'logout']);
+const profileActions = new Set(['profiles/rename', 'profiles/unlink', 'profiles/delete']);
 const periods = new Set([7, 30, 90]);
 const files = new Set(['/', '/dashboard.mjs', '/dashboard.css']);
 const headers = {
@@ -43,13 +45,17 @@ export async function dashboard(request, env, readBounded) {
       if (authPaths.has(path)) return await dashboardAuth(request, env, path, input, reply);
       if (!await hasDashboardSession(request, env.DB)) return reply(401, { error: 'login-required' });
       if (path === 'profiles') {
-        const label = typeof input?.label === 'string' ? input.label.trim() : '';
-        if (!label || [...label].length > 50) return reply(400, { error: 'profile-name' });
+        const label = profileLabel(input?.label);
+        if (!label) return reply(400, { error: 'profile-name' });
         const id = crypto.randomUUID();
         const result = await env.DB.prepare(`INSERT INTO test_browser_profiles (id,label)
           SELECT ?,? WHERE (SELECT count(*) FROM test_browser_profiles)<200`).bind(id, label).run();
         if (!result.meta?.changes) return reply(409, { error: 'profile-limit' });
         return reply(201, { id, label });
+      }
+      if (profileActions.has(path)) {
+        const { status, error } = await changeBrowserProfile(env.DB, path.slice('profiles/'.length), input);
+        return reply(status, error ? { error } : { ok: true });
       }
       if (path === 'registration') {
         const application = applications.find(app => app.id === input?.application);

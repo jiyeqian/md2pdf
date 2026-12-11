@@ -15,6 +15,7 @@ const dashboardDirectory = new URL('../integrations/analytics-worker/dashboard/'
 const directory = await mkdtemp('/tmp/md2pdf-registration-browser.');
 const browser = new Chrome(findChrome(), directory);
 const requests = [];
+let mockProfiles = [{ ...profile, application: 'md2pdf', site: 'official-static' }];
 const failures = [];
 const mime = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
@@ -44,10 +45,17 @@ try {
         } });
       } else if (url.origin === dashboard && url.pathname.startsWith('/api/')) {
         const resource = url.pathname.slice('/api/'.length);
-        if (request.method === 'POST') requests.push({ pathname: url.pathname, body: JSON.parse(request.postData) });
+        if (request.method === 'POST') {
+          const body = JSON.parse(request.postData);
+          requests.push({ pathname: url.pathname, body });
+          if (resource === 'profiles/rename') mockProfiles = mockProfiles.map(entry => ({ ...entry, label: body.label }));
+          if (resource === 'profiles/unlink') mockProfiles = mockProfiles.map(({ id, label }) => ({ id, label }));
+          if (resource === 'profiles/delete') mockProfiles = [];
+        }
         const resources = {
           applications: { applications: [{ id: 'md2pdf', name: 'md2pdf' }] },
-          profiles: { profiles: [profile], sites: ['official-static'] },
+          profiles: { profiles: mockProfiles, sites: ['official-static'] },
+          'profiles/rename': { ok: true }, 'profiles/unlink': { ok: true }, 'profiles/delete': { ok: true },
           report: { report: { metadata: { source: 'D1', startDay: '2026-12-11', endDay: '2026-12-11', generatedAt: '2026-12-11T00:00:00Z' }, dailyEvents: [] } },
           registration: { link: registration },
         };
@@ -112,8 +120,30 @@ try {
   assert.equal(await evaluate('window.testOpened'), registration);
   assert.equal(await evaluate('window.testTab.opener'), null);
   assert.deepEqual(requests.find(entry => entry.pathname === '/api/registration')?.body, { application:'md2pdf', profile:profile.id, site:'official-static' });
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
+  await evaluate('document.querySelector("#profiles .profile-row button:last-child").click()');
+  assert.equal(await evaluate('document.querySelector("#profile-management").open'), true);
+  assert.equal(await evaluate('document.querySelector("#profile-management").scrollWidth <= document.querySelector("#profile-management").clientWidth'), true);
+  await evaluate('document.querySelector("#profile-rename input").focus()');
+  assert.equal(await evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'none');
+  await evaluate('document.querySelector("#profile-rename input").value="我的 Chrome"; document.querySelector("#profile-rename").requestSubmit()');
+  await waitFor('document.querySelector("#profile-status").textContent === "名称已保存。"');
+  assert.match(await evaluate('document.querySelector("#profiles").textContent'), /我的 Chrome/);
+
+  await evaluate('document.querySelector("#profile-sites button").click()');
+  assert.equal(await evaluate('document.getElementById("profile-confirm-copy").textContent.includes("官方静态版")'), true);
+  await evaluate('document.getElementById("profile-cancel").click()');
+  assert.equal(requests.filter(entry => entry.pathname === '/api/profiles/unlink').length, 0);
+  await evaluate('document.querySelector("#profile-sites button").click(); document.getElementById("profile-confirm").click()');
+  await waitFor('document.querySelector("#profile-status").textContent === "已解除关联。"');
+  assert.deepEqual(requests.find(entry => entry.pathname === '/api/profiles/unlink')?.body, { profile:profile.id, application:'md2pdf', site:'official-static' });
+  assert.match(await evaluate('document.querySelector("#profile-sites").textContent'), /暂无关联/);
+
+  await evaluate('document.getElementById("profile-delete").click(); document.getElementById("profile-confirm").click()');
+  await waitFor('!document.querySelector("#profile-management").open && !document.querySelector("#profiles .profile-row")');
+  assert.deepEqual(requests.find(entry => entry.pathname === '/api/profiles/delete')?.body, { profile:profile.id });
   assert.deepEqual(failures, []);
-  console.log('Registration opens on cold and warm navigation, requires confirmation, and opens directly from an existing dashboard profile.');
+  console.log('Registration opens on cold and warm navigation, requires confirmation, opens directly from an existing dashboard profile, and supports editing and removal in the mobile-sized dialog.');
 } finally {
   await browser.stop();
   await rm(directory, { recursive:true, force:true });
