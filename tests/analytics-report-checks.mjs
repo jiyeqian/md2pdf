@@ -21,7 +21,7 @@ test('small dimensions are suppressed; daily totals remain event counts', () => 
 test('fixed queries restrict country to page views and aggregate before output', () => {
   const sql = reportSQL(7);
   assert.match(sql, /'-7 days'/); assert.match(sql, /CASE WHEN event='page_view' AND country IS NOT NULL THEN json_object\('group_name','country'/);
-  assert.match(sql, /OR count\(\*\) >= 5/); assert.doesNotMatch(sql, /UNION/i); assert.doesNotMatch(sql, /SELECT minute,|user_id|request_ip/);
+  assert.match(sql, /event_inputs AS MATERIALIZED/); assert.match(sql, /sum\(weight\)/i); assert.doesNotMatch(sql, /user_id|request_ip/);
 });
 
 test('real SQLite executes report against fixtures without compound SELECT', async (t) => {

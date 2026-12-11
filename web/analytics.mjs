@@ -1,4 +1,5 @@
-import { validateEvent } from './analytics-schema.mjs';
+import { mountBrowserRegistration, takeRegistrationToken } from './analytics-registration.mjs';
+import { validateEvent, validateVisitorId } from './analytics-schema.mjs';
 const KEY='md2pdf.analytics.consent', POLICY=2, AGE=180*86400000;
 const VISITOR_KEY='md2pdf.analytics.visitor';
 let active;
@@ -64,7 +65,14 @@ export function initAnalytics(config={}) {
   env.addEventListener?.('storage',onStorage);
   env.addEventListener?.('focus',refreshChoice);
   env.document?.addEventListener?.('visibilitychange',refreshChoice);
-  if(env.document)ui=mount(env.document,controller,{enabled,signal,endpoint:config.endpoint,storage:()=>storage,hasChoice:()=>consent!==null});
+  if(env.document) ui=mount(env.document,controller,{
+    enabled,signal,endpoint:config.endpoint,storage:()=>storage,hasChoice:()=>consent!==null,
+    testSite:site(env,config.deployment),
+    getTestBrowser:()=>{
+      if (!readConsent()?.basic || signal()) return null;
+      try { return validateVisitorId(env.localStorage.getItem(VISITOR_KEY)); } catch { return null; }
+    },
+  });
   active=controller;page();return controller;
 }
 function randomVisitorId(crypto){
@@ -95,8 +103,30 @@ function mount(doc,controller,state){
   doc.body.append(dialog);
   try{if(new URL(state.endpoint).hostname!=='md2pdf-analytics.jiye-qian.workers.dev')dialog.querySelector('.analytics-service').textContent='部署者配置的统计服务';}catch{}
   function refresh(){const c=controller.getConsent();basic.checked=c.basic;product.checked=c.product;const blocked=!state.enabled()||state.signal()||!state.storage();basic.disabled=product.disabled=blocked;[...root.querySelectorAll('[data-choice="all"], [data-choice="save"]'), ...dialog.querySelectorAll('[data-choice="all"], [data-choice="save"]')].forEach(b=>{b.disabled=blocked;});prompt.hidden=state.hasChoice()||blocked;const status=dialog.querySelector('.analytics-status');status.textContent=state.signal()?'浏览器隐私设置已关闭统计。':!state.storage()?'无法保存选择，统计已关闭。':!state.enabled()?'此环境未启用统计。':'';status.hidden=!status.textContent;}
+  let registration;
+  let returnToRegistration = false;
+  dialog.addEventListener('close', () => {
+    if (!returnToRegistration) return;
+    returnToRegistration = false;
+    registration?.reopen();
+  });
   const onClick=e=>{const b=e.target.closest('button');if(!b)return;const c=b.dataset.choice;if(b.classList.contains('analytics-settings')||c==='settings'){refresh();dialog.showModal();return;}if(['all','none','save'].includes(c)){controller.setConsent(c==='save'?{basic:basic.checked,product:product.checked}:{basic:c==='all',product:c==='all'});dialog.close();}else if(c==='close')dialog.close();};
   root.addEventListener('click',onClick);
   dialog.addEventListener('click',onClick);
-  (doc.querySelector('#analytics-slot')||doc.querySelector('.app-bottom .privacy')||doc.querySelector('.app-bottom')||doc.body).append(root);refresh();return{refresh,remove:()=>{root.remove();dialog.remove();}};
+  (doc.querySelector('#analytics-slot')||doc.querySelector('.app-bottom .privacy')||doc.querySelector('.app-bottom')||doc.body).append(root);refresh();
+  const openRegistration = () => {
+    const token = takeRegistrationToken(doc.defaultView);
+    if (!token) return;
+    registration?.remove();
+    dialog.close();
+    registration = mountBrowserRegistration(doc, {
+      ...state, site: state.testSite, token, openPrivacy: () => { returnToRegistration = true; refresh(); dialog.showModal(); },
+    });
+  };
+  doc.defaultView.addEventListener('hashchange', openRegistration);
+  openRegistration();
+  return { refresh, remove: () => {
+    doc.defaultView.removeEventListener('hashchange', openRegistration);
+    registration?.remove();root.remove();dialog.remove();
+  } };
 }

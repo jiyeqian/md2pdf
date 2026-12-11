@@ -77,3 +77,22 @@ node /Users/jiyeqian/.codex/worktrees/analytics/md2pdf/integrations/analytics-wo
 `POST /forget` 只接受 JSON `{ "visitorId": "UUID-v4" }`，同样限制 HTTP/HTTPS Origin、2 KiB 正文、JSON 类型及 IP 频率；不接受额外字段。它按索引删除所有关联实时事件，返回 204（包括已无记录的情况），不返还匹配数量。随机 UUID 是删除能力凭证，不应公开；CORS 不是身份认证。每日写入上限不拦截删除，删除也不减少 daily_counts，防止靠撤回绕过预算。
 
 撤回立即清除本地标识，并在在线且未启用 DNT/GPC 时尽力发送一次删除请求；离线、限流或网络失败时不排队、不重试，也不保留标识以继续追踪。因而无法确认服务端删除，未删明细仍受约 90 天自动过期约束。DNT/GPC 开启时不发送包括删除在内的统计请求。产品事件本身没有标识，不能据此定位删除。D1 自动恢复历史无法即时清除，仍受前述 Time Travel 窗口约束；恢复后除清理过期数据外，应重新执行仍需履行的删除请求，不能把恢复备份当成重新授权采集。
+
+## 私有网页看板
+
+看板是独立站点，首版源码与现有统计 Worker 同仓维护。`stats.qianjiye.de` 在 Wrangler 中配置为现有 Worker 的自定义域名，页面与接口同源。md2pdf 的 GitHub Pages 配置继续管理 `md2pdf.qianjiye.de`。本地开发需要 Node.js 22+ 和 Wrangler。
+
+```bash
+cd integrations/analytics-worker
+npm ci
+npx wrangler d1 migrations apply md2pdf-analytics --local
+npx wrangler dev --var ANALYTICS_DASHBOARD_ORIGIN:http://localhost:8787
+```
+
+本地首次配置可通过 Worker 的开发环境变量设置 `ANALYTICS_DASHBOARD_ENROLLMENT_KEY`（用 `openssl rand -hex 32` 生成）。上线时，先对现有 D1 应用迁移，再在现有 Worker Secret 中设置独立的登记密钥并部署。保留 `workers.dev` 采集地址。登记链接的目标软件须部署支持该登记协议的前端。维护者在看板首次配置通行密钥，验证成功后使用通行密钥登录。登记密钥可在完成授权设备配置后删除，需要新增设备时重新设置。登录会话有效 12 小时。看板网页、Git 和日志中均无需保存 D1 API 令牌。私有接口须验证会话，Cloudflare Worker 通过绑定读取 D1。
+
+一个软件由 `sources.mjs` 的应用目录声明。数据源适配器在 Worker 内运行，接收应用与统计周期，返回聚合报表与可用的读取量。适配器可从 D1、其他统计平台 API 或其预聚合数据读取。保持页面交互和接口一致，按应用声明可用指标。接入第二款实际软件时，将看板、数据源适配器及相关服务端模块迁入独立统计仓库，已接入站点继续使用原采集与登记协议。
+
+同一软件和周期共用 D1 中的五分钟快照。打开报表时刷新过期快照，按软件、站点、部署或浏览器筛选时，已获取快照内的筛选由浏览器完成。登记测试浏览器后，相关软件的快照失效。维护者可为同一个测试浏览器建立一条记录，并分别为各站点建立关联。在看板的已有记录上点「关联站点」，选站点后点「打开登记链接」，再在新标签页确认。换设备时选「给其他设备使用」并复制链接。产品页只在显式确认后发送该站点标识。既有 D1 名单继续生效。在记录旁点「管理」可改名、解除单个站点关联或删除整条记录。后两项会撤销对应的测试排除和未使用的登记链接，并更新相关报表。
+
+上线前核对匿名请求无法读取报表、电脑和手机看到同一时间的快照、登记后排除结果更新，以及新快照与缓存命中的 D1 读取量。快照生成返回源查询的 `rowsRead`，命中复用这个统计值，同时以 `cache: hit` 标识没有再次发起源查询。

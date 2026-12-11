@@ -1,0 +1,60 @@
+:root{font:14px/1.55 system-ui,-apple-system,sans-serif;background:#f4f6f9;color:#26394f;--line:#dfe5ed;--muted:#677389;--accent:#42648b;--focus:#6f93bc;--panel-radius:12px;--dialog-shadow:0 18px 60px #233e6033;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(16px,calc((100% - 1080px)/2));border-bottom:1px solid var(--line);background:#fff}
+header strong{font-size:17px;white-space:nowrap}
+main{width:min(1080px,calc(100% - 24px));margin:18px auto 36px}
+h1,h2,h3,p{margin:0}
+h1{font-size:19px;margin-bottom:12px}
+h2{font-size:16px}
+h3{font-size:14px;margin:12px 0 4px}
+button,select,input{font:inherit;color:inherit}
+button,select,input:not([type=checkbox]){min-height:34px;padding:5px 10px;border:1px solid #d9e0e9;border-radius:7px;background:#fff}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled){background:#f3f6fa}
+button:disabled{opacity:.6;cursor:default}
+:where(button,a,summary,input[type=checkbox]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:where(input:not([type=checkbox]),select):focus{outline:none;border-color:#96aac3}
+.primary{background:#e7eff8;border-color:#a9bfd7;color:#233f60}
+.panel,dialog{background:#fff;border:1px solid var(--line);border-radius:var(--panel-radius);padding:14px 16px;margin-bottom:12px}
+.login{max-width:370px;margin:12vh auto 0}
+.toolbar,.section-head,.check,#invite-actions,.invite-buttons{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.section-head{justify-content:space-between;margin-bottom:10px}
+.toolbar label{display:flex;align-items:center;gap:6px}
+.muted,#status,#invite-status,#profile-status{color:var(--muted)}
+#timestamp,#status,#invite-status,#profile-status{margin:7px 0}
+#status:empty,#invite-status:empty,#profile-status:empty{display:none}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.metric{background:#f5f8fc;border-radius:7px;padding:8px 10px;color:var(--muted)}
+.metric strong{display:block;color:#273b54;font-size:20px;font-variant-numeric:tabular-nums}
+#trend{display:block;width:100%;height:145px;margin:8px 0}
+details{padding:8px 0;border-top:1px solid var(--line);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+th:last-child,td:last-child{text-align:right}
+ul{padding:0;list-style:none;margin:6px 0 0}
+li+li{border-top:1px solid var(--line)}
+li{padding:5px 0;overflow-wrap:anywhere}
+.profile-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.profile-row button{flex:none}
+.profile-actions,.dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px 10px;flex-wrap:wrap}
+.profile-actions,.profile-label{min-width:0}
+.danger{color:#a93131}
+.invite-buttons{justify-content:flex-end}
+dialog{width:min(420px,calc(100vw - 32px));margin:auto;padding:20px 22px;max-height:calc(100dvh - 32px);overflow:auto;box-shadow:var(--dialog-shadow)}
+dialog::backdrop{background:#233e6055}
+dialog h2{margin:0 0 12px;color:#233e60}
+dialog p{color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.dialog-close{float:right;margin:-4px -6px 0 8px}
+.dialog-close button{min-width:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;color:#61738c;font-size:20px;line-height:1}
+#invite,#enrollment,#profile-rename{display:grid;gap:10px;margin-top:10px}
+#invite label,#enrollment label,#profile-rename label{display:grid;gap:4px;min-width:0}
+#invite label :is(input,select),#enrollment input,#profile-rename input{width:100%;min-width:0}
+#invite button,#enrollment button,#profile-rename button{justify-self:end}
+#profile-settings h3{margin-top:14px}
+#profile-settings .dialog-actions,#profile-confirmation .dialog-actions{margin-top:14px}
+a{color:var(--accent);text-underline-offset:3px}
+@media(max-width:550px){main{margin-top:10px}.panel{padding:11px}.toolbar{gap:6px 8px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.section-head{align-items:flex-start;flex-direction:column}}
+
+@media(max-width:390px){dialog{padding:16px}.profile-row{flex-wrap:wrap}.profile-actions{margin-left:auto}}

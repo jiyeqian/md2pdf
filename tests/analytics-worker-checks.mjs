@@ -5,7 +5,7 @@ const origin = 'https://md2pdf.qianjiye.de';
 const event = { event: 'export_started', version: '1.15.6', deployment: 'static', properties: { method: 'browser-print' } };
 function environment(success = true) {
   const queries = [];
-  return { queries, EVENT_LIMITER: { async limit() { return { success }; } }, DB: { prepare(sql) { const entry = { sql, values: [] }; queries.push(entry); return { bind(...values) { entry.values = values; return this; }, async run() { return {}; } }; } } };
+  return { queries, EVENT_LIMITER: { async limit() { return { success }; } }, DB: { async batch(statements) { return Promise.all(statements.map(statement => statement.run())); }, prepare(sql) { const entry = { sql, values: [] }; queries.push(entry); return { bind(...values) { entry.values = values; return this; }, async run() { return {}; } }; } } };
 }
 function request(body = event, extra = {}) { return new Request('https://receiver.example/events', { method: 'POST', headers: { origin, 'content-type': 'application/json', ...extra }, body: typeof body === 'string' ? body : JSON.stringify(body) }); }
 test('valid event is parameterized and excludes request metadata', async () => {
@@ -62,9 +62,9 @@ test('country uses Cloudflare metadata only and rejects submitted country', asyn
 
 test('scheduled cleanup binds retention to ninety days and removes counters', async () => {
   const env = environment(); await worker.scheduled({}, env);
-  assert.equal(env.queries.length, 2);
+  assert.equal(env.queries.length, 5);
   assert.match(env.queries[0].sql, /minute < strftime\('%Y-%m-%dT%H:%M:00Z', 'now', '-90 days'\)/);
-  assert.match(env.queries[1].sql, /day < date\('now', '-90 days'\)/);
+  assert.match(env.queries.at(-1).sql, /day < date\('now', '-90 days'\)/);
 });
 
 test('SQLite migration trigger, budget and ninety-day boundary', async (t) => {
