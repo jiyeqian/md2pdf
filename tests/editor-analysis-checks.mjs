@@ -1,3 +1,4 @@
+import { scanFootnotes, planCitation, applyChanges } from '../web/editor-doi-helpers.mjs';
 import { numberedReferenceIds } from '../web/editor-analysis.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -352,6 +353,20 @@ test('分配编号时保留正文的悬空引用，但不计算代码或不匹�
   assert.equal(renderSnippet('table', {}, {taken:reserved}).id,'tab:table-5');
   const diagnostics = analyzeMarkdown(source).diagnostics;
   assert.ok(diagnostics.some(d => d.code === 'missing-target' && d.id === 'fig:image-5'));
+});
+
+test('普通、BibTeX 和 DOI 共享 ref-N 序列，保留已有正文引用', () => {
+  let md = '未定义的旧引用 [^ref-5]；代码 `[^ref-99]`。';
+  for (const [kind, expected] of [['footnote', 'ref-6'], ['bibliography','ref-7']]) {
+    const result = renderSnippet(kind, {}, {taken:scanFootnotes(md).taken});
+    assert.equal(result.id,expected);
+    md += '\n\n'+result.text;
+  }
+  const result = planCitation({markdown:md, at:0, doi:'10.1000/example', bibtex:'@article{originalKey, doi={10.1000/example}}'});
+  assert.equal(result.id,'ref-8');
+  const out = applyChanges(md,result.changes);
+  assert.match(out, /\[\^ref-8\]: @article\{originalKey,/);
+  assert.match(out, /旧引用 \[\^ref-5\]/);
 });
 
 test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断', () => {

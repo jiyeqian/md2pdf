@@ -1,4 +1,5 @@
 import { Marked, Lexer } from '../vendor/marked.esm.js';
+import { nextCitationId } from './editor-doi-helpers.mjs';
 import {CONTENT_ROLES} from '../src/document-content.mjs';
 const CONTENT_COMPLETION_BODIES = {
   kicker: '技术报告',
@@ -573,7 +574,8 @@ export const SNIPPETS = {
   footnote: {
     title: '脚注引用',
     text: '[^{{id}}]\n\n[^{{id}}]: {{note}}\n',
-    idPrefix: 'note-',
+    idPrefix: 'ref-',
+    citation: true,
     defaults: { note: '注释内容' },
   },
   bibliography: {
@@ -584,6 +586,7 @@ export const SNIPPETS = {
       + '  author = {{{author}}},\n  title = {{{title}}},\n'
       + '  journal = {{{journal}}},\n  year = {{{year}}},\n  }\n',
     idPrefix: 'ref-',
+    citation: true,
     defaults: {
       author: '张三 and 李四', title: '文献标题', journal: '期刊名称', year: '2026',
     },
@@ -696,7 +699,8 @@ export function renderSnippet(name, values, options) {
     const source = snippet.idFrom ? merged[snippet.idFrom] : null;
     const stem = snippet.idPrefix + (opts.idBase || snippet.idBase || slugify(source || name, 'item'));
     const legacy = snippet.legacyBases?.map(base => snippet.idPrefix + base);
-    id = snippet.numbered ? nextNumberedId(stem, opts.taken || [], legacy) : uniqueId(stem, opts.taken || []);
+    if (snippet.citation) id = nextCitationId(opts.taken);
+    else id = snippet.numbered ? nextNumberedId(stem, opts.taken || [], legacy) : uniqueId(stem, opts.taken || []);
     merged.id = id;
   }
   let text = snippet.text != null ? snippet.text : '';

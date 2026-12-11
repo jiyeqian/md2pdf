@@ -15,6 +15,7 @@ import { appFetch } from './runtime-request.mjs';
 
 import { installQuickActions, protectedRanges } from './editor-quick-actions.mjs';
 import { Lexer } from '../vendor/marked.esm.js';
+import { scanFootnotes } from './editor-doi-helpers.mjs';
 
 import {
   analyzeMarkdown,
@@ -287,12 +288,12 @@ function insertCodeBlock(sel) {
 // 脚注 / 参考文献：光标处插入引用，文末追加定义，不覆盖既有文本。
 function insertDefinition(name, sel, bodyText) {
   const editor = getApi();
-  const rendered = renderSnippet(name, name === 'footnote' ? { note: bodyText } : {}, { taken: collectTaken() });
+  const before = editor.getValue();
+  const rendered = renderSnippet(name, name === 'footnote' ? { note: bodyText } : {}, { taken: scanFootnotes(before).taken });
   const parts = rendered.text.split('\n\n');
   const reference = parts[0].replace(/\s+$/, '') + ' ';
   const definition = parts.slice(1).join('\n\n').replace(/\n?$/, '\n');
 
-  const before = editor.getValue();
   const atRef = sel.to;
   const after = before.slice(0, atRef) + reference + before.slice(atRef);
   const prefix = after.endsWith('\n\n') ? '' : after.endsWith('\n') ? '\n' : '\n\n';

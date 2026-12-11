@@ -277,6 +277,25 @@ try {
     'picker.files=dt.files;picker.dispatchEvent(new Event("change",{bubbles:true}));})()');
   await wait('mdEditor.getValue().includes("![reserve {#fig:figure-6}]")');
   assert.ok((await evalPage('mdEditor.getValue()')).startsWith(dangling));
+  const citeAt='mdEditor.setSelection(mdEditor.getValue().indexOf("正文")+2);';
+  const citeBtn=label=>'document.querySelector('+JSON.stringify('button[aria-label="'+label+'"]')+').click()';
+  await evalPage('mdEditor.setValue("# 引用验收\\n\\n正文 [^ref-5]。");'+citeAt+citeBtn('参考文献'));
+  await evalPage(citeAt+citeBtn('BibTeX参考文献'));
+  const onlyDoi=async()=>{
+    await evalPage(citeAt+citeBtn('DOI参考文献'));
+    await wait('document.querySelector("#md-doi-input")?.closest("dialog")?.open');
+    await evalPage('document.querySelector("#md-doi-input").value="10.1000/md2pdf-acceptance";[...document.querySelectorAll(".md-doi-dialog button")].find(b=>b.textContent==="仅插入 DOI").click()');
+  };
+  await onlyDoi();
+  let cites=await evalPage('mdEditor.getValue()');
+  assert.match(cites,/\[\^ref-6\]: 注释内容/);
+  assert.match(cites,/\[\^ref-7\]: @article\{ref-7,/);
+  assert.match(cites,/\[\^ref-8\]: doi:10.1000\/md2pdf-acceptance/);
+  assert.ok(cites.includes('[^ref-5]')&&!cites.includes('[^ref-5]:'));
+  await onlyDoi();
+  cites=await evalPage('mdEditor.getValue()');
+  assert.equal((cites.match(/\[\^ref-8\]:/g)||[]).length,1);
+  assert.ok(!cites.includes('ref-9'));
   if(!real) await evalPage('imageReads.length=0');
   await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);

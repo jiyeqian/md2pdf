@@ -19,16 +19,25 @@ test('new citation at EOF is one change and indents the full BibTeX',()=>{
  const plan=planCitation({markdown:'正文',at:2,doi,bibtex:bib});
  assert.equal(plan.changes.length,1);
  const out=applyChanges('正文',plan.changes);
- assert.match(out,/正文\[\^ref-doi-example\] \n\n\[\^ref-doi-example\]: @article/);
+ assert.match(out,/正文\[\^ref-1\] \n\n\[\^ref-1\]: @article/);
  assert.match(out,/\n    }/);
  assert.equal(scanFootnotes(out).definitions[0].doi,doi);
 });
 test('middle insertion preserves existing content and reserves orphan reference IDs',()=>{
- const md='正文[^ref-doi-example]末尾';
+ const md='正文[^ref-6]末尾';
  const plan=planCitation({markdown:md,at:2,doi,bibtex:bib});
- assert.equal(plan.id,'ref-doi-example-2');
+ assert.equal(plan.id,'ref-7');
  assert.equal(plan.changes.length,2);
- assert.match(applyChanges(md,plan.changes),/正文\[\^ref-doi-example-2\] \[\^ref-doi-example\]末尾/);
+ assert.match(applyChanges(md,plan.changes),/正文\[\^ref-7\] \[\^ref-6\]末尾/);
+});
+test('an existing legacy DOI key is reused instead of consuming a new number',()=>{
+ const md='正文 [^ref-6]\n\n[^ref-doi-example]: doi:10.1000/example\n';
+ const plan=planCitation({markdown:md,at:0,doi});
+ assert.equal(plan.id,'ref-doi-example');
+ assert.equal(plan.action,'reuse');
+ const out=applyChanges(md,plan.changes);
+ assert.equal(scanFootnotes(out).definitions.length,1);
+ assert.ok(out.endsWith(md));
 });
 test('existing multiline BibTeX is reused without overwriting it',()=>{
  const md=applyChanges('正文',planCitation({markdown:'正文',at:2,doi,bibtex:bib}).changes);
