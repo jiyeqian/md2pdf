@@ -28,6 +28,7 @@
     "check:consistency": "node scripts/check-consistency.mjs",
     "test:analytics": "node --test tests/analytics-client-checks.mjs tests/analytics-worker-checks.mjs tests/analytics-registration-checks.mjs tests/analytics-report-checks.mjs tests/analytics-integration-checks.mjs tests/operational-metrics-checks.mjs",
     "test:analytics-browser": "node tests/analytics-browser-checks.mjs",
+    "test:analytics-registration-browser": "node tests/analytics-registration-browser-checks.mjs",
     "test:cache-readiness": "node --test tests/cache-readiness-checks.mjs",
     "test:static-preview-browser": "node tests/static-preview-readiness-browser-checks.mjs",
     "test:static-preview-retry-browser": "node tests/static-preview-retry-browser-checks.mjs",

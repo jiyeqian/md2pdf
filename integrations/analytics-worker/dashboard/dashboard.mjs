@@ -77,6 +77,7 @@ async function signIn(action, enrollmentKey) {
 function showLogin() {
   ++loadId;
   report = undefined;
+  lastInvite = undefined;
   el('dashboard').hidden = true;
   el('registration').close();
   el('logout').hidden = true;
@@ -225,10 +226,18 @@ async function loadProfiles() {
   select(invite.elements.site, sites, siteNames);
   const output = el('profiles');
   output.replaceChildren();
-  for (const profile of grouped.values()) {
-    const node = document.createElement('li');
-    node.textContent = profile.label + (profile.sites.length ? ' · ' + profile.sites.join('、') : '');
-    output.append(node);
+  for (const [id, profile] of grouped) {
+    const row = document.createElement('li');
+    row.className = 'profile-row';
+    const label = document.createElement('span');
+    label.textContent = profile.label + ' · ' + (profile.sites.join('、') || '待关联');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '关联站点';
+    button.setAttribute('aria-label', '关联站点：' + profile.label);
+    button.onclick = () => openRegistration(id);
+    row.append(label, button);
+    output.append(row);
   }
   updateProfileField();
 }
@@ -247,27 +256,59 @@ el('refresh').onclick = () => { loadReport(); loadProfiles().catch(error => stat
 for (const id of ['event-site', 'deployment', 'event']) el(id).onchange = renderEvents;
 for (const id of ['browser-site', 'exclude']) el(id).onchange = renderBrowsers;
 new ResizeObserver(draw).observe(el('trend'));
-el('manage').onclick = () => { el('invite-status').textContent = ''; el('invite-actions').hidden = true; el('registration').showModal(); };
+function openRegistration(profile = '') {
+  const form = el('invite');
+  form.elements.profile.value = profile;
+  form.elements.label.value = '';
+  updateProfileField();
+  el('invite-status').textContent = '';
+  el('invite-actions').hidden = true;
+  el('registration').showModal();
+  (profile ? form.elements.site : form.elements.label).focus();
+}
+el('manage').onclick = () => openRegistration();
 el('invite').elements.profile.onchange = updateProfileField;
 el('invite').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
-  const button = form.querySelector('button');
-  button.disabled = true;
+  const buttons = [...form.querySelectorAll('button')];
+  // Open during the click rather than after the asynchronous link request.
+  const tab = event.submitter?.value === 'copy' ? null : window.open('about:blank', '_blank');
+  if (tab) tab.opener = null;
+  buttons.forEach(button => { button.disabled = true; });
+  el('invite-status').textContent = '生成登记链接…';
   el('invite-actions').hidden = true;
   try {
     let profile = form.elements.profile.value;
-    if (!profile) profile = (await api('profiles', { label: form.elements.label.value })).id;
+    if (!profile) {
+      const created = await api('profiles', { label: form.elements.label.value });
+      form.elements.profile.add(new Option(created.label, created.id));
+      form.elements.profile.value = profile = created.id;
+      updateProfileField();
+    }
     lastInvite = (await api('registration', { application: el('application').value, profile, site: form.elements.site.value })).link;
     el('invite-link').href = lastInvite;
-    el('invite-status').textContent = '链接有效 5 分钟，可使用一次。';
+    if (tab && !tab.closed) {
+      tab.location.replace(lastInvite);
+      el('registration').close();
+      status('在新标签页点「登记此浏览器」。');
+    } else {
+      el('invite-status').textContent = '打开或复制链接。链接有效 5 分钟。';
+    }
     el('invite-actions').hidden = false;
     await loadProfiles();
-    form.elements.profile.value = profile;
-    updateProfileField();
-  } catch (error) { el('invite-status').textContent = error.message; }
-  finally { button.disabled = false; }
+  } catch (error) {
+    tab?.close();
+    el('invite-status').textContent = error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
 };
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && lastInvite && !el('dashboard').hidden) {
+    loadProfiles().catch(error => status(error.message));
+  }
+});
 el('copy-link').onclick = async () => {
   try { await navigator.clipboard.writeText(lastInvite); el('invite-status').textContent = '已复制链接。'; }
   catch { el('invite-status').textContent = '无法复制。可右键或长按链接。'; }
