@@ -103,8 +103,6 @@
 .md-action-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .md-action-shortcut { flex:none; color:#526a86; font:inherit; white-space:nowrap; text-align:right; }
 
-#md-create-menu button[data-template-id] { padding-inline-start: calc(2 * var(--md-menu-inset)); }
-
 .editor-footer { position:relative; }
 .editor-footer .md-cloud-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:38%; max-height:100%; padding:0; align-items:center; background:transparent; }
 .editor-footer .md-cloud-notice[data-error="true"] { background:transparent; }

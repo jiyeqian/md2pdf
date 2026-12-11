@@ -54,10 +54,6 @@ export async function openCreateMenu(anchor) {
       }
     });
     menu.append(blank);
-    const heading = document.createElement('div');
-    heading.className = 'md-drafts-heading';
-    heading.textContent = '从模板创建';
-    menu.append(heading);
     const template = document.createElement('a');
     template.id = 'browse-examples';
     template.href = window.__MD2PDF_STATIC_BASE__ || '/';
