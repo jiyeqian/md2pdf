@@ -10,8 +10,8 @@
 //   * Paste / drop / toolbar button accept PNG/JPEG/GIF/WebP (<= 10 MiB each) and
 //     validated static SVG (<= 1 MiB each); PDF is not an image. Files are encoded locally to full
 //     data URLs via FileReader — this module uploads nothing.
-//   * Inserted as an independent paragraph ![说明 {#fig:image-N}](data:...); the
-//     image-N id is unique across the whole document. One transaction => one undo.
+//   * Inserted as an independent paragraph ![说明 {#fig:figure-N}](data:...); the
+//     figure-N id is unique across the whole document. One transaction => one undo.
 //   * Images larger than 2 MB open an accessible <dialog>: keep original (default),
 //     compress, or cancel. Never silently compressed.
 //   * Plain-text paste keeps its default behaviour (files.length === 0 => false).
@@ -102,9 +102,9 @@
     } catch { return '图片'; }
   }
 
-  // The same sequence is used for local files, pasted images, URLs and Mermaid figures.
-  function nextImageNumber(text) {
-    const re = /\{#fig:image-(\d+)\}/g;
+  // Local, linked and Mermaid figures share a sequence with legacy image-N labels.
+  function nextFigureNumber(text) {
+    const re = /\{#fig:(?:figure|image)-(\d+)\}/g;
     let max = 0n, m;
     while ((m = re.exec(typeof text === 'string' ? text : '')) !== null) {
       const n = BigInt(m[1]);
@@ -113,11 +113,11 @@
     return max + 1n;
   }
 
-  function nextImageId(text) { return 'image-' + nextImageNumber(text); }
+  function nextFigureId(text) { return 'figure-' + nextFigureNumber(text); }
 
   function buildImageBlock(image) {
     const caption = image?.linked ? linkImageCaption(image.url) : sanitizeCaption(image?.caption);
-    const id = image && image.id ? String(image.id) : 'image-1';
+    const id = image && image.id ? String(image.id) : 'figure-1';
     const url = image && image.url != null ? String(image.url) : '';
     return '![' + caption + ' {#fig:' + id + '}](' + url + ')';
   }
@@ -143,11 +143,11 @@
     const to = clampInt(opts.to === undefined || opts.to === null ? from : opts.to, from, text.length);
     const images = Array.isArray(opts.images) ? opts.images.filter(Boolean) : [];
     if (!images.length) return { insert: '', selection: from, ids: [], count: 0 };
-    let number = nextImageNumber(text);
+    let number = nextFigureNumber(text);
     const ids = [];
     const blocks = [];
     for (const image of images) {
-      const id = 'image-' + number++;
+      const id = 'figure-' + number++;
       ids.push(id);
       blocks.push(buildImageBlock({ ...image, id }));
     }
@@ -229,7 +229,7 @@
     classifyFile: classifyFile,
     sanitizeCaption: sanitizeCaption,
     linkImageCaption: linkImageCaption,
-    nextImageId: nextImageId,
+    nextFigureId: nextFigureId,
     buildImageBlock: buildImageBlock,
     planImageInsertion: planImageInsertion,
     planImageLink: planImageLink,

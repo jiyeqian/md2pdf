@@ -125,35 +125,35 @@ test('标题：本地文件名和链接文件名只除最后一段后缀', () =>
 });
 
 test('唯一图引用 ID 顺序递增并跳过已用编号', () => {
-  assert.equal(H.nextImageId(''), 'image-1');
-  assert.equal(H.nextImageId('![x](y) {#fig:image-1}'), 'image-2');
-  assert.equal(H.nextImageId('{#fig:image-1} {#fig:image-3} {#tab:t-9}'), 'image-4');
+  assert.equal(H.nextFigureId(''), 'figure-1');
+  assert.equal(H.nextFigureId('![x](y) {#fig:image-1}'), 'figure-2');
+  assert.equal(H.nextFigureId('{#fig:image-1} {#fig:figure-3} {#tab:t-9}'), 'figure-4');
 });
 
 test('块语法与要求一致', () => {
   assert.equal(
-    H.buildImageBlock({ caption: 'photo', id: 'image-2', url: 'data:image/png;base64,AAAA' }),
-    '![photo {#fig:image-2}](data:image/png;base64,AAAA)',
+    H.buildImageBlock({ caption: 'photo', id: 'figure-2', url: 'data:image/png;base64,AAAA' }),
+    '![photo {#fig:figure-2}](data:image/png;base64,AAAA)',
   );
 });
 
 test('planImageInsertion：独立段落、顺序稳定、ID 不重复', () => {
   const one = H.planImageInsertion({ text: '', from: 0, to: 0, images: [{ caption: 'a', url: 'data:image/png;base64,AAAA' }] });
-  assert.equal(one.insert, '![a {#fig:image-1}](data:image/png;base64,AAAA)\n');
+  assert.equal(one.insert, '![a {#fig:figure-1}](data:image/png;base64,AAAA)\n');
   assert.equal(one.selection, one.insert.length);
-  assert.deepEqual(one.ids, ['image-1']);
+  assert.deepEqual(one.ids, ['figure-1']);
 
   const mid = H.planImageInsertion({ text: 'hello', from: 5, to: 5, images: [{ caption: 'b', url: 'u' }] });
-  assert.equal(mid.insert, '\n\n![b {#fig:image-1}](u)\n');
+  assert.equal(mid.insert, '\n\n![b {#fig:figure-1}](u)\n');
 
   const multi = H.planImageInsertion({
     text: '{#fig:image-5}',
     from: 0, to: 0,
     images: [{ caption: '一', url: 'u1' }, { caption: '二', url: 'u2' }],
   });
-  assert.deepEqual(multi.ids, ['image-6', 'image-7']);
+  assert.deepEqual(multi.ids, ['figure-6', 'figure-7']);
   assert.equal(multi.count, 2);
-  assert.equal(multi.insert, '![一 {#fig:image-6}](u1)\n\n![二 {#fig:image-7}](u2)\n\n');
+  assert.equal(multi.insert, '![一 {#fig:figure-6}](u1)\n\n![二 {#fig:figure-7}](u2)\n\n');
 
   const none = H.planImageInsertion({ text: 'abc', from: 1, to: 2, images: [] });
   assert.equal(none.count, 0);
@@ -319,13 +319,13 @@ test('拖放使用鼠标坐标映射的文档位置，失败时安全回落', ()
 test('图片链接与本地图片使用同一序列，链接占位可直接替换', () => {
   const text='![已有 {#fig:image-2}](./sample.png)\n\n/r';
   const plan=H.planImageLink(text,text.length-2,text.length);
-  assert.equal(plan.insert,'![app-180 {#fig:image-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
+  assert.equal(plan.insert,'![app-180 {#fig:figure-3}](https://md2pdf.qianjiye.de/icons/app-180.png)\n');
   const next=text.slice(0,-2)+plan.insert;
   assert.equal(next.slice(plan.anchor,plan.head),'https://md2pdf.qianjiye.de/icons/app-180.png');
   const local=H.planImageInsertion({text:next,from:next.length,images:[{caption:'截图.png',url:'data:image/png;base64,AAAA'}]});
-  assert.deepEqual(local.ids,['image-4']);
+  assert.deepEqual(local.ids,['figure-4']);
   assert.match(local.insert,/!\[截图 /);
-  assert.equal(H.nextImageId('{#fig:image-9007199254740992}'),'image-9007199254740993');
+  assert.equal(H.nextFigureId('{#fig:image-9007199254740992}'),'figure-9007199254740993');
 });
 
 test('文件选择器直接打开并复用原有导入管线', async () => {

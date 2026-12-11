@@ -174,9 +174,9 @@ try {
     'canvas.width=canvas.height=2;const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));'+
     'dt.items.add(new File([blob],"Screenshot.png",{type:"image/png"}));'+
     'input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
-  await wait('mdEditor.getValue().includes("![Screenshot {#fig:image-3}](data:image/png;base64,")');
+  await wait('mdEditor.getValue().includes("![Screenshot {#fig:figure-3}](data:image/png;base64,")');
   await evalPage(openChart+';'+selectChart('图片链接'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:image-4}](https://md2pdf.qianjiye.de/icons/app-180.png)")'),true);
+  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:figure-4}](https://md2pdf.qianjiye.de/icons/app-180.png)")'),true);
   const selected='(()=>{const s=mdEditor.getSelection();return mdEditor.getValue().slice(s.from,s.to)})()';
   assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector("dialog[open]")===null'),true);
@@ -184,11 +184,11 @@ try {
   const replaceUrl=url=>'(()=>{const p=mdEditor.getSelection();mdEditor.applyEdit(p.from,p.to,'+JSON.stringify(url)+',p.from+'+url.length+');})()';
   const sameTitleUrl='https://example.org/files/Screenshot.png?name=ignore.svg#ignore';
   await evalPage(replaceUrl(sameTitleUrl));
-  assert.ok((await evalPage('mdEditor.getValue()')).includes('![Screenshot {#fig:image-4}]('+sameTitleUrl+')'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![Screenshot {#fig:figure-4}]('+sameTitleUrl+')'));
   const mermaid = openChart+';'+selectChart('Mermaid 图表');
   const assertMermaid = async number => {
     assert.match(await evalPage('mdEditor.getValue()'),/\x60{3}mermaid/);
-    assert.ok((await evalPage('mdEditor.getValue()')).includes('图：Mermaid 图表 {#fig:image-'+number+'}\n\n'));
+    assert.ok((await evalPage('mdEditor.getValue()')).includes('图：Mermaid 图表 {#fig:figure-'+number+'}\n\n'));
     assert.equal(await evalPage(selected),'Mermaid 图表');
   };
   await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+mermaid);
@@ -205,19 +205,19 @@ try {
     'const match='+slashButtons+'.find(other=>other.getAttribute("aria-label")===b.getAttribute("aria-label"));'+
     'return Boolean(match?.querySelector("svg")?.children.length)&&match.querySelector("svg").outerHTML===b.querySelector("svg").outerHTML;})'),true);
   await evalPage(clickSlash('image-link'));
-  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:image-1}](https://md2pdf.qianjiye.de/icons/app-180.png)") && !mdEditor.getValue().includes("/r")'),true);
+  assert.equal(await evalPage('mdEditor.getValue().includes("![app-180 {#fig:figure-1}](https://md2pdf.qianjiye.de/icons/app-180.png)") && !mdEditor.getValue().includes("/r")'),true);
   assert.equal(await evalPage(selected),'https://md2pdf.qianjiye.de/icons/app-180.png');
   assert.equal(await evalPage('document.querySelector('+JSON.stringify(slashMenu)+').hidden'),true);
   await wait(String.raw`mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="app-180/.test(document.querySelector("#preview").srcdoc)`);
   const namedUrl='https://example.org/'+encodeURIComponent('流程图.v2.svg')+'?download=1';
   await evalPage(replaceUrl(namedUrl));
-  assert.ok((await evalPage('mdEditor.getValue()')).includes('![流程图.v2 {#fig:image-1}]('+namedUrl+')'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![流程图.v2 {#fig:figure-1}]('+namedUrl+')'));
   await evalPage(triggerSlash);
   await wait(slashVisible);
   await evalPage(clickSlash('image-link'));
   await evalPage('(()=>{const at=mdEditor.getValue().indexOf("app-180");mdEditor.replaceRange(at,at+7,"手写图题");const url=mdEditor.getValue().indexOf("https://");mdEditor.setSelection(url,mdEditor.getValue().indexOf(")",url));})()');
   await evalPage(replaceUrl(namedUrl));
-  assert.ok((await evalPage('mdEditor.getValue()')).includes('![手写图题 {#fig:image-1}]('+namedUrl+')'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![手写图题 {#fig:figure-1}]('+namedUrl+')'));
 
   await evalPage(triggerSlash);
   await wait(slashVisible);
@@ -229,7 +229,7 @@ try {
   await evalPage(clickSlash('figure'));
   await assertMermaid(1);
   await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+openChart+';'+selectChart('图片链接'));
-  assert.ok((await evalPage('mdEditor.getValue()')).includes('![app-180 {#fig:image-2}]'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![app-180 {#fig:figure-2}]'));
   await evalPage('mdEditor.setValue("# Empty");mdEditor.setSelection(mdEditor.getValue().length);'+mermaid);
   await assertMermaid(1);
   assert.ok((await evalPage('mdEditor.getValue()')).startsWith('# Empty\n\n图：Mermaid 图表'));
@@ -237,7 +237,7 @@ try {
   assert.equal(await evalPage(`(()=>{const image=document.querySelector('[aria-label="图片链接"] svg'),link=document.querySelector('[aria-label="链接"] svg');return Boolean(image?.querySelector("circle")&&image.querySelectorAll("path").length===3&&link&&!link.querySelector("circle"));})()`),true);
   const formulaBtn = `document.querySelector('[aria-label="公式块"]').click()`;
   await evalPage('mdEditor.setValue("# 公式");mdEditor.setSelection(mdEditor.getValue().length);'+formulaBtn);
-  const hasFormula = n => 'mdEditor.getValue().includes('+JSON.stringify('\\label{eq:formula-'+n+'}')+')';
+  const hasFormula = n => 'mdEditor.getValue().includes('+JSON.stringify('\\label{eq:equation-'+n+'}')+')';
   assert.equal(await evalPage(hasFormula(1)),true);
   assert.ok((await evalPage('mdEditor.getValue()')).startsWith('# 公式\n\n$$'));
   await evalPage('mdEditor.setValue(mdEditor.getValue()+"\\n\\n/e");mdEditor.setSelection(mdEditor.getValue().length);mdEditor.focus()');
@@ -245,8 +245,8 @@ try {
   await evalPage(clickSlash('formula'));
   assert.equal(await evalPage(hasFormula(2)),true);
   const storedFormula=await evalPage('mdEditor.getValue()');
-  await evalPage('mdEditor.setValue('+JSON.stringify(storedFormula.replace('eq:formula-2','eq:formula-7'))+');mdEditor.setSelection(mdEditor.getValue().length);'+formulaBtn);
-  assert.equal(await evalPage(hasFormula(7)+'&&'+hasFormula(8)),true);
+  await evalPage('mdEditor.setValue('+JSON.stringify(storedFormula.replace('eq:equation-2','eq:formula-7'))+');mdEditor.setSelection(mdEditor.getValue().length);'+formulaBtn);
+  assert.equal(await evalPage('mdEditor.getValue().includes("eq:formula-7")&&'+hasFormula(8)),true);
   const tableBtn = `document.querySelector('.md-wt-group--insert [aria-label="表格"]').click()`;
   await evalPage('mdEditor.setSelection(mdEditor.getValue().length);'+tableBtn);
   const hasTable = n => 'mdEditor.getValue().includes('+JSON.stringify('表：表格标题 {#tab:table-'+n+'}')+')';
@@ -385,9 +385,9 @@ try {
     '(()=>{const picker=document.querySelector(".md-image-picker"),dt=new DataTransfer();'+
     'dt.items.add(new File(['+JSON.stringify(localSvg)+'],"local-vector.svg",{type:"image/svg+xml"}));'+
     'picker.files=dt.files;picker.dispatchEvent(new Event("change",{bubbles:true}));})()');
-  await wait('mdEditor.getValue().includes('+JSON.stringify('![local-vector {#fig:image-1}]('+svgData(localSvg)+')')+')');
+  await wait('mdEditor.getValue().includes('+JSON.stringify('![local-vector {#fig:figure-1}]('+svgData(localSvg)+')')+')');
   const vectorHref=real?publicSvg:svgUrl;
-  await evalPage('mdEditor.setValue(mdEditor.getValue()+'+JSON.stringify('\n![linked-vector {#fig:image-2}]('+vectorHref+')')+')');
+  await evalPage('mdEditor.setValue(mdEditor.getValue()+'+JSON.stringify('\n![linked-vector {#fig:figure-2}]('+vectorHref+')')+')');
   await wait('mdPreviewController.state().ready && (document.querySelector("#preview").srcdoc.match(/data:image\\/svg\\+xml;base64,/g)||[]).length===2');
   const vectorMd=await evalPage('mdEditor.getValue()');
   assert.ok(vectorMd.includes(vectorHref) && (vectorMd.match(/data:image\/svg\+xml;base64,/g)||[]).length===1);

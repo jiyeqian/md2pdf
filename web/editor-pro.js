@@ -250,7 +250,7 @@ function insertBlock(name, sel) {
   const options = { taken: collectTaken() };
   const displayBlock = ['figure', 'formula', 'table'].includes(name) ? window.mdEditorImageHelpers : null;
   const source = displayBlock ? editor.getValue() : '';
-  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextImageId(source);
+  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextFigureId(source);
   const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, options);
   const leading = displayBlock ? displayBlock.gapBefore(source, sel.from) : '';
   const insertion = displayBlock

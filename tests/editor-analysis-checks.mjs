@@ -306,9 +306,9 @@ test('renderSnippet：ID 为 ASCII 安全串，重复插入互不冲突', () => 
 });
 
 test('Mermaid 片段接受共用图片 ID 并保留可引用的图题', () => {
-  const { text, id } = renderSnippet('figure', { title: 'Mermaid 图表' }, { idBase: 'image-3' });
-  assert.equal(id, 'fig:image-3');
-  assert.ok(text.startsWith('图：Mermaid 图表 {#fig:image-3}\n\n'));
+  const { text, id } = renderSnippet('figure', { title: 'Mermaid 图表' }, { idBase: 'figure-3' });
+  assert.equal(id, 'fig:figure-3');
+  assert.ok(text.startsWith('图：Mermaid 图表 {#fig:figure-3}\n\n'));
   const result = analyzeMarkdown(text);
   assert.equal(result.figures[0].id, id);
   assert.equal(result.figures[0].title, 'Mermaid 图表');
@@ -316,7 +316,7 @@ test('Mermaid 片段接受共用图片 ID 并保留可引用的图题', () => {
 
 test('公式片段：唯一 \\label，不追加自动引用句，回灌解析器无缺失诊断', () => {
   const { text, id } = renderSnippet('formula');
-  assert.equal(id, 'eq:formula-1');
+  assert.equal(id, 'eq:equation-1');
   assert.ok(text.includes('\\label{' + id + '}'));
   assert.ok(!text.includes('\\eqref{'), '不应自动追加 \\eqref 引用句');
   assert.ok(!text.includes('如式'), '不应自动生成「如式 … 所示」句子');
@@ -327,9 +327,10 @@ test('公式片段：唯一 \\label，不追加自动引用句，回灌解析器
 
 test('公式编号从 1 开始、跳过已有最大编号，并与图片或旧式标签分开', () => {
   const next = taken => renderSnippet('formula', {}, { taken }).id;
-  assert.equal(next(new Set(['eq:formula', 'eq:custom-9', 'fig:image-15'])), 'eq:formula-1');
-  assert.equal(next(['eq:formula-1','eq:formula-3','eq:formula-3-2']), 'eq:formula-4');
-  assert.equal(next(['eq:formula-9007199254740992']), 'eq:formula-9007199254740993');
+  assert.equal(next(new Set(['eq:formula', 'eq:custom-9', 'fig:image-15'])), 'eq:equation-1');
+  assert.equal(next(['eq:equation-1','eq:formula-3','eq:equation-3-2']), 'eq:equation-4');
+  assert.equal(next(['eq:formula-2','eq:equation-5']), 'eq:equation-6');
+  assert.equal(next(['eq:formula-9007199254740992']), 'eq:equation-9007199254740993');
 });
 
 test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断', () => {
