@@ -103,17 +103,24 @@
   }
 
   // Local, linked and Mermaid figures share a sequence with legacy image-N labels.
-  function nextFigureNumber(text) {
+  function nextFigureNumber(text, reserved = []) {
     const re = /\{#fig:(?:figure|image)-(\d+)\}/g;
     let max = 0n, m;
     while ((m = re.exec(typeof text === 'string' ? text : '')) !== null) {
       const n = BigInt(m[1]);
       if (n > max) max = n;
     }
+    for (const id of reserved) {
+      const match = /^fig:(?:figure|image)-(\d+)$/.exec(id);
+      if (match) {
+        const n = BigInt(match[1]);
+        if (n > max) max = n;
+      }
+    }
     return max + 1n;
   }
 
-  function nextFigureId(text) { return 'figure-' + nextFigureNumber(text); }
+  function nextFigureId(text, reserved) { return 'figure-' + nextFigureNumber(text, reserved); }
 
   function buildImageBlock(image) {
     const caption = image?.linked ? linkImageCaption(image.url) : sanitizeCaption(image?.caption);
@@ -143,7 +150,7 @@
     const to = clampInt(opts.to === undefined || opts.to === null ? from : opts.to, from, text.length);
     const images = Array.isArray(opts.images) ? opts.images.filter(Boolean) : [];
     if (!images.length) return { insert: '', selection: from, ids: [], count: 0 };
-    let number = nextFigureNumber(text);
+    let number = nextFigureNumber(text, opts.reserved);
     const ids = [];
     const blocks = [];
     for (const image of images) {
@@ -155,9 +162,9 @@
     return { insert: insert, selection: from + insert.length, ids: ids, count: images.length };
   }
 
-  function planImageLink(text, from, to) {
+  function planImageLink(text, from, to, reserved) {
     const url = 'https://md2pdf.qianjiye.de/icons/app-180.png';
-    const plan = planImageInsertion({text, from, to, images:[{linked:true, url}]});
+    const plan = planImageInsertion({text, from, to, reserved, images:[{linked:true, url}]});
     const start = from + plan.insert.indexOf(url);
     const caption = linkImageCaption(url);
     const captionFrom = from + plan.insert.indexOf('![') + 2;
@@ -507,10 +514,15 @@
         }
         images.push({ caption: file.name, url: url });
       }
+      if (!images.length && !reset) { setStatus(notes.join(' '), rejected > 0); return; }
+      // Read the live draft after file decoding and after the scanner loads;
+      // references typed while decoding are part of the occupied sequence too.
+      const scanRefs = !reset && api.getValue().includes('\\ref{')
+        ? (await import('./editor-analysis.mjs')).numberedReferenceIds : null;
       if (reset) { setStatus('文档已切换，图片未插入，请重试。', true); return; }
-      if (!images.length) { setStatus(notes.join(' '), rejected > 0); return; }
 
-      const plan = H.planImageInsertion({ text: api.getValue(), from: from, to: to, images: images });
+      const text = api.getValue();
+      const plan = H.planImageInsertion({ text, from, to, reserved:scanRefs?.(text), images });
       if (!plan.insert) return;
       api.replaceRange(from, to, plan.insert, plan.selection); // one transaction => one undo step
       api.focus();
@@ -694,11 +706,11 @@
     return [tr,{changes:{from:captionFrom,to:captionTo,insert},sequential:true}];
   }
 
-  function insertLink(range) {
+  function insertLink(range, reserved) {
     const editor = global.mdEditor;
     if (!editor?.__mounted) return false;
     const {from,to} = range || editor.getSelection();
-    const plan = H.planImageLink(editor.getValue(), from, to);
+    const plan = H.planImageLink(editor.getValue(), from, to, reserved);
     editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head);
     pendingLink = plan;
     editor.focus();

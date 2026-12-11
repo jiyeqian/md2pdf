@@ -1,3 +1,4 @@
+import { numberedReferenceIds } from '../web/editor-analysis.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { Lexer } from '../vendor/marked.esm.js';
@@ -331,6 +332,26 @@ test('公式编号从 1 开始、跳过已有最大编号，并与图片或旧�
   assert.equal(next(['eq:equation-1','eq:formula-3','eq:equation-3-2']), 'eq:equation-4');
   assert.equal(next(['eq:formula-2','eq:equation-5']), 'eq:equation-6');
   assert.equal(next(['eq:formula-9007199254740992']), 'eq:equation-9007199254740993');
+});
+
+test('分配编号时保留正文的悬空引用，但不计算代码或不匹配的引用命令', () => {
+  const tick = String.fromCharCode(96);
+  const source = [
+    '---', String.raw`title: '\ref{fig:figure-90}'`, '---', '',
+    String.raw`见 \ref{fig:image-5} 和 \eqref{eq:formula-7}。`, '',
+    String.raw`- 列表中的 \ref{tab:table-4}`, '',
+    String.raw`[^note]: \ref{fig:figure-6}`, '',
+    tick + String.raw`\ref{fig:figure-91}` + tick, '',
+    FENCE + 'md', String.raw`\eqref{eq:equation-92}`, FENCE, '',
+    '    ' + String.raw`\ref{tab:table-93}`, '',
+    String.raw`\\ref{fig:figure-94} \eqref{tab:table-95} \ref{eq:equation-96}`,
+  ].join('\n');
+  const reserved = numberedReferenceIds(source);
+  assert.deepEqual([...reserved], ['fig:image-5','eq:formula-7','tab:table-4','fig:figure-6']);
+  assert.equal(renderSnippet('formula', {}, {taken:reserved}).id,'eq:equation-8');
+  assert.equal(renderSnippet('table', {}, {taken:reserved}).id,'tab:table-5');
+  const diagnostics = analyzeMarkdown(source).diagnostics;
+  assert.ok(diagnostics.some(d => d.code === 'missing-target' && d.id === 'fig:image-5'));
 });
 
 test('脚注 / 表格片段自洽：ID 一致且回灌解析器无缺失诊断', () => {

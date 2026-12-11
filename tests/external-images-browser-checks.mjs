@@ -259,6 +259,24 @@ try {
   await evalPage('mdEditor.setValue('+JSON.stringify(storedTable.replace('tab:table-2','tab:table-7'))+');mdEditor.setSelection(mdEditor.getValue().length);'+tableBtn);
   assert.equal(await evalPage(hasTable(7)+'&&'+hasTable(8)+'&&'+hasFormula(8)),true);
   await wait('mdPreviewController.state().ready && document.querySelector("#preview").srcdoc.includes("表 3：表格标题")');
+  const dangling = '# 保留引用\n\n'+String.raw`见 \ref{fig:image-5}、\ref{tab:table-5} 和 \eqref{eq:formula-5}。`+
+    '\n\n'+String.fromCharCode(96)+String.raw`\ref{fig:figure-99}`+String.fromCharCode(96)+'\n';
+  const atEnd='mdEditor.setSelection(mdEditor.getValue().length);';
+  await evalPage('mdEditor.setValue('+JSON.stringify(dangling)+');'+atEnd+mermaid);
+  await assertMermaid(6);
+  await evalPage(atEnd+openChart+';'+selectChart('图片链接'));
+  assert.ok((await evalPage('mdEditor.getValue()')).includes('![app-180 {#fig:figure-7}]'));
+  await evalPage(atEnd+formulaBtn);
+  await evalPage(atEnd+tableBtn);
+  assert.equal(await evalPage(hasFormula(6)+'&&'+hasTable(6)),true);
+  // Exercise the file-picker path independently: there are no existing figure
+  // definitions in this draft, just the old dangling figure reference.
+  await evalPage('mdEditor.setValue('+JSON.stringify(dangling)+');'+atEnd+
+    '(()=>{const picker=document.querySelector(".md-image-picker"),dt=new DataTransfer();'+
+    'dt.items.add(new File(['+JSON.stringify(localSvg)+'],"reserve.svg",{type:"image/svg+xml"}));'+
+    'picker.files=dt.files;picker.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await wait('mdEditor.getValue().includes("![reserve {#fig:figure-6}]")');
+  assert.ok((await evalPage('mdEditor.getValue()')).startsWith(dangling));
   if(!real) await evalPage('imageReads.length=0');
   await evalPage('mdEditor.setValue('+JSON.stringify('# Images\n\n![图片]('+fixture+')')+')');
   await wait(String.raw`mdEditor.getValue().includes("paper-layout.png") && mdPreviewController.state().ready && /<img[^>]*src="data:image\/png;base64,[^"]+" alt="图片/.test(document.querySelector("#preview").srcdoc)`);

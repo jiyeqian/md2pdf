@@ -20,6 +20,7 @@ import {
   analyzeMarkdown,
   renderSnippet,
   provideCompletions,
+  numberedReferenceIds,
 } from './editor-analysis.mjs';
 
 const MAX_OUTLINE = 150;        // 大纲最多渲染条目
@@ -248,9 +249,12 @@ function insertReference(mode) {
 function insertBlock(name, sel) {
   const editor = getApi();
   const options = { taken: collectTaken() };
-  const displayBlock = ['figure', 'formula', 'table'].includes(name) ? window.mdEditorImageHelpers : null;
-  const source = displayBlock ? editor.getValue() : '';
-  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextFigureId(source);
+  const numberedBlock = ['figure', 'formula', 'table'].includes(name);
+  const displayBlock = numberedBlock ? window.mdEditorImageHelpers : null;
+  const source = numberedBlock ? editor.getValue() : '';
+  const reserved = numberedReferenceIds(source);
+  for (const id of reserved) options.taken.add(id);
+  if (displayBlock && name === 'figure') options.idBase = displayBlock.nextFigureId(source, reserved);
   const rendered = renderSnippet(name, BLOCK_VALUES[name] || {}, options);
   const leading = displayBlock ? displayBlock.gapBefore(source, sel.from) : '';
   const insertion = displayBlock
@@ -415,7 +419,7 @@ function insert(name, range) {
   const editor = getApi();
   if (!editor || typeof name !== 'string') return false;
   if (name === 'image') return window.mdEditorImages?.openPicker() ?? false;
-  if (name === 'image-link') return window.mdEditorImages?.insertLink(range) ?? false;
+  if (name === 'image-link') return window.mdEditorImages?.insertLink(range, numberedReferenceIds(editor.getValue())) ?? false;
   const sel = editor.getSelection();
   try {
     switch (name) {

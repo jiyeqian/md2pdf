@@ -1,3 +1,4 @@
+import { Marked, Lexer } from '../vendor/marked.esm.js';
 import {CONTENT_ROLES} from '../src/document-content.mjs';
 const CONTENT_COMPLETION_BODIES = {
   kicker: '技术报告',
@@ -634,6 +635,30 @@ export const SNIPPET_NAMES = Object.keys(SNIPPETS);
 /** 该片段是否需要生成 ID（表格 / 图 / 公式 / 脚注 / 文献需要）。 */
 function snippetNeedsId(snippet) {
   return typeof snippet.idPrefix === 'string' && snippet.idPrefix.length > 0;
+}
+
+// Only actual Markdown reference occurrences reserve a generated number.
+export function numberedReferenceIds(source) {
+  const ids = new Set();
+  if (typeof source !== 'string' || !/\\(?:eq)?ref\{/.test(source)) return ids;
+  const body = source.replace(/^\uFEFF?[ \t]*(?:---|\+\+\+)[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '');
+  const markdown = new Marked({ gfm: true });
+  const ref = new RegExp(REF_RE.source, 'g');
+  const visit = token => {
+    // Single-line footnotes can appear as link definitions in Marked.
+    if (token.type === 'def' && /^ {0,3}\[\^/.test(token.raw)) {
+      markdown.walkTokens(Lexer.lexInline(token.raw.replace(/^ {0,3}\[\^[^\]\n]+\]:[ \t]*/, '')), visit);
+    }
+    if (token.type !== 'text' || token.tokens?.length) return;
+    for (const m of token.raw.matchAll(ref)) {
+      if (isEscapedAt(token.raw, m.index)) continue;
+      const id = m[2].trim();
+      if (m[1] ? /^eq:(?:equation|formula)-\d+$/.test(id)
+        : /^(?:fig:(?:figure|image)|tab:table)-\d+$/.test(id)) ids.add(id);
+    }
+  };
+  markdown.walkTokens(markdown.lexer(body), visit);
+  return ids;
 }
 
 // Numbered snippets use the same max-plus-one rule as image labels.
