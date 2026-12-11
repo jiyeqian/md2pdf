@@ -339,8 +339,8 @@
     const requestedTemplateView = window.__MD2PDF_INITIAL_VIEW__ === 'templates'
       || new URLSearchParams(location.search).get('view') === 'templates';
     const initial = requestedTemplateView ? 'templates' : ['templates', 'messages'].includes(history.state?.md2pdfView) ? history.state.md2pdfView : 'editor';
-    // 首次进入保留推广参数，统计模块只提取白名单类别；之后导航沿用干净路径。
-    history.replaceState({ ...(history.state || {}), md2pdfView: initial }, '', workspacePath() + location.search);
+    // 保留首次进入的查询参数和片段，交给对应的入口模块消费。
+    history.replaceState({ ...(history.state || {}), md2pdfView: initial }, '', workspacePath() + location.search + location.hash);
     navigate(initial, false);
   });
 })();
