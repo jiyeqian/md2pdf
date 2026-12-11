@@ -7,8 +7,8 @@
 //     used to keep a pending insertion anchor correct while files are read.
 //
 // Behaviour:
-//   * Paste / drop / toolbar button accept PNG/JPEG/GIF/WebP only (<= 10 MB each;
-//     PDF/SVG rejected with a clear message). Files are encoded locally to full
+//   * Paste / drop / toolbar button accept PNG/JPEG/GIF/WebP (<= 10 MiB each) and
+//     validated static SVG (<= 1 MiB each); PDF is not an image. Files are encoded locally to full
 //     data URLs via FileReader — this module uploads nothing.
 //   * Inserted as an independent paragraph ![说明 {#fig:image-N}](data:...); the
 //     image-N id is unique across the whole document. One transaction => one undo.
@@ -32,7 +32,7 @@
   const MAX_IMAGE_BYTES = 10 * 1024 * 1024;   // hard per-image limit
   const LARGE_IMAGE_BYTES = 2 * 1024 * 1024;  // prompt threshold (never auto-compress)
   const FOLD_THRESHOLD = 0;                   // fold every embedded image data URL
-  const SUPPORTED_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  const SUPPORTED_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
   const EXT_MIME = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg',
     gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', svg: 'image/svg+xml',
@@ -55,21 +55,16 @@
     let type = file && file.type ? String(file.type).toLowerCase() : '';
     const size = file && Number.isFinite(file.size) ? file.size : 0;
     const ext = fileExt(name);
-    if (!type && ext && EXT_MIME[ext]) type = EXT_MIME[ext];
+    if ((!type || type === 'application/octet-stream') && ext && EXT_MIME[ext]) type = EXT_MIME[ext];
     const out = { ok: false, code: '', message: '', kind: '', mime: type, size: size, large: size > LARGE_IMAGE_BYTES, animated: false };
     if (type === 'application/pdf' || ext === 'pdf') {
       out.code = 'pdf'; out.kind = 'pdf';
       out.message = 'PDF 文件无法作为图片插入，请先转换为 PNG / JPEG 图片再试。';
       return out;
     }
-    if (type === 'image/svg+xml' || ext === 'svg') {
-      out.code = 'svg'; out.kind = 'svg';
-      out.message = 'SVG 为矢量格式，暂不支持本地编码，请改用 PNG / JPEG / GIF / WebP。';
-      return out;
-    }
     if (SUPPORTED_MIME.indexOf(type) === -1) {
       out.code = 'unsupported'; out.kind = 'unsupported';
-      out.message = '不支持的格式：' + (type || (ext ? '.' + ext : '未知')) + '（仅支持 PNG / JPEG / GIF / WebP）。';
+      out.message = '不支持的格式：' + (type || (ext ? '.' + ext : '未知')) + '（仅支持 PNG / JPEG / GIF / WebP / SVG）。';
       return out;
     }
     if (size > MAX_IMAGE_BYTES) {
@@ -327,6 +322,16 @@
     }
   }
 
+  async function checkedSvg(file) {
+    const { validateSvg, SVG_MIME } = await import('../src/svg-images.mjs');
+    const { imageData, imageFailureText, canDecodeImageBitmap } = await import('../src/external-images.mjs');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try { validateSvg(bytes); }
+    catch (error) { return {message:imageFailureText(error.message)}; }
+    if (!await canDecodeImageBitmap(new Blob([bytes],{type:SVG_MIME}))) return {message:imageFailureText('decode')};
+    return {url:imageData(bytes,SVG_MIME)};
+  }
+
   // Only used when the user explicitly chooses 压缩 in the large-image dialog.
   // Returns { url, compressed }: compressed is false on failure or when the
   // re-encoded image did not actually shrink, and the original is kept.
@@ -459,6 +464,12 @@
       for (const item of accepted) {
         const file = item.file;
         const verdict = item.verdict;
+        if (verdict.mime === 'image/svg+xml') {
+          const svg = await checkedSvg(file);
+          if (svg.url) images.push({caption:H.sanitizeCaption(file.name),url:svg.url});
+          else { rejected++; notes.push(fileName(file) + '：' + svg.message); }
+          continue;
+        }
         if (!(await canDecode(file))) {
           rejected++;
           notes.push(fileName(file) + '：无法解码（文件可能已损坏），未插入');
@@ -483,7 +494,7 @@
         images.push({ caption: H.sanitizeCaption(file.name), url: url });
       }
       if (reset) { setStatus('文档已切换，图片未插入，请重试。', true); return; }
-      if (!images.length) { setStatus(notes.join(' '), false); return; }
+      if (!images.length) { setStatus(notes.join(' '), rejected > 0); return; }
 
       const plan = H.planImageInsertion({ text: api.getValue(), from: from, to: to, images: images });
       if (!plan.insert) return;
@@ -540,15 +551,21 @@
         image.alt = '';
         image.hidden = true;
         button.append(label, image);
-        button.addEventListener('click', function (event) {
+        button.addEventListener('click', async function (event) {
           event.preventDefault();
           event.stopPropagation();
           const expanded = button.getAttribute('aria-expanded') === 'true';
           button.setAttribute('aria-expanded', String(!expanded));
           button.setAttribute('aria-label', expanded ? '展开图片缩略图' : '收起图片缩略图');
           label.textContent = expanded ? '图片 ▸' : '图片 ▾';
-          if (!expanded && !image.src) image.src = this.url;
-          image.hidden = expanded;
+          if (!expanded && !image.src) {
+            if (H.dataUrlMime(this.url) === 'image/svg+xml') {
+              const { svgDataFailure } = await import('../src/svg-images.mjs');
+              if (svgDataFailure(this.url)) { label.textContent = '图片未加载'; return; }
+            }
+            image.src = this.url;
+          }
+          image.hidden = button.getAttribute('aria-expanded') !== 'true';
         }.bind(this));
         button.addEventListener('keydown', function (event) {
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); button.click(); }

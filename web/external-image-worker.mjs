@@ -23,7 +23,7 @@ self.onmessage = async ({data}) => {
     code='decode';
     let mime;
     try{mime=imageHeader(bytes);}catch(error){code=error.message;throw error;}
-    const needsDecode=typeof createImageBitmap!=='function';
+    const needsDecode=mime==='image/svg+xml'||typeof createImageBitmap!=='function';
     if (!needsDecode && !await canDecodeImageBitmap(new Blob([bytes], {type:mime}))) throw new Error('decode');
     self.postMessage({data:imageData(bytes,mime),size,needsDecode});
   } catch {self.postMessage({code});}

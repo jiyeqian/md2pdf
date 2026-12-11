@@ -143,7 +143,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
   for (const size of [180, 192, 512]) staticRoutes.set('/icons/app-' + size + '.png', ['web/icons/app-' + size + '.png', 'image/png']);
   for (const id of ['general', 'paper', 'gb', 'jjf', 'skill']) staticRoutes.set('/template-previews/' + id + '.png', ['web/template-previews/' + id + '.png', 'image/png']);
   staticRoutes.set('/src/frontmatter-fields.mjs', ['src/frontmatter-fields.mjs', 'text/javascript']);
-  for (const file of ['external-images.mjs','image-budget.mjs']) staticRoutes.set('/src/'+file, ['src/'+file,'text/javascript']);
+  for (const file of ['external-images.mjs','image-budget.mjs','svg-images.mjs']) staticRoutes.set('/src/'+file, ['src/'+file,'text/javascript']);
   staticRoutes.set('/src/profiles.mjs', ['src/profiles.mjs', 'text/javascript']);
   staticRoutes.set('/src/gb-blocks.mjs', ['src/gb-blocks.mjs', 'text/javascript']);
   staticRoutes.set('/vendor/yaml/yaml.mjs', ['vendor/yaml/yaml.mjs', 'text/javascript']);

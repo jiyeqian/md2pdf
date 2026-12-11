@@ -1,11 +1,11 @@
 // —— 内嵌图片容量预算 ——
-// 仅「Markdown 图片 token 且严格合法的内嵌 PNG/JPEG/GIF/WebP Base64 Data URL」才从正文字符预算中扣除。
+// 仅「Markdown 图片 token 且严格合法的内嵌 PNG/JPEG/GIF/WebP/SVG Base64 Data URL」才从正文字符预算中扣除。
 // 代码围栏/缩进代码/行内代码里的“图片”不算图片（否则可借假图片绕过正文限额）；裸 Data URL、非图片 Data URL、
 // 支持列表之外的类型或非法 Base64 一律照常计入正文预算，因此超限时会被拒绝而不是被排除。
 export const IMAGE_SINGLE_BYTES = 10 * 1024 * 1024;
 export const IMAGE_TOTAL_BYTES = 16 * 1024 * 1024;
 // 严格形态：小写媒体类型 + ;base64, + 合法 Base64 载荷（4 字符一组，仅末尾可补 =，最多两个）。
-export const IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+export const IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/;
 // 只识别 Markdown 图片 token 形态 ![...](data:image/...)，不扫描裸 Data URL。
 // 前缀用有界正则（alt 上限 1000）校验，配合 indexOf 顺序扫描避免病态回溯。
 const IMAGE_PREFIX = /!\[[^\]]{0,1000}\]$/;

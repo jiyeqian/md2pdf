@@ -21,7 +21,7 @@ async function download(url, signal) {
   return new Promise(resolve=>{
     let settled=false;
     const finish=result=>{if(settled)return;settled=true;clearTimeout(timer);resolve(result);};
-    const req=get(url,{lookup:publicLookup,agent:false,signal,headers:{accept:'image/png,image/jpeg,image/gif,image/webp'}},res=>{
+    const req=get(url,{lookup:publicLookup,agent:false,signal,headers:{accept:'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'}},res=>{
       const fail=code=>{finish({code});res.destroy();};
       if(res.statusCode!==200){fail(responseFailure(res.statusCode));return;}
       if(Number(res.headers['content-length'])>SINGLE_IMAGE_BYTES){fail('single');return;}

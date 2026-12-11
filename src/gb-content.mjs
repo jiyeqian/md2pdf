@@ -76,7 +76,7 @@ function markdown(text, marked, depth, jjf) {
   return html.replace(/<(a|img)\b[^>]*>/g, tag => tag.replace(/\b(href|src)="([^"]*)"/g, (attribute, name, raw) => {
     const url = raw.replace(/&#(?:x([\da-f]+)|(\d+));?/gi, (_, hex, dec) => String.fromCodePoint(Math.min(parseInt(hex || dec, hex ? 16 : 10), 0x10ffff)))
       .replace(/&colon;/g, ':').replace(/&Tab;|&NewLine;/g, '').replace(/[\u0000-\u0020]/g, '');
-    const safe = name === 'href' ? /^(?:https?:|mailto:|#)/i.test(url) : /^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(url);
+    const safe = name === 'href' ? /^(?:https?:|mailto:|#)/i.test(url) : /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,/i.test(url);
     return safe ? attribute : name + '="' + (name === 'href' ? '#' : '') + '"';
   }));
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { validateSvg, svgDataFailure, SVG_MIME, SVG_MAX_BYTES } from '../src/svg-images.mjs';
 import { Marked } from '../vendor/marked.esm.js';
 import { createImageSession, externalImageAddress, imageHeader, imageSources, responseFailure, imageFailureText } from '../src/external-images.mjs';
 import { render } from '../src/render.mjs';
@@ -81,4 +82,25 @@ test('unsupported paths keep a clean figure caption and show their reason only i
   assert.doesNotMatch(pdf.pagedHtml,/不支持本机或远程资源|无法从(相对|本机)路径读取图片|missing\.png|file:\/\/\/tmp/);
   const embedded=await render(source,{pagedHtml:true},{webSafe:true,formatProvenance:true,imageAssets:{'./missing.png':'data:image/png;base64,'+png}});
   assert.deepEqual(embedded.localImageFailures,['file:///tmp/not-an-image.png']);
+});
+
+
+test('SVG profile retains valid geometry, internal gradients and a viewBox-only size',()=>{
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><defs><linearGradient id="paint"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path style="fill:url(#paint);stroke:none" d="M0 0H30V25Z"/></svg>';
+  const bytes=Buffer.from(svg);
+  assert.equal(validateSvg(bytes),SVG_MIME);
+  assert.equal(imageHeader(bytes),SVG_MIME);
+  assert.equal(svgDataFailure('data:image/svg+xml;base64,'+bytes.toString('base64')),'');
+});
+test('SVG profile fails closed for unsupported features, malformed structure and excess resources',()=>{
+  const wrap=(body='',viewBox='0 0 80 40')=>Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+viewBox+'">'+body+'</svg>');
+  for(const body of [
+    '<pattern id="pattern"/>','<image/>','<use/>','<style/>','<animate/>','<foreignObject/>',
+    '<g><path d="M0 0"></g>','<path d="M0 0H1e99"/>','<path fill="url(#absent)"/>',
+    '<g id="duplicate"/><g id="duplicate"/>','<g xmlns="http://www.w3.org/2000/svg"/>'
+  ])assert.throws(()=>validateSvg(wrap(body)),{message:'svg'});
+  assert.throws(()=>validateSvg(wrap('','0 0 8000 8000')),{message:'pixels'});
+  assert.throws(()=>validateSvg(Buffer.alloc(SVG_MAX_BYTES+1)),{message:'svgSize'});
+  assert.throws(()=>imageHeader(Buffer.from('<?xml version="1.0"?><notSvg/>')),{message:'format'});
+  assert.throws(()=>validateSvg(wrap('<g>'.repeat(50)+'</g>'.repeat(50))),{message:'svg'});
 });

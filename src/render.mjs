@@ -1,4 +1,5 @@
 import { imageFailureText, isExternalImage } from './external-images.mjs';
+import { SVG_DATA_PREFIX, svgDataFailure } from './svg-images.mjs';
 import { installSafeInlineHtml } from './safe-inline-html.mjs';
 import { buildContentSourceMap } from './content-source-map.mjs';
 import { installInlineScripts } from './inline-scripts.mjs';
@@ -796,21 +797,25 @@ export async function render(src, options = {}, context = {}) {
       },
     },
   });
-  if (context.webSafe || context.imageAssets) marked.use({ renderer: {
+  const invalidEmbeddedSvg = new Set();
+  marked.use({ renderer: {
     image(token) {
-      if (!context.webSafe && !isExternalImage(token.href)) return false;
+      const external = isExternalImage(token.href);
       const imageHref = Object.hasOwn(context.imageAssets || {}, token.href) ? context.imageAssets[token.href] : token.href;
-      const embedded = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageHref);
+      const svg = imageHref.startsWith(SVG_DATA_PREFIX);
+      if (!context.webSafe && !svg && (!external || !context.imageAssets)) return false;
+      const svgError = svg ? svgDataFailure(imageHref) : '';
+      if (svgError && !external) invalidEmbeddedSvg.add(svgError);
+      const embedded = svg ? !svgError : /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageHref);
       // Preserve figure labels while making unsupported resources visible to the author.
       const placeholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
-      const external = isExternalImage(token.href);
       const localMissing = context.webSafe && !embedded && !external;
       const localReason = /^file:|^\\/i.test(token.href) || token.href.startsWith('/')
         ? '无法从本机路径读取图片。'
         : /^[a-z][a-z\d+.-]*:/i.test(token.href) ? '不支持此图片来源或格式。' : '无法从相对路径读取图片。';
       const reason = localMissing || (external && !embedded && context.formatProvenance)
-        ? ' data-external-image-failed="' + esc(localMissing ? localReason : imageFailureText(context.imageFailures?.[token.href]))
-          + '" data-external-image-href="' + esc(token.href) + '"' + (localMissing ? ' data-local-image-failed="true"' : '') : '';
+        ? ' data-external-image-failed="' + esc(svgError ? imageFailureText(svgError) : localMissing ? localReason : imageFailureText(context.imageFailures?.[token.href]))
+          + '" data-external-image-href="' + esc(svg ? (external ? token.href : '') : token.href) + '"' + (localMissing ? ' data-local-image-failed="true"' : '') : '';
       return `<img src="${embedded ? esc(imageHref) : placeholder}" alt="${esc(token.text)}"${reason}>`;
     },
     link(token) { if (!context.webSafe) return false; const label = this.parser.parseInline(token.tokens); return /^(https?:|mailto:|#)/i.test(token.href) ? `<a href="${esc(token.href)}">${label}</a>` : label; },
@@ -1500,6 +1505,7 @@ export async function render(src, options = {}, context = {}) {
   const headerTemplate = showHeader ? `<div style="width:100%;font-size:8px;color:#8a8578;display:flex;padding:0 12mm;">${['Left', 'Center', 'Right'].map(side => `<span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:${side.toLowerCase()};">${esc(eff['header' + side] || '')}</span>`).join('')}</div>` : '<span></span>';
 
   const assetHtml = value => context.assetBase ? value.replaceAll(pathToFileURL(ROOT + path.sep).href, context.assetBase.replace(/\/$/, '') + '/') : value;
+  for (const code of invalidEmbeddedSvg) warnings.push(imageFailureText(code));
   return { title, warnings, layoutDiagnostics, localImageFailures, html: assetHtml(usePaged && !profile.gbDoc ? pagedOut : out), pagedHtml: pagedOut && assetHtml(pagedOut), type: profile.name,
     formatSourceIds,
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),

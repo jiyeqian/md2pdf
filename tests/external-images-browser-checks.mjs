@@ -15,20 +15,29 @@ const fixture='https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showc
 const missingPath='images.example.org/branch/assets/'+'long-path-'.repeat(26)+'missing.png';
 const broken='https://'+missingPath+'?token=sample-token&mode=test#sample';
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
+const localSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><path fill="#ff0000" d="M2 2H78V38H2Z"/></svg>';
+const linkSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><path fill="#00ff00" d="M2 2H78V38H2Z"/></svg>';
+const unsupportedSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><pattern id="decorative"/></svg>';
+const svgUrl='https://images.example.org/vector.svg';
+const unsafeSvgUrl='https://images.example.org/unsupported.svg';
+const publicSvg='https://md2pdf.qianjiye.de/icons/app-icon.svg';
+const svgData=svg=>'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
 const decodeRoot='https://decode.example.org/';
 const validPng='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGN45mYCRAzmAY+ACAAm2wWTO6HRmgAAAABJRU5ErkJggg==';
 const corruptPng=Buffer.from(validPng,'base64').subarray(0,33).toString('base64');
-const decodeFixtures={ [decodeRoot+'valid.png']:validPng, [decodeRoot+'corrupt.png']:corruptPng };
+const decodeFixtures={ [decodeRoot+'valid.png']:validPng, [decodeRoot+'corrupt.png']:corruptPng,
+  [svgUrl]:Buffer.from(linkSvg).toString('base64'),[unsafeSvgUrl]:Buffer.from(unsupportedSvg).toString('base64') };
+const fixtureTypes=Object.fromEntries(Object.keys(decodeFixtures).map(href=>[href,href.endsWith('.svg')?'image/svg+xml':'image/png']));
 const decodeSource='# Decode parity\n\n![Valid PNG]('+decodeRoot+'valid.png)\n\n![Corrupt PNG]('+decodeRoot+'corrupt.png)';
 async function cliDecodeAcceptance() {
   const preload=path.join(temp,'decode-fixture.cjs');
   // Replace only fixture transport. The real CLI parses, decodes and exports.
   await writeFile(preload,
     "const https=require('node:https'),{Readable}=require('node:stream'),{EventEmitter}=require('node:events');"+
-    "const fixtures="+JSON.stringify(decodeFixtures)+", get=https.get;"+
+    "const fixtures="+JSON.stringify(decodeFixtures)+", types="+JSON.stringify(fixtureTypes)+", get=https.get;"+
     "https.get=function(url,options,cb){ const data=fixtures[String(url)]; if(!data)return get.apply(this,arguments);"+
     "const bytes=Buffer.from(data,'base64'),request=new EventEmitter(); request.destroy=()=>{};"+
-    "queueMicrotask(()=>{const res=Readable.from([bytes]);res.statusCode=200;res.headers={'content-type':'image/png','content-length':String(bytes.length)};cb(res);});return request;};"+
+    "queueMicrotask(()=>{const res=Readable.from([bytes]);res.statusCode=200;res.headers={'content-type':types[String(url)],'content-length':String(bytes.length)};cb(res);});return request;};"+
     "require('node:module').syncBuiltinESMExports();");
   const doc=path.join(temp,'decode-parity.md'), html=path.join(temp,'decode-parity.html'), pdf=path.join(temp,'decode-parity.pdf');
   await writeFile(doc,decodeSource);
@@ -52,6 +61,32 @@ async function cliDecodeAcceptance() {
   assert.ok(!(await readFile(html,'utf8')).includes('data:image/png;base64,'+corruptPng+'"'));
 }
 
+async function cliVectorAcceptance(md) {
+  const run=promisify(execFile);
+  const input=path.join(temp,'vector.md'),pdf=path.join(temp,'vector.pdf'),outline=path.join(temp,'vector-outline.svg');
+  await writeFile(input,md);
+  const result=await run(process.execPath,['--require',path.join(temp,'decode-fixture.cjs'),'src/md2pdf.mjs',input,'-o',pdf],{timeout:45000});
+  assert.doesNotMatch(result.stderr,/图片链接加载失败/);
+  await verifyVectorPdf(pdf,outline);
+}
+async function verifyVectorPdf(pdf,outline) {
+  const run=promisify(execFile);
+  try {
+    const {stdout}=await run('pdfimages',['-list',pdf]);
+    assert.doesNotMatch(stdout,/^\s*\d+\s+\d+\s+image\s/m);
+    await run('pdftocairo',['-svg',pdf,outline]);
+    const vectors=await readFile(outline,'utf8');
+    // Poppler may apply an ICC conversion, so don't assert exact RGB text.
+    const fills=[...vectors.matchAll(/<path[^>]*?fill(?::|=")rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\)/g)]
+      .map(match=>match.slice(1).map(Number));
+    assert.ok(fills.some(([r,g,b])=>r>90&&g<10&&b<10),JSON.stringify(fills.slice(-12))+' (red local vector: '+path.basename(pdf)+')');
+    assert.ok(fills.some(([r,g,b])=>g>90&&r<10&&b<10),JSON.stringify(fills.slice(-12))+' (green linked vector: '+path.basename(pdf)+')');
+  } catch (error) {
+    if(error.code!=='ENOENT')throw error;
+    console.log('Poppler unavailable: skipped PDF vector-object inspection');
+  }
+}
+
 function serveDecodeWorker(server) {
   const old=server.listeners('request')[0];
   server.removeListener('request',old);
@@ -59,9 +94,9 @@ function serveDecodeWorker(server) {
     if(req.url!=='/_test-image-decode-worker.mjs') return old.call(server,req,res);
     // Real worker / createImageBitmap; simulate the two HTTPS responses only.
     res.writeHead(200,{'Content-Type':'text/javascript'});
-    res.end('import "/external-image-worker.mjs"; const fixtures='+JSON.stringify(decodeFixtures)+';'+
+    res.end('import "/external-image-worker.mjs"; const fixtures='+JSON.stringify(decodeFixtures)+', types='+JSON.stringify(fixtureTypes)+';'+
       'self.fetch=async input=>{const image=fixtures[String(input)];return image?'+
-      'new Response(Uint8Array.from(atob(image),c=>c.charCodeAt(0)),{headers:{"Content-Type":"image/png"}}):'+
+      'new Response(Uint8Array.from(atob(image),c=>c.charCodeAt(0)),{headers:{"Content-Type":types[String(input)]}}):'+
       'new Response(null,{status:404});};');
   });
 }
@@ -112,7 +147,7 @@ try {
     window.Worker=class {
       constructor(url,options){if(!String(url).endsWith('external-image-worker.mjs'))return new RealWorker(url,options);}
       postMessage(href){
-        if(href.startsWith(${JSON.stringify(decodeRoot)})){
+        if(href.startsWith(${JSON.stringify(decodeRoot)})||href===${JSON.stringify(svgUrl)}||href===${JSON.stringify(unsafeSvgUrl)}){
           this.worker=new RealWorker('/_test-image-decode-worker.mjs',{type:'module'});
           this.worker.onmessage=e=>{decodeWorkerResults.push([href,e.data.code || 'ok']);this.onmessage?.(e);};
           this.worker.onerror=e=>{decodeWorkerResults.push([href,e.message]);this.onerror?.(e);};
@@ -304,6 +339,31 @@ try {
       await cliDecodeAcceptance();
     }
   }
+  await evalPage('document.querySelector("[data-view-link=editor]").click()');
+  await wait('!document.querySelector("[data-view=editor]").hidden');
+  await evalPage('mdEditor.setValue("# Vector");mdEditor.setSelection(mdEditor.getValue().length);'+
+    '(()=>{const picker=document.querySelector(".md-image-picker"),dt=new DataTransfer();'+
+    'dt.items.add(new File(['+JSON.stringify(localSvg)+'],"local-vector.svg",{type:"image/svg+xml"}));'+
+    'picker.files=dt.files;picker.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await wait('mdEditor.getValue().includes('+JSON.stringify('![local-vector {#fig:image-1}]('+svgData(localSvg)+')')+')');
+  const vectorHref=real?publicSvg:svgUrl;
+  await evalPage('mdEditor.setValue(mdEditor.getValue()+'+JSON.stringify('\n![linked-vector {#fig:image-2}]('+vectorHref+')')+')');
+  await wait('mdPreviewController.state().ready && (document.querySelector("#preview").srcdoc.match(/data:image\\/svg\\+xml;base64,/g)||[]).length===2');
+  const vectorMd=await evalPage('mdEditor.getValue()');
+  assert.ok(vectorMd.includes(vectorHref) && (vectorMd.match(/data:image\/svg\+xml;base64,/g)||[]).length===1);
+  if(!real){
+    await evalPage('mdEditor.setValue(mdEditor.getValue()+'+JSON.stringify('\n\n![unsupported]('+unsafeSvgUrl+')')+')');
+    await wait('document.querySelector("#status").textContent.includes("图片链接加载失败。") && mdPreviewController.state().ready');
+    assert.ok((await missingImageVisibility()).some(i=>i.summary===unsafeSvgUrl&&i.text.startsWith('此 SVG 不是受支持的自包含静态图。')));
+    await evalPage('mdEditor.setValue('+JSON.stringify(vectorMd)+')');
+    await wait('mdPreviewController.state().ready && !document.querySelector("#status").textContent.includes("图片链接加载失败。")');
+    if(!staticMode){
+      await evalPage('window.beforeVector=pdfRequests.length;void mdDownloadPdf()');
+      await wait('pdfRequests.length === beforeVector + 1 && !document.querySelector("#download")?.disabled');
+      assert.equal(await evalPage('pdfRequests.at(-1).imageAssets['+JSON.stringify(svgUrl)+']'),svgData(linkSvg));
+      await cliVectorAcceptance(vectorMd);
+    }
+  }
   if(publicFailures){
     const cases=[
       ['https://raw.githubusercontent.com/jiyeqian/md2pdf/main/docs/showcase/no-such-image-md2pdf.png','图片链接不存在（HTTP 404）。'],
@@ -312,7 +372,7 @@ try {
       ['https://httpbingo.org/status/403','图片服务器拒绝访问（HTTP 403）。'],
       ['https://httpbingo.org/status/503','图片服务器暂时不可用。'],
       ['https://httpbingo.org/html','链接返回的是网页，不是图片。'],
-      ['https://httpbingo.org/xml','仅支持 PNG、JPEG、GIF、WebP。'],
+      ['https://httpbingo.org/xml','仅支持 PNG、JPEG、GIF、WebP、SVG。'],
       ['https://httpbingo.org/base64/iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB','图片文件无法解码。'],
       ['https://httpbingo.org/base64/iVBORw0KGgoAAAANSUhEUgAAH0AAAB9ACAIAAAAAAAAA','图片分辨率过大。'],
       ['https://httpbingo.org/redirect/1','无法读取图片。'],
@@ -327,6 +387,21 @@ try {
       assert.ok(results.some(i=>i.text.startsWith(reason)&&i.visibility==='visible'&&i.centered&&i.summary===href&&i.notALink),JSON.stringify({href,reason,results}));
       console.log('✓',reason,href);
     }
+  }
+  if (!real) {
+    const body={md:vectorMd,imageAssets:{[svgUrl]:svgData(linkSvg)}};
+    let pdf;
+    if (staticMode) {
+      const printed=await evalPage('(async()=>{const runtime=await import("./runtime.mjs");return await runtime.renderDocument('+JSON.stringify(body)+',false)})()');
+      pdf=await browser.printHtml(printed.html,{webSafe:true,waitPaged:true});
+    } else {
+      const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      assert.equal(response.status,200);
+      pdf=Buffer.from(await response.arrayBuffer());
+    }
+    const file=path.join(temp,'vectors-export.pdf');
+    await writeFile(file,pdf);
+    await verifyVectorPdf(file,path.join(temp,'vectors-export.svg'));
   }
   console.log((staticMode?'静态':'服务器')+(real?'真实外链':'受控快照、多处失败和交互')+'验证通过');
 } finally {

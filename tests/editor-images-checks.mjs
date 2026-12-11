@@ -76,15 +76,16 @@ test('受支持格式通过，尺寸与类型可判定', () => {
   assert.equal(H.classifyFile({ name: 'b.JPG', type: '', size: 10 }).mime, 'image/jpeg');
 });
 
-test('PDF / SVG 被拒绝并给出清晰信息', () => {
+test('PDF 被拒绝；SVG 通过格式识别并交给共享校验', () => {
   const pdf = H.classifyFile({ name: 'doc.pdf', type: 'application/pdf', size: 100 });
   assert.equal(pdf.ok, false);
   assert.equal(pdf.code, 'pdf');
   assert.match(pdf.message, /PDF/);
   assert.equal(H.classifyFile({ name: 'c.PDF', type: '', size: 100 }).code, 'pdf');
   const svg = H.classifyFile({ name: 'i.svg', type: 'image/svg+xml', size: 100 });
-  assert.equal(svg.code, 'svg');
-  assert.match(svg.message, /SVG/);
+  assert.equal(svg.ok, true);
+  assert.equal(svg.mime, 'image/svg+xml');
+  assert.equal(H.classifyFile({ name: 'i.svg', type: '', size: 100 }).mime, 'image/svg+xml');
 });
 
 test('不支持的格式被拒绝', () => {
