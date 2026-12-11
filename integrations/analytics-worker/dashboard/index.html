@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>使用统计</title>
+<link rel="stylesheet" href="./dashboard.css">
+<script type="module" src="./dashboard.mjs"></script>
+<header><strong>使用统计</strong><button id="logout" type="button" hidden>退出</button></header>
+<main>
+  <section id="login" class="panel login" hidden>
+    <h1>维护者登录</h1>
+    <button id="signin" type="button" class="primary">使用通行密钥</button>
+    <details><summary>首次配置通行密钥</summary>
+      <form id="enrollment">
+        <label>登记密钥<input name="key" type="password" autocomplete="off" required></label>
+        <button type="submit">添加通行密钥</button>
+      </form>
+    </details>
+  </section>
+  <p id="status" role="status"></p>
+  <div id="dashboard" hidden>
+    <div class="toolbar">
+      <label>软件<select id="application"></select></label>
+      <label>周期<select id="days"><option value="7">7 天</option><option value="30">30 天</option><option value="90">90 天</option></select></label>
+      <button id="refresh" type="button">刷新</button>
+    </div>
+    <p id="timestamp" class="muted"></p>
+    <section id="report" class="panel" hidden>
+      <div class="section-head"><h2>使用趋势</h2><div class="toolbar">
+        <label>站点<select id="event-site"></select></label>
+        <label>部署<select id="deployment"></select></label>
+        <label>事件<select id="event"></select></label>
+      </div></div>
+      <div id="event-metrics" class="metrics"></div>
+      <canvas id="trend" role="img"></canvas>
+      <details><summary>每日明细</summary><div id="details"></div></details>
+      <details><summary>来源、设备与功能</summary><div id="dimensions"></div></details>
+    </section>
+    <section id="browsers" class="panel" hidden>
+      <div class="section-head"><h2>活跃浏览器</h2><div class="toolbar">
+        <label>站点<select id="browser-site"></select></label>
+        <label class="check"><input type="checkbox" id="exclude" checked>排除测试浏览器</label>
+      </div></div>
+      <div id="browser-metrics" class="metrics"></div>
+      <p class="muted">按站点统计同意访问统计的浏览器。同一人可能使用多个浏览器。</p>
+    </section>
+    <section id="test-browsers" class="panel">
+      <div class="section-head"><h2>测试浏览器</h2><button id="manage" type="button">登记浏览器</button></div>
+      <ul id="profiles"></ul>
+    </section>
+  </div>
+</main>
+<dialog id="registration" aria-labelledby="registration-title">
+  <form method="dialog"><button class="close" aria-label="关闭">×</button></form>
+  <h2 id="registration-title">登记测试浏览器</h2>
+  <form id="invite">
+    <label>浏览器<select name="profile"></select></label>
+    <label id="profile-name">名称<input name="label" maxlength="50" placeholder="例如 我的 Mac · Chrome"></label>
+    <label>站点<select name="site"></select></label>
+    <button type="submit" class="primary">生成链接</button>
+  </form>
+  <p id="invite-status" role="status"></p>
+  <div id="invite-actions" hidden><a id="invite-link" target="_blank" rel="noopener noreferrer">打开登记链接</a><button id="copy-link" type="button">复制链接</button></div>
+</dialog>
+</html>

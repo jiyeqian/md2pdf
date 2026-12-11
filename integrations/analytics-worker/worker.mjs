@@ -1,3 +1,6 @@
+import { registrationPath } from '../../web/analytics-registration.mjs';
+import { dashboard } from './dashboard.mjs';
+import { testBrowserRegistration } from './registration.mjs';
 import { validateEvent, validateVisitorId } from '../../web/analytics-schema.mjs';
 function validOrigin(origin) {
   try { const url = new URL(origin); return ['http:', 'https:'].includes(url.protocol) && url.origin === origin && !url.username && !url.password; } catch { return false; }
@@ -8,15 +11,15 @@ function response(status, origin, body = null) {
   if (body) headers['Content-Type'] = 'application/json';
   return new Response(body ? JSON.stringify(body) : null, { status, headers });
 }
-async function readBounded(request) {
-  if (Number(request.headers.get('content-length')) > 2048) throw new Error('size');
+async function readBounded(request, maximum = 2048) {
+  if (Number(request.headers.get('content-length')) > maximum) throw new Error('size');
   if (!request.body) throw new Error('json');
   const reader = request.body.getReader(); const chunks = []; let size = 0;
   try {
     while (true) {
       const { done, value } = await reader.read(); if (done) break;
       size += value.byteLength;
-      if (size > 2048) { await reader.cancel(); throw new Error('size'); }
+      if (size > maximum) { await reader.cancel(); throw new Error('size'); }
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
@@ -27,6 +30,9 @@ async function readBounded(request) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === registrationPath) return testBrowserRegistration(request, env, readBounded, response);
+    const dashboardResponse = await dashboard(request, env, readBounded);
+    if (dashboardResponse) return dashboardResponse;
     if (path === '/health' && request.method === 'GET') return response(200, null, { ok: true });
     if (!['/events', '/forget'].includes(path)) return response(404);
     const origin = request.headers.get('origin');
@@ -64,6 +70,11 @@ export default {
   },
   async scheduled(_controller, env) {
     await env.DB.prepare("DELETE FROM events WHERE minute < strftime('%Y-%m-%dT%H:%M:00Z', 'now', '-90 days')").run();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM test_browser_registration_grants WHERE expires_at<=unixepoch()'),
+      env.DB.prepare('DELETE FROM dashboard_challenges WHERE expires_at<=unixepoch()'),
+      env.DB.prepare('DELETE FROM dashboard_sessions WHERE expires_at<=unixepoch()'),
+    ]);
     await env.DB.prepare("DELETE FROM daily_counts WHERE day < date('now', '-90 days')").run();
   },
 };
