@@ -104,3 +104,84 @@ test('SVG profile fails closed for unsupported features, malformed structure and
   assert.throws(()=>imageHeader(Buffer.from('<?xml version="1.0"?><notSvg/>')),{message:'format'});
   assert.throws(()=>validateSvg(wrap('<g>'.repeat(50)+'</g>'.repeat(50))),{message:'svg'});
 });
+
+test('three requests may complete out of order but admission follows document order',async ()=>{
+  const hrefs=Array.from({length:6},(_,i)=>'https://example.org/'+i+'.png');
+  const started=[], finished=[], releases=new Map();
+  let running=0, peak=0;
+  const resolve=createImageSession(async address=>{
+    const i=Number(address.pathname.match(/\d+/)[0]);
+    started.push(i);
+    peak=Math.max(peak,++running);
+    await new Promise(done=>releases.set(i,done));
+    running--;
+    finished.push(i);
+    return {size:9*1024*1024,data:String(i)};
+  });
+  const tick=()=>new Promise(setImmediate);
+  const task=resolve('doc',new Map(hrefs.map(href=>[href,1])));
+  await tick();
+  assert.deepEqual(started,[0,1,2]);
+  releases.get(2)();releases.get(1)();
+  await tick();
+  assert.deepEqual(finished,[2,1]);
+  assert.deepEqual(started,[0,1,2]);
+  releases.get(0)();
+  await tick();
+  assert.deepEqual(started,[0,1,2,3,4,5]);
+  for(const n of [5,4,3])releases.get(n)();
+  const result=await task;
+  assert.equal(peak,3);
+  assert.deepEqual({...result.assets},{[hrefs[0]]:'0'});
+  assert.deepEqual({...result.failures},Object.fromEntries(hrefs.slice(1).map(href=>[href,'total'])));
+});
+
+test('count limit does not speculate beyond available entries; resource reuse is normalized',async ()=>{
+  let calls=0;
+  const resolve=createImageSession(async()=>({size:1,data:String(++calls)}));
+  const result=await resolve('limit',new Map([[url,1],[url+'#alt',1],['https://example.org/second.png',1]]),{bytes:0,count:99});
+  assert.equal(calls,1);
+  assert.deepEqual({...result.failures},{[url+'#alt']:'count','https://example.org/second.png':'count'});
+  const reused=await resolve('limit',new Map([[url+'#alt',1],[url,1]]));
+  assert.equal(calls,1);
+  assert.equal(reused.assets[url],reused.assets[url+'#alt']);
+});
+
+test('superseded caller drops its own results without cancelling a shared active transport without native AbortSignal.any',async t=>{
+  const any=Object.getOwnPropertyDescriptor(AbortSignal,'any');
+  Object.defineProperty(AbortSignal,'any',{configurable:true,value:undefined});
+  t.after(()=>{
+    if(any)Object.defineProperty(AbortSignal,'any',any);
+    else delete AbortSignal.any;
+  });
+  let done, transport, calls=0;
+  const resolve=createImageSession((_url,signal)=>new Promise(value=>{transport=signal;done=value;calls++;}));
+  const abort=new AbortController(), hrefs=new Map([[url,3]]);
+  const stale=resolve('doc',hrefs,undefined,abort.signal);
+  const fresh=resolve('doc',hrefs);
+  const rejected=assert.rejects(stale,{name:'AbortError'});
+  await new Promise(setImmediate);
+  abort.abort();
+  await rejected;
+  assert.equal(transport.aborted,false);
+  done({size:1,data:'fresh'});
+  assert.equal((await fresh).assets[url],'fresh');
+  assert.equal(calls,1);
+});
+
+test('transient failures retry only on a later request after cooldown, without duplicate notices',async t=>{
+  let now=10000, calls=0;
+  t.mock.method(Date,'now',()=>now);
+  const resolve=createImageSession(async()=>++calls<=2?{code:'server'}:{size:1,data:'success'});
+  const hrefs=new Map([[url,1]]);
+  assert.equal((await resolve('doc',hrefs)).report(),true);
+  now+=4999;
+  assert.equal((await resolve('doc',hrefs)).report(),false);
+  assert.equal(calls,1);
+  now+=1;
+  assert.equal((await resolve('doc',hrefs)).report(),false);
+  assert.equal(calls,2);
+  now+=5000;
+  assert.equal((await resolve('doc',hrefs)).assets[url],'success');
+  assert.equal(calls,3);
+});

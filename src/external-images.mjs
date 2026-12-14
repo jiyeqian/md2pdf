@@ -98,9 +98,60 @@ export function imageData(bytes,mime) {
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return 'data:'+mime+';base64,'+btoa(binary);
 }
+const EXTERNAL_IMAGE_CONCURRENCY = 3;
+const RETRY_AFTER_MS = 5000;
+const transientFailure = new Set(['timeout','server','read']);
+
+// AbortSignal.any is not available on all supported Node 18 and browser versions.
+// Remove both upstream listeners on abort as well as normal completion.
+function joinedSignal(first, second) {
+  const ctrl=new AbortController();
+  const abortFirst=()=>abort(first), abortSecond=()=>abort(second);
+  function dispose() {
+    first.removeEventListener('abort',abortFirst);
+    second.removeEventListener('abort',abortSecond);
+  }
+  function abort(signal) {
+    dispose();
+    ctrl.abort(signal.reason);
+  }
+  if(first.aborted)abort(first);
+  else if(second.aborted)abort(second);
+  else {
+    first.addEventListener('abort',abortFirst,{once:true});
+    second.addEventListener('abort',abortSecond,{once:true});
+  }
+  return {signal:ctrl.signal,dispose};
+}
+
+function waitForImage(promise, signal) {
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted){reject(signal.reason);return;}
+    const close=()=>signal.removeEventListener('abort',abort);
+    const abort=()=>{close();reject(signal.reason);};
+    signal.addEventListener('abort',abort,{once:true});
+    promise.then(result=>{close();resolve(result);},error=>{close();reject(error);});
+  });
+}
+
 export function createImageSession(load) {
-  let active;
+  let active, loading=0;
+  const queue=[];
+  function pump() {
+    while(loading<EXTERNAL_IMAGE_CONCURRENCY && queue.length){
+      const job=queue.shift();
+      if(job.signal.aborted){job.resolve({code:'read'});continue;}
+      if(Date.now()>=job.deadline){job.resolve({code:'timeout'});continue;}
+      loading++;
+      // Keep the slot until transport/decoding actually settles, including
+      // when a newer preview has cancelled its interest in that transport.
+      Promise.resolve().then(()=>job.signal.aborted ? {code:'read'} : load(job.url,job.signal))
+        .catch(error=>({code:FAILURE_CODES.has(error?.message)?error.message:'read'}))
+        .then(job.resolve).finally(()=>{loading--;pump();});
+    }
+  }
   return async (scope, hrefs, budget = {bytes:0,count:0}, signal) => {
+    signal?.throwIfAborted();
     if(!active || active.scope!==scope){
       active?.controller.abort();
       active={scope,cache:new Map(),controller:new AbortController(),bytes:0};
@@ -108,37 +159,110 @@ export function createImageSession(load) {
     const session=active, {cache,controller}=session;
     const assets=Object.create(null), failures=Object.create(null), fresh=[];
     let total=budget.bytes, count=budget.count;
-    const deadline=Date.now()+12000;
-    const stillUsed=new Set();
-    for(const href of hrefs.keys()){
-      try{stillUsed.add(externalImageAddress(href).href);}catch{}
-    }
-    for(const [key,record] of cache) if(!stillUsed.has(key) && record.done){
-      session.bytes-=record.result.size || 0; cache.delete(key);
-    }
-    for(const [href,positions] of hrefs){
-      signal?.throwIfAborted();controller.signal.throwIfAborted();
-      let url;
-      try{url=externalImageAddress(href);}catch{failures[href]='invalid';continue;}
-      if(count>=100){failures[href]='count';continue;}
+    const started=Date.now(), deadline=started+12000;
+    const entries=[...hrefs.keys()].map(href=>{
+      try{return {href,url:externalImageAddress(href)};}
+      catch{return {href};}
+    });
+    const stillUsed=new Set(entries.flatMap(({url})=>url?[url.href]:[]));
+    const pending=new Map();
+    const remove=(key,record)=>{
+      if(cache.get(key)!==record)return;
+      if(record.cached)session.bytes-=record.result.size;
+      cache.delete(key);
+    };
+    for(const [key,record] of cache)if(!stillUsed.has(key) && !record.users)remove(key,record);
+
+    function acquire(url) {
       let record=cache.get(url.href);
-      if(!record){
-        record={};
-        cache.set(url.href,record);
-        record.promise=Promise.resolve().then(()=>Date.now()>=deadline ? {code:'timeout'} : load(url,controller.signal)).catch(error=>({code:FAILURE_CODES.has(error.message)?error.message:'read'})).then(result=>{
-          if(!result.code && session.bytes + result.size > TOTAL_IMAGE_BYTES)result={code:'total'};
-          session.bytes+=result.size||0;
-          Object.assign(record,{done:true,result});
-          return result;
-        });
+      if(record?.result && !record.users && record.retryAt !== undefined && started>=record.retryAt){
+        const previous=record;
+        remove(url.href,previous);
+        record={previous};
+      } else if(record) {
+        record.users++;
+        return record;
       }
-      const result=await record.promise;
-      signal?.throwIfAborted();controller.signal.throwIfAborted();
-      if(result.code){failures[href]=result.code;if(!record.reported)fresh.push(record);continue;}
-      if(total+result.size>TOTAL_IMAGE_BYTES){failures[href]='total';continue;}
-      assets[href]=result.data; total+=result.size; count++;
+      // Only complete sessions can admit snapshots to the bounded cache.
+      // The speculative window holds at most three candidates per consumer.
+      record ||= {};
+      record.users=1;
+      const local=new AbortController();
+      record.abort=()=>local.abort();
+      const {signal:transport,dispose}=joinedSignal(controller.signal,local.signal);
+      record.promise=new Promise(resolve=>queue.push({url,signal:transport,deadline,resolve})).then(result=>{
+        dispose();
+        if(transport.aborted)return {code:'read'};
+        record.result=result;
+        if(result.code){
+          if(transientFailure.has(result.code))record.retryAt=Date.now()+RETRY_AFTER_MS;
+          if(record.previous?.result.code===result.code)record.reported=record.previous.reported;
+        }
+        delete record.previous;
+        return result;
+      });
+      cache.set(url.href,record);
+      pump();
+      return record;
     }
-    return {assets,failures,count:Object.keys(failures).reduce((n,href)=>n+(hrefs.get(href)||0),0),
-      report(){const changed=fresh.some(item=>!item.reported);fresh.forEach(item=>{item.reported=true;});return changed;}};
+    function retain(key,record) {
+      if(record.cached || cache.get(key)!==record)return;
+      // Bounded cache retention is separate from ordered document admission.
+      // If edits change which images fit, stale snapshots cannot veto the
+      // newly eligible earlier image just because its fetch finished last.
+      for(const [old,entry] of cache){
+        if(session.bytes+record.result.size<=TOTAL_IMAGE_BYTES)break;
+        if(old!==key && entry.cached && !entry.users)remove(old,entry);
+      }
+      if(session.bytes+record.result.size<=TOTAL_IMAGE_BYTES){
+        session.bytes+=record.result.size;
+        record.cached=true;
+      }
+    }
+    function release(index) {
+      const record=pending.get(index);
+      if(!record)return;
+      pending.delete(index);
+      if(--record.users)return;
+      if(!record.result){record.abort();remove(entries[index].url.href,record);}
+      else if(!record.cached && !record.result.code)remove(entries[index].url.href,record);
+    }
+
+    const join=signal ? joinedSignal(signal,controller.signal) : null;
+    const combined=join?.signal || controller.signal;
+    let cursor=0;
+    try {
+      for(let i=0;i<entries.length;i++){
+        combined.throwIfAborted();
+        const {href,url}=entries[i];
+        if(!url){failures[href]='invalid';continue;}
+        if(count>=100){failures[href]='count';continue;}
+        cursor=Math.max(cursor,i);
+        while(cursor<entries.length && pending.size<Math.min(EXTERNAL_IMAGE_CONCURRENCY,100-count)){
+          const next=entries[cursor].url;
+          if(next)pending.set(cursor,acquire(next));
+          cursor++;
+        }
+        const record=pending.get(i);
+        const result=await waitForImage(record.promise,combined);
+        combined.throwIfAborted();
+        if(result.code){failures[href]=result.code;if(!record.reported)fresh.push(record);}
+        else if(total+result.size>TOTAL_IMAGE_BYTES)failures[href]='total';
+        else {
+          assets[href]=result.data; total+=result.size; count++;
+          retain(url.href,record);
+        }
+        release(i);
+      }
+      return {assets,failures,count:Object.keys(failures).reduce((n,href)=>n+(hrefs.get(href)||0),0),
+        report(){
+          if(signal?.aborted || controller.signal.aborted)return false;
+          const changed=fresh.some(item=>!item.reported);fresh.forEach(item=>{item.reported=true;});
+          return changed;
+        }};
+    } finally {
+      join?.dispose();
+      for(const index of pending.keys())release(index);
+    }
   };
 }
