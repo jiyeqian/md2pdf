@@ -139,3 +139,22 @@
 - 首次出错无旧预览：仍可读错误，状态明确配置无效（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /配置无效/. Input:`）
 - 乱序响应：陈旧失败不得覆盖新成功（revision 守卫）（`AssertionError [ERR_ASSERTION]: render 请求应已发起`）
 - 修正后自动恢复：成功渲染清除错误并恢复导出（`AssertionError [ERR_ASSERTION]: 配置错误应自动清除`）
+
+
+## 三次复审 M7：未确认组词不得覆盖草稿（2026-12-15，北京时间）
+
+基线 `9ea6346`，修复 `d2721ba`；只改 `codex/main-performance`，不触碰 `main`、AI 或 I 组。
+
+- **修复前。** 服务器和静态版 Chrome CDP 均复现：已恢复的 `# Saved A` 全选后输入未确认的 `zhong`，等待 750 ms，IndexedDB 正文、镜像和摘要均被改写，草稿版本从 1 变 2，刷新后恢复拼音。
+- **修复后。** 两版经 10 类 Chrome 回归确认：持有组词时，自动保存、会话与启动镜像、主动/后台保存统一使用最后已确认的正文；已输入但未落库的编辑仍能保留。全选、局部与空稿取消，末次输入先后顺序，切稿及跨标签页均复查，选定「中」后只更新一次草稿及预览。独立复核额外测试默认 EditContext 与停用后的 DOM 输入，覆盖晚到默认示例、等待恢复期间切稿、冲突不覆盖远端及取消后撤销。未确认组词测试用隔离 Chrome、合成草稿和 CDP，不是实体 macOS IME；零间隔确认并刷新未能可靠验证，不计入通过。
+- **M5/M6 回归。** 启动期间零预览调度、请求与写入，确认后只预览最终内容。粘贴、插图实测 40.2–42.4 ms 启动排版；普通/长稿仍走 220/420 ms。两版本地草稿专项通过。相同 Node 环境 `test:web` 在 `b671620`、`9ea6346` 与本轮分别都是 455 过／36 败；对照文件、名称及首个错误，36 败完全相同，退出码仍为 1。未把既有失败标为通过。
+- **共同校验。** `validate`、`check:consistency`、`test:pdf-smoke` 与 CLI 论文导出通过。实际服务器导出通用/论文/Skill/GB 为 3/2/2/20 页，CLI 论文 2 页。
+
+短稿热编辑各 30 轮，MBP16 arm64，Chrome 158.0.8127.108、Node 26.13.1。不同批次的机器负载会变化，本轮结果不用于计算跨批提速。
+
+| 指标 | 服务器 | 静态 | 上限 |
+|---|---:|---:|---:|
+| 完整预览 P95 | 301.5 ms | 300.1 ms | 350 ms |
+| 下一帧 P95 | 18.3 ms | 17.3 ms | 50 ms |
+
+**复跑（MBP16）**：在本工作树执行 `node tests/perf-preview-scheduling-browser-checks.mjs` 与 `npm run test:local-drafts`，使用隔离浏览器，不读取个人草稿。验收服务 localhost:3014／3015 已更新，刷新即可。如果复测延迟，依次执行 `MD2PDF_PERF_ROUNDS=30 node tests/perf-edit-latency.mjs http://localhost:3014/ http://localhost:3015/`。跨分支同步后需另验 AI 临时草稿，不在本轮范围。
