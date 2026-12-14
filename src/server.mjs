@@ -52,9 +52,12 @@ export async function webDocument(html, preview = false, type = 'general', signa
     const key = `${assetBoundary.version}:${assetBoundary.commit}:${assetBoundary.deployment}|${url}`;
     return documentAssetCache(key, async () => `data:${mime};base64,${(await readFile(path.join(ROOT, file))).toString('base64')}`).then(data => [url, data]);
   };
-  const scripts = await Promise.all(assetFiles.map(file => dataUrl(file, 'text/javascript')));
+  // Read only allowlisted assets referenced by the generated document; never resolve user URLs.
+  const referenced = assetFiles.filter(file => html.includes(`src="${pathToFileURL(path.join(ROOT, file)).href}"`));
+  const scripts = await Promise.all(referenced.map(file => dataUrl(file, 'text/javascript')));
   signal?.throwIfAborted();
-  const logo = await dataUrl(type === 'jjf' ? 'assets/jjf-logo.svg' : 'assets/gb-logo.svg', 'image/svg+xml');
+  const logoFile = type === 'jjf' ? 'assets/jjf-logo.svg' : 'assets/gb-logo.svg';
+  const logo = html.includes(pathToFileURL(path.join(ROOT, logoFile)).href) ? await dataUrl(logoFile, 'image/svg+xml') : [];
   signal?.throwIfAborted();
   return prepareWebDocument(html, { scripts, logoUrl:logo[0], logoData:logo[1], preview, type });
 }

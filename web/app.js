@@ -887,10 +887,10 @@ async function request(url, body, signal) {
     const imageAssets = await window.mdOneDrive.imageAssets(body.md, signal);
     if (Object.keys(imageAssets).length) body = { ...body, imageAssets };
   }
+  const localPreview = window.__MD2PDF_STATIC_BASE__ && ['/api/render','/api/preview'].includes(url);
   const response = await appFetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal,
-    ...(['/api/render', '/api/preview'].includes(url) && window.__MD2PDF_STATIC_BASE__ ? { md2pdfConsumer: 'editor' } : {}),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+    ...(localPreview ? {md2pdfBody:body,md2pdfConsumer:'editor'} : {body:JSON.stringify(body)}),
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
@@ -1008,8 +1008,12 @@ async function renderPreview() {
     hasPreview = true;
     clearConfigErrors(true);
     try {
-      const doc = new DOMParser().parseFromString(result.html, 'text/html');
-      const map = JSON.parse(doc.querySelector('script[data-md2pdf-content-map]')?.textContent || '[]');
+      // This app-generated JSON script escapes each "<"; use the exact
+      // serializer marker instead of parsing all of the HTML again here.
+      const marker = '<script type="application/json" data-md2pdf-content-map>';
+      const start = result.html.indexOf(marker);
+      const end = start < 0 ? -1 : result.html.indexOf('</script>',start+marker.length);
+      const map = end < 0 ? [] : JSON.parse(result.html.slice(start+marker.length,end));
       previewFormatMap = Array.isArray(map) ? map : [];
       previewFormatIds = new Set(Array.isArray(result.formatSourceIds) ? result.formatSourceIds.filter(Number.isSafeInteger) : []);
       previewFormatSource = editor.value;

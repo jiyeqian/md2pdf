@@ -28,7 +28,11 @@ try {
   for (const [name, body, expected] of cases) {
     const response = await runtime.appFetch('/api/render', { body:JSON.stringify(body) });
     assert.equal(response.status, 200, name);
-    const { html } = await response.json();
+    const legacy = await response.json();
+    const direct = await runtime.appFetch('/api/render', {md2pdfBody:body});
+    assert.ok(direct.ok, name);
+    assert.deepEqual(JSON.parse(JSON.stringify(await direct.json())), legacy, name + ': static object and fetch paths must match');
+    const { html } = legacy;
     const actual = [...html.matchAll(/<script\b[^>]*src="data:text\/javascript;base64,([^"]+)"/g)]
       .map(match => Buffer.from(match[1], 'base64').length);
     assert.deepEqual(actual, expected, `${name}: only scripts referenced by renderer output should be embedded`);
@@ -47,6 +51,12 @@ try {
   aborted.abort();
   const beforeAbort=[...assetFetches];
   await assert.rejects(runtime.appFetch('/api/render',{body:JSON.stringify(cases[0][1]),signal:aborted.signal}),error=>error.name==='AbortError');
+  await assert.rejects(runtime.appFetch('/api/preview',{md2pdfBody:cases[0][1],signal:aborted.signal}),error=>error.name==='AbortError');
+  for (const init of [{md2pdfBody:{md:''}}, {body:'{"md":""}'}]) {
+    const invalid = await runtime.appFetch('/api/preview',init);
+    assert.equal(invalid.status,400);
+    assert.equal((await invalid.json()).error,'请输入 Markdown 正文');
+  }
   assert.deepEqual([...assetFetches],beforeAbort,'already-stale render does not fetch document assets');
   console.log('PASS: static preview embeds only the renderer-referenced MathJax, Mermaid, and PagedJS engines under the existing CSP.');
 } finally { globalThis.fetch = nativeFetch; }
