@@ -5,6 +5,9 @@ export function draftTitle({ md = '', filename = '', opts = {} }) {
 }
 const withTitle = record => record ? { ...record, title: draftTitle(record) } : record;
 
+const summary = record => ({id:record.id,title:draftTitle(record),savedAt:record.savedAt,
+  version:record.version,bytes:new TextEncoder().encode(record.md || '').length});
+
 export class DraftConflict extends Error {
   constructor() { super('草稿已在其他页面修改或删除，请先下载当前 Markdown，再重新打开草稿。'); }
 }
@@ -12,11 +15,20 @@ export class DraftConflict extends Error {
 // 更新和删除均在同一个事务中核对版本，避免旧标签页覆盖新内容或复活已删草稿。
 export function openDraftStore(factory = globalThis.indexedDB) {
   return new Promise((resolve, reject) => {
-    const request = factory.open('md2pdf-local-documents', 1);
+    const request = factory.open('md2pdf-local-documents', 2);
     request.onupgradeneeded = () => {
       const db = request.result;
-      db.createObjectStore('drafts', { keyPath: 'id' });
-      db.createObjectStore('meta');
+      if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', {keyPath:'id'});
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      const summaries = db.createObjectStore('summaries', {keyPath:'id'});
+      // The versionchange transaction commits both stores or neither; old tabs
+      // close on versionchange. Migration is the only whole-library scan.
+      request.transaction.objectStore('drafts').openCursor().onsuccess = event => {
+        const cursor = event.target.result;
+        if (!cursor) return;
+        summaries.put(summary(cursor.value));
+        cursor.continue();
+      };
     };
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error('请关闭其他 md2pdf 页面后重试。'));
@@ -25,17 +37,20 @@ export function openDraftStore(factory = globalThis.indexedDB) {
       db.onversionchange = () => db.close();
       function transact(mode, work) {
         return new Promise((done, fail) => {
-          const tx = db.transaction(['drafts', 'meta'], mode);
+          const tx = db.transaction(['drafts', 'meta', 'summaries'], mode);
           let result, failure;
           tx.oncomplete = () => done(result);
           tx.onabort = tx.onerror = () => fail(failure || tx.error || new Error('无法保存草稿。'));
-          work(tx.objectStore('drafts'), tx.objectStore('meta'), value => { result = value; }, error => { failure = error; tx.abort(); });
+          work(tx.objectStore('drafts'), tx.objectStore('meta'), value => { result = value; }, error => { failure = error; tx.abort(); }, tx.objectStore('summaries'));
         });
       }
       resolve({
         close: () => db.close(),
         list: () => transact('readonly', (drafts, meta, done) => {
           drafts.getAll().onsuccess = event => done(event.target.result.map(withTitle).sort((a, b) => b.savedAt - a.savedAt || a.id.localeCompare(b.id)));
+        }),
+        listMetadata: () => transact('readonly', (drafts, meta, done, fail, summaries) => {
+          summaries.getAll().onsuccess = event => done(event.target.result.sort((a,b)=>b.savedAt-a.savedAt || a.id.localeCompare(b.id)));
         }),
         get: id => transact('readonly', (drafts, meta, done) => { drafts.get(id).onsuccess = event => done(withTitle(event.target.result)); }),
         active: () => transact('readonly', (drafts, meta, done) => { meta.get('active').onsuccess = event => done(event.target.result); }),
@@ -47,23 +62,25 @@ export function openDraftStore(factory = globalThis.indexedDB) {
             done(true);
           };
         }),
-        save: (record, { activate = true } = {}) => transact('readwrite', (drafts, meta, done, fail) => {
+        save: (record, { activate = true } = {}) => transact('readwrite', (drafts, meta, done, fail, summaries) => {
           drafts.get(record.id).onsuccess = event => {
             const previous = event.target.result;
             if (record.version ? !previous || previous.version !== record.version : previous) { fail(new DraftConflict()); return; }
             const next = { ...record, version: (previous?.version || 0) + 1, savedAt: Date.now() };
             next.title = draftTitle(next);
             drafts.put(next);
+            summaries.put(summary(next));
             if (activate) meta.put(next.id, 'active');
             done(next);
           };
         }),
-        remove: records => transact('readwrite', (drafts, meta, done, fail) => {
+        remove: records => transact('readwrite', (drafts, meta, done, fail, summaries) => {
           for (const record of records) {
             drafts.get(record.id).onsuccess = event => {
               const current = event.target.result;
               if (current && current.version !== record.version) { fail(new DraftConflict()); return; }
               drafts.delete(record.id);
+              summaries.delete(record.id);
             };
           }
           meta.get('active').onsuccess = event => {

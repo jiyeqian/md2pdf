@@ -246,7 +246,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     title.textContent = record.title;
     window.mdOverflowTip?.(open, {target: title, text: () => record.title});
     const time = document.createElement('small');
-    time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' +
+    time.textContent = formatOneDriveSize(record.bytes) + ' · ' +
       new Date(record.savedAt).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
     open.append(title, time);
     const del = button('', () => remove([record]));
@@ -264,7 +264,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     return message;
   }
   async function renderMenu() {
-    const records = await store.list();
+    const records = await store.listMetadata();
     if (menu.hidden) return;
     const focused = menu.ownerDocument.activeElement;
     const searchPosition = focused?.matches('.md-drafts-search') ? [focused.selectionStart, focused.selectionEnd] : null;
