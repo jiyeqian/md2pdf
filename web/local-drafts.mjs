@@ -48,7 +48,7 @@ function confirmDelete(message) {
   });
 }
 
-export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report }) {
+export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, isComposing = () => false }) {
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
@@ -501,13 +501,16 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const entry = keyboard && menu.querySelector('button:not(:disabled)');
     (entry || menu).focus({ preventScroll: true });
   }
+  let reconcileAfterComposition = false;
   async function reconcile() {
     if (!startupResolved) return;
     await enqueue(async () => {
       if (active) {
         const current = await store.get(active.id);
+        const changed = !current || current.version !== active.version;
+        if (changed && isComposing()) { reconcileAfterComposition = true; return; }
         if (!current) reset();
-        else if (current.version !== active.version) {
+        else if (changed) {
           if (same(signature(snapshot()),savedSignature)) { apply(current); adopt(current); }
           else state(new DraftConflict().message, true);
         }
@@ -515,11 +518,17 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       if (menu && !menu.hidden) await renderMenu();
     });
   }
-  if (channel) channel.onmessage = () => reconcile().catch(error => state(error.message, true));
+  function reportReconcileError(error) { state(error.message, true); }
+  function resumeReconcile() {
+    if (!reconcileAfterComposition) return;
+    reconcileAfterComposition = false;
+    reconcile().catch(reportReconcileError);
+  }
+  if (channel) channel.onmessage = () => reconcile().catch(reportReconcileError);
   document.addEventListener('md-panel-host-change', () => closeMenu());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') enqueue(() => saveNow()).catch(() => {});
-    else reconcile().catch(error => state(error.message, true));
+    else reconcile().catch(reportReconcileError);
   });
   window.addEventListener('beforeunload', event => { if (pending) { event.preventDefault(); event.returnValue = ''; } });
 
@@ -556,7 +565,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     freshAtStartup = fresh;
     startupResolved = true;
   }
-  return { restored, blank, finishStartup, schedule, flush: () => enqueue(() => saveNow()), openMenu,
+  return { restored, blank, finishStartup, schedule, resumeReconcile, flush: () => enqueue(() => saveNow()), openMenu,
     openFile: (md, name, guard) => replace({ md, filename: name, opts: {}, templateId: '', previewType: '' }, guard),
     createBlank: () => enqueue(async () => { await saveNow(); await store.activate(null); reset(); }),
     replace, store, current: () => active?.id || null };

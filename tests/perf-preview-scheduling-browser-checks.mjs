@@ -18,14 +18,14 @@ const timeout = async (fn, delay) => { await sleep(delay); await fn(); };
 async function run(url, isStatic) {
   const chrome = new Chrome(findChrome(),temp);
   async function evaluate(expression) {
-    const r = await chrome.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+    const r = await chrome.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true}).catch(error=>{throw new Error(error.message+' evaluating '+expression,{cause:error});});
     assert.equal(r.exceptionDetails,undefined,r.exceptionDetails?.exception?.description);
     return r.result.value;
   }
   async function wait(expression) {
     for (let i=0;i<280;i++) {
-      try { if (await evaluate('Boolean('+expression+')')) return; } catch(error) {
-        if (!/context|navigation/i.test(error.message)) throw error;
+      try { if (await evaluate('Promise.resolve('+expression+').then(Boolean)')) return; } catch(error) {
+        if (!/context|navigat/i.test(error.message)) throw error;
       }
       await sleep(30);
     }
@@ -119,6 +119,150 @@ async function run(url, isStatic) {
     const changeComposition = text => chrome.send('Input.imeSetComposition',{
       text,selectionStart:text.length,selectionEnd:text.length
     });
+    // The seeded draft is restored, not a direct editor-only fixture.
+    await evaluate("mdDrafts.store.activate('startup-A');sessionStorage.removeItem('md2pdf:draft')");
+    await reload();
+    await settled();
+    const readDraftState = id => evaluate(`(async()=>({record: await mdDrafts.store.get(${JSON.stringify(id)}),
+      summary: (await mdDrafts.store.listMetadata()).find(r=>r.id===${JSON.stringify(id)}),
+      mirror: JSON.parse(sessionStorage.getItem('md2pdf:draft'))}))()`);
+    const beforeHeld = await readDraftState(original.id);
+    const selectForComposition = (from, to = from) =>
+      evaluate(`mdEditor.focus();mdEditor.setSelection(${from},${to})`);
+    await selectForComposition(0,original.md.length);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue()==="zhong"');
+    await sleep(750);
+    const afterHeld = await readDraftState(original.id);
+    await reload();
+    await settled();
+    assert.deepEqual({during:afterHeld, restored:await evaluate('mdEditor.getValue()')},
+      {during:beforeHeld,restored:original.md},
+      `M7 all-selection preedit changed draft on ${isStatic?'static':'server'}`);
+
+    const m7 = { heldRefresh: await evaluate('mdEditor.getValue()') };
+    const measureAfter = (id, md, version) => wait(`(async()=>{const r=await mdDrafts.store.get(${JSON.stringify(id)});
+      return r?.md===${JSON.stringify(md)} && r.version===${version};})()`);
+    // Use wait with a promise explicitly, rather than testing promise truthiness.
+    async function assertDraftWrite(id, md, version) {
+      await measureAfter(id, md, version).catch(async error=>{throw new Error(error.message+' '+JSON.stringify(await readDraftState(id)));});
+      const actual = await readDraftState(id);
+      assert.deepEqual({md:actual.record.md,id:actual.record.id,version:actual.record.version,
+        mirror:actual.mirror.md,mirrorVersion:actual.mirror.version,bytes:actual.summary.bytes},
+        {md,id,version,mirror:md,mirrorVersion:version,bytes:new TextEncoder().encode(md).length});
+    }
+    await selectForComposition(2,7);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue().includes("zhong")');
+    await evaluate(`Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));mdDrafts.flush();`);
+    assert.deepEqual(await readDraftState(original.id),beforeHeld,'hidden and flush must retain saved A during partial selection');
+    await sleep(750);
+    await changeComposition('');
+    await wait(`mdEditor.getValue()===${JSON.stringify(original.md)}`);
+    await evaluate(`delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));mdDrafts.flush();`);
+    assert.deepEqual(await readDraftState(original.id),beforeHeld,'cancellation must restore the selected text without a save');
+    m7.partialHiddenCancel = true;
+
+    await evaluate("mdDrafts.openFile('# Pending','pending.md')");
+    const pending = await evaluate('mdDrafts.current()');
+    await evaluate(`mdEditor.applyEdit(9,9,' B',11);mdEditor.focus();mdEditor.setSelection(2,9)`);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue().includes("zhong")');
+    await sleep(750); // queued 350 ms autosave must still write the earlier edit
+    await assertDraftWrite(pending,'# Pending B',2);
+    await reload();
+    await settled();
+    assert.equal(await evaluate('mdEditor.getValue()'),'# Pending B');
+    // Rendering the previously hidden preview can advance metadata. Settle it
+    // before counting the one content revision attributable to confirmation.
+    await evaluate('mdDrafts.flush();previewSchedules.length=0');
+    await evaluate('mdDrafts.flush()');
+    const pendingVersion = (await readDraftState(pending)).record.version;
+    await assertDraftWrite(pending,'# Pending B',pendingVersion);
+    m7.pendingEditRefresh = true;
+
+    await observe();
+    await selectForComposition(0,11);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue()==="zhong"');
+    await sleep(380);
+    assert.equal(await evaluate('writes'),0);
+    await chrome.send('Input.insertText',{text:'中'});
+    await wait('mdEditor.getValue()==="中"');
+    await settled();
+    await evaluate('mdDrafts.flush()');
+    await assertDraftWrite(pending,'中',pendingVersion+1);
+    assert.equal(await evaluate('writes'),1);
+    assert.equal(await evaluate('previewSchedules.filter(s=>s.started!==undefined).length'),1);
+    m7.confirmation = true;
+
+    // Test the reverse ordering: completion event before the editor's final
+    // transaction. Simulate only the ordering; use the app's actual save path.
+    await evaluate(`const bridge=document.querySelector('#markdown');mdEditor.setSelection(0,1);
+      bridge.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+      mdEditor.applyEdit(0,1,'zhong',5);
+      bridge.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'中国'}));
+      mdEditor.applyEdit(0,5,'中国',2);`);
+    await sleep(400);
+    await assertDraftWrite(pending,'中国',pendingVersion+2);
+    m7.finalInputAfterEnd = true;
+
+    // A new document has no record to poll. Held or cancelled preedit must
+    // create neither a blank entry nor overwrite its blank session marker.
+    await evaluate('mdDrafts.createBlank()');
+    const recordsBeforeBlank = await evaluate('mdDrafts.store.listMetadata()');
+    await selectForComposition(0);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue()==="zhong"');
+    await sleep(750);
+    await evaluate('mdDrafts.flush()');
+    assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('md2pdf:draft')).md"),'');
+    assert.deepEqual(await evaluate('mdDrafts.store.listMetadata()'),recordsBeforeBlank);
+    await changeComposition('');
+    await wait('mdEditor.getValue()===""');
+    await evaluate('mdDrafts.flush()');
+    assert.equal(await evaluate('mdDrafts.current()'),null);
+    assert.deepEqual(await evaluate('mdDrafts.store.listMetadata()'),recordsBeforeBlank);
+    m7.blankCancel = true;
+
+    // Real second tab with its own editor and session mirror (same origin).
+    await evaluate("mdDrafts.openFile('# Concurrent','concurrent.md')");
+    await settled();
+    await evaluate('mdDrafts.flush()');
+    const concurrent = await evaluate('mdDrafts.current()');
+    const concurrentVersion = (await readDraftState(concurrent)).record.version;
+    await evaluate(`window.secondDraftTab=window.open(location.href,'m7-tab');void 0`);
+    await wait("window.secondDraftTab?.mdDrafts && window.secondDraftTab.mdEditor.getValue()==='# Concurrent'");
+    await selectForComposition(2,12);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue().includes("zhong")');
+    await evaluate(`secondDraftTab.mdEditor.setValue('# Other tab');secondDraftTab.mdDrafts.flush();`);
+    await sleep(420);
+    assert.equal(await evaluate('mdEditor.getValue()'),'# zhong');
+    assert.equal((await readDraftState(concurrent)).record.md,'# Other tab');
+    await changeComposition('');
+    await wait('mdEditor.getValue()==="# Other tab"');
+    await assertDraftWrite(concurrent,'# Other tab',concurrentVersion+1);
+    await evaluate('secondDraftTab.close()');
+    m7.crossTabCancel = true;
+
+    // An explicit switch invalidates the old snapshot and the browser's old
+    // native composition, so its late end/cancel cannot truncate the new file.
+    await selectForComposition(0,11);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue()==="zhong"');
+    await evaluate("mdDrafts.openFile('# New document','new.md')");
+    const switched = await evaluate('mdDrafts.current()');
+    await changeComposition('');
+    await sleep(400);
+    const switchedState=await readDraftState(switched);
+    assert.equal(switchedState.record.md,'# New document');
+    assert.equal(switchedState.mirror.md,'# New document');
+    assert.equal(await evaluate('mdEditor.getValue()'),'# New document');
+    assert.equal((await readDraftState(concurrent)).record.md,'# Other tab');
+    m7.switchDocument = true;
+
     const startupIme = {};
     async function startupComposition({cancel = false, hidden = false} = {}) {
       await prepareRace(isStatic ? 'drafts' : 'policy');
@@ -156,6 +300,38 @@ async function run(url, isStatic) {
     await startupComposition();
     await startupComposition({cancel:true});
     await startupComposition({hidden:true});
+
+    // Empty, provisional startup compositions must not defeat recovery of A,
+    // whether cancellation arrives before or after the delayed startup gate.
+    for (const duringBoot of [false, true]) {
+      await prepareRace(isStatic ? 'drafts' : 'policy');
+      await selectForComposition(0);
+      await changeComposition('zhong');
+      await wait('mdEditor.getValue()==="zhong"');
+      await sleep(750);
+      assert.equal(await evaluate("sessionStorage.getItem('md2pdf:startup-draft')"),null);
+      if (!duringBoot) { await release(); await wait('window.mdDrafts'); await evaluate('mdDrafts.flush()'); }
+      await changeComposition('');
+      if (duringBoot) { await wait('mdEditor.getValue()===""'); await release(); }
+      await settled();
+      assert.equal(await evaluate('mdDrafts.current()'),original.id);
+      await assertOriginal();
+    }
+    m7.startupCancelBeforeAndAfterRecovery = true;
+    await prepareRace(isStatic ? 'drafts' : 'policy');
+    await selectForComposition(0);
+    await changeComposition('zhong');
+    await wait('mdEditor.getValue()==="zhong"');
+    await release();
+    await wait('window.mdDrafts');
+    await evaluate("mdDrafts.openFile('# Startup switch','startup-switch.md')");
+    await evaluate("mdEditor.setValue('# Edit after startup switch');mdDrafts.flush()");
+    const switchedStartup = await evaluate('mdDrafts.current()');
+    assert.equal((await readDraftState(switchedStartup)).record.md,'# Edit after startup switch');
+    assert.equal((await readDraftState(switchedStartup)).mirror.md,'# Edit after startup switch');
+    await assertOriginal();
+    m7.startupSwitch = true;
+
 
     // In Node, policy is last; in both modes the real IndexedDB open can be last.
     if (!isStatic) {
@@ -367,7 +543,7 @@ async function run(url, isStatic) {
       await wait(`document.querySelector(${JSON.stringify(presentation)}).getAttribute('aria-pressed')==='false'`);
     }
     assert.equal(await evaluate('writes-beforeHiddenWrites'),1);
-    console.log(JSON.stringify({runtime:isStatic?'static':'server',status:'PASS: startup draft identity, startup IME, paste/image intents, visibility and late results',startupIme,timingsMs:timings}));
+    console.log(JSON.stringify({runtime:isStatic?'static':'server',status:'PASS: startup draft identity, startup IME, paste/image intents, visibility and late results',startupIme,m7,timingsMs:timings}));
   } finally { await chrome.stop(); }
 }
 

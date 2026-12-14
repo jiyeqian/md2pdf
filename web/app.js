@@ -46,6 +46,7 @@ const HANDOFF_KEY = 'md2pdf:handoff';
 let localDrafts = null;
 let applyingDraft = false;
 let startupEdited = false;
+let draftComposition = null, finishComposingStartup;
 let previewMode = 'paged';
 const CONTROL_ORDER = ['type', 'theme', 'landscape', 'toc', 'numbering', 'fontSize', 'margin', 'lineHeight'];
 
@@ -313,9 +314,10 @@ function saveDraft() {
   }
   if (localDrafts) { localDrafts.schedule(); return; }
   const previousDraft = readDraft();
-  const templateId = previousDraft?.md === editor.value ? previousDraft.templateId : window.currentTemplateId;
-  const saved = writeStore(DRAFT_KEY, JSON.stringify({ md: editor.value, opts: readFormOptions(), templateId,
-    previewType: renderedTemplateType, savedAt: Date.now(), ...(startupEdited && {blank: !editor.value.trim(), fresh: true}) }));
+  if (finishComposingStartup) return;
+  const data = captureDraft();
+  if (previousDraft?.md === data.md) data.templateId = previousDraft.templateId;
+  const saved = writeStore(DRAFT_KEY, JSON.stringify({ ...data, savedAt: Date.now(), ...(startupEdited && {blank: !data.md.trim(), fresh: true}) }));
   if (saved) writeStore(STARTUP_DRAFT_KEY, null);
   reportDraft(saved ? '草稿已保存到此会话' :
     '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', !saved);
@@ -326,15 +328,34 @@ function readDraft(key = DRAFT_KEY) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 function captureDraft() {
-  return { md: editor.value, opts: readFormOptions(), templateId: window.currentTemplateId || '', previewType: renderedTemplateType };
+  // Every save path (including a pending timer or background flush) must
+  // write the same confirmed text, not the editor's live IME preedit.
+  const md = draftComposition?.epoch === documentEpoch ? draftComposition.md : editor.value;
+  return { md, opts: readFormOptions(), templateId: window.currentTemplateId || '', previewType: renderedTemplateType };
 }
 function applyDraft(record) {
+  // An explicit document switch owns startup if its old IME was still
+  // holding the recovery decision. Release the manager before it adopts the
+  // new document, and never apply the old recovery candidate over that switch.
+  if (finishComposingStartup) {
+    const finishRecovery = finishComposingStartup;
+    finishComposingStartup = null;
+    startupEdited = true;
+    finishRecovery();
+  }
+  const composing = !!draftComposition;
+  draftComposition = null;
+  previewComposing = false;
   documentEpoch++;
   readyImagePreview = null;
   clearImageStatus();
   applyDraftStatusReset();
   applyingDraft = true;
   try {
+    if (composing) {
+      if (window.mdEditor?.endComposition) window.mdEditor.endComposition();
+      else editor.blur();
+    }
     for (const name of CONTROL_ORDER) if (form.elements[name]) form.elements[name].value = '';
     window.currentTemplateId = record.templateId || '';
     renderedTemplateType = record.previewType || '';
@@ -1230,7 +1251,7 @@ async function loadDefaultExample() {
     const response = await appFetch('/api/example');
     if (!response.ok) throw new Error();
     const result = await response.json();
-    if (startedAt !== revision) return;
+    if (startedAt !== revision || draftComposition) return;
     if (typeof result.md === 'string') {
       applyingDraft = true;
       try { editor.value = result.md; } finally { applyingDraft = false; }
@@ -1259,6 +1280,7 @@ async function boot() {
     try {
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
       draftManager = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
+        isComposing: () => !!draftComposition,
         mirror: value => {
           const saved = writeStore(DRAFT_KEY, JSON.stringify(value));
           if (saved) writeStore(STARTUP_DRAFT_KEY, null);
@@ -1274,18 +1296,23 @@ async function boot() {
 
   // Keep input that arrived before recovery separate from the restored record.
   // A refresh during startup can also recover this unbound session snapshot.
-  let applied = false;
-  if (!startupEdited && revision === startedAt && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager)) {
-    applyDraft(draft);
-    applied = true;
-  }
-  draftManager?.finishStartup({ applied, fresh: startupEdited });
+  const canRestore = () => !startupEdited && revision === startedAt;
+  const finishRecovery = () => {
+    const applied = canRestore() && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager);
+    if (applied) applyDraft(draft);
+    draftManager?.finishStartup({ applied: !!applied, fresh: startupEdited });
+    return !!applied;
+  };
+  // An IME may start before recovery completes. Do not overwrite the session
+  // mirror or decide between restoring A and starting B until it ends.
+  if (draftComposition && canRestore()) finishComposingStartup = finishRecovery;
+  else finishRecovery();
   localDrafts = draftManager || null;
 
   // 显式「使用此示例」经由 sessionStorage 交接；已有草稿需确认才替换。
-  if (!startupEdited && revision === startedAt && handoff && typeof handoff.md === 'string') {
+  if (!draftComposition && !startupEdited && revision === startedAt && handoff && typeof handoff.md === 'string') {
     writeStore(HANDOFF_KEY, null);
-    if ((handoff.replaceConfirmed || await window.mdConfirmTemplate()) && revision === startedAt) {
+    if ((handoff.replaceConfirmed || await window.mdConfirmTemplate()) && !draftComposition && revision === startedAt) {
       if (localDrafts) {
         await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
       } else {
@@ -1301,7 +1328,7 @@ async function boot() {
     } else {
       setStatus('已保留当前草稿。');
     }
-  } else if (!startupEdited && !editor.value.trim() && !blank && !draft) {
+  } else if (!draftComposition && !startupEdited && !editor.value.trim() && !blank && !draft) {
     await loadDefaultExample();
   }
   if (currentTemplateEl && window.currentTemplateId) currentTemplateEl.dataset.templateId = window.currentTemplateId;
@@ -1313,34 +1340,65 @@ async function boot() {
   saveDraft();
   editor.placeholder = '在此输入 Markdown…';
   updateCount();
-  if (editor.value.trim()) schedulePreview();
+  if (!draftComposition && editor.value.trim()) schedulePreview();
   else setStatus('输入 Markdown 即可开始排版。');
 }
 
 // ---------- 事件 ----------
 const typingPreviewDelay = () => editor.value.length > 50000 ? 420 : 220;
 const isEditorInput = event => event.target === editor || event.target.closest?.('.cm-content');
+function finishDraftComposition(composition, data) {
+  if (draftComposition !== composition || composition.epoch !== documentEpoch) return;
+  if (data === '' && editor.value !== composition.md) {
+    // EditContext may remove the selected text on cancellation. Restore the
+    // original span rather than saving the deletion as an ordinary edit.
+    const { md, from, to } = composition;
+    const first = md.slice(0, from), last = md.slice(to);
+    const current = editor.value;
+    if (current.length >= first.length + last.length && current.startsWith(first) && current.endsWith(last)) {
+      if (window.mdEditor?.applyEdit) window.mdEditor.applyEdit(from, current.length - last.length, md.slice(from, to), from, to, 'input.type.compose');
+      else editor.setRangeText(md.slice(from, to), from, current.length - last.length, 'select');
+    } else if (window.mdEditor?.applyEdit) {
+      window.mdEditor.applyEdit(0, current.length, md, from, to, 'input.type.compose');
+    } else editor.setRangeText(md, 0, current.length, 'select');
+  }
+  const changed = composition.md !== editor.value;
+  draftComposition = null;
+  previewComposing = false;
+  if ((!initialized || finishComposingStartup) && changed) startupEdited = true;
+  const finishRecovery = finishComposingStartup;
+  finishComposingStartup = null;
+  const recoveredDraft = finishRecovery?.();
+  saveDraft();
+  localDrafts?.resumeReconcile();
+  if (!recoveredDraft && (initialized || changed)) schedulePreview(typingPreviewDelay());
+}
 onWorkspaceDOM('compositionstart', event => {
-  if (!isEditorInput(event)) return;
+  if (!isEditorInput(event) || applyingDraft) return;
+  if (draftComposition?.ended) finishDraftComposition(draftComposition, draftComposition.data);
+  if (!draftComposition) {
+    const { from, to } = window.mdEditor?.getSelection() || { from: editor.selectionStart, to: editor.selectionEnd };
+    draftComposition = { epoch: documentEpoch, md: editor.value, from, to };
+  }
   previewComposing = true;
   pauseActivePreview();
   try { previewClock.clearTimeout(timer); } catch { /* Its window may have navigated. */ }
   timer = null;
 });
 onWorkspaceDOM('compositionend', event => {
-  if (!previewComposing) return;
-  previewComposing = false;
-  if (!applyingDraft) schedulePreview(typingPreviewDelay());
+  if (!isEditorInput(event) || !draftComposition || draftComposition.ended) return;
+  const composition = draftComposition;
+  composition.ended = true;
+  composition.data = event.data;
+  // Let the editor observe the final native input/DOM mutation first. Keep
+  // the confirmed save snapshot in place even if a flush is already queued.
+  window.setTimeout(() => finishDraftComposition(composition, composition.data), 0);
 });
 editor.addEventListener('input', event => {
   if (applyingDraft) return;
+  if (draftComposition || event.isComposing) return;
   if (!initialized && !localDrafts) startupEdited = true;
   saveDraft();
-  if (previewComposing || event.isComposing) {
-    revision++; // Do not restore startup content over an active composition.
-    controller?.abort();
-    return;
-  }
   const fast = event.detail?.previewIntent === 'fast' || ['insertFromPaste', 'insertFromDrop'].includes(event.inputType);
   schedulePreview(fast ? 40 : typingPreviewDelay());
 });

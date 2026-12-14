@@ -688,7 +688,7 @@
     let contextComposing = false;
     function relayComposition(event) {
       contextComposing = event.type === 'compositionstart';
-      textarea.dispatchEvent(new Event(event.type, { bubbles: true }));
+      textarea.dispatchEvent(new CompositionEvent(event.type, { bubbles: true, data: event.data ?? '' }));
     }
     function bindEditContext() {
       const next = view.contentDOM.editContext;
@@ -859,6 +859,11 @@
     const api = {
       __mounted: true,
       requestMeasure: function () { view.requestMeasure(); },
+      endComposition: function () {
+        // End the platform's composition before setState changes documents.
+        // EditContext is retained by CodeMirror across setState calls.
+        if (contextComposing || view.composing) view.contentDOM.blur();
+      },
       getDocumentRoot: function () { return view.dom.ownerDocument; },
       setDocumentRoot: function (nextDocument) {
         view.setRoot(nextDocument);
