@@ -120,6 +120,11 @@ function fakeEnvironment() {
     body: new FakeNode('body'),
   };
 
+  document.defaultView = { innerWidth: 1200, innerHeight: 800 };
+  document.visibilityState = 'visible';
+  preview.ownerDocument = document;
+  preview.isConnected = true;
+  preview.getBoundingClientRect = () => ({ width: 800, height: 600, top: 0, left: 0, right: 800, bottom: 600 });
   configDetails.ownerDocument = document;
   const store = {};
   const winListeners = {};
