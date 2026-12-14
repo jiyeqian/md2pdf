@@ -61,3 +61,81 @@
 冷启动、缓存恢复、连续输入和 32×32 PNG 插入是诊断样本，每端每版 1 次，不能推断总体提速。缓存恢复至可编辑（真实编辑器就绪事件）服务器 78.7→42.4 ms、静态 51.8→60.5 ms，均低于 500 ms；至首个完整预览分别 163.6→116.4 ms 和 170.1→203.3 ms。PNG 写入后到完整预览观察值 280.3→111.5 ms 和 279.5→94.7 ms；插入后立刻打字走普通输入调度，约 282→295 ms、281→297 ms。
 
 复跑：`node tests/perf-edit-latency.mjs <复审前服务器 URL> <复审前静态 URL> <修复后服务器 URL> <修复后静态 URL>`；长样本设 `MD2PDF_PERF_FIXTURE=long MD2PDF_PERF_ROUNDS=5`，精确边界改设 `MD2PDF_PERF_TARGET_CHARS=50001 MD2PDF_PERF_ROUNDS=5`；300k 再加 `MD2PDF_PERF_SCHEDULE_ONLY=1`。启动/恢复/连续输入/图片使用 `MD2PDF_PERF_SCENARIOS=1 MD2PDF_PERF_ROUNDS=1`。校验补充：两版浏览器定向测试、CLI/两版的一致性校验、真实服务器 PDF（通用、论文、Skill、GB）及 CLI 论文 PDF 通过；全量 `test:web` 的 41 个失败和复审前完全相同。未进行实体 macOS 输入法人工复验、300k 排版验收或 I 组集成。
+
+## 二次复审 M5/M6（2026-12-14）
+
+- **M5 · `0e755fc`。** 隔离的 `04fa70e` 在 Chromium 中文组词期间启动放行，两端各提前写入一次预览；提交「中」后又写一次。共用调度和实际执行现在都检查组词状态，并中止组词开始时仍在进行的旧渲染。真实 Chrome CDP 重跑服务器阻塞策略请求、静态阻塞 IndexedDB；提交、取消和隐藏／恢复时，持续组词 750ms 均零调度、零预览请求、零 iframe 写入，提交或恢复后只显示最终文字，旧稿 ID、版本与内容均不变。单独验证取消后不显示拼音，空稿可无需预览；覆盖独立窗口、迟到响应及草稿竞争。实际浏览器 CDP，不是人工操作 macOS 输入法。
+- **M5 调度及性能复跑。** 六种操作实际测量（服务器／静态）：短粘贴 40.2/41.5 ms、长粘贴 40.8/40.6 ms、插图 41.1/41.2 ms、普通输入 220.7/221.0 ms、长稿普通输入 420.4/421.1 ms；所列为调度时间，不是完整排版。在 MBP16 arm64、Chrome 158.0.8127.108、Node 26.13.1、1440×1000，两版各 30 轮短稿热编辑，完整预览 P95 为 283.7/283.8 ms（中位均 283.3 ms），下一帧 P95 为 17.4/16.9 ms。符合 350/50 ms 目标，不用单次对照声称总体再提速。
+- **M6 · `66fa424`。** 补全测试 iframe 的属主、可见性和矩形，仅改测试模拟；旧源码模式断言换成实际事件回调行为。真实浏览器双端同样验证连续滑块输入 120/120 ms、有待办松手立即执行、无待办不重排、普通选项立即执行。保留双向同步、默认值和弹层互斥检查。
+
+| `npm run test:web` / Node 26.13.1 | 通过 | 失败 | 对 `main@b671620` |
+|---|---:|---:|---|
+| `b671620` | 455 | 36 | 对照 |
+| `ca5814d` | 450 | 41 | 5 新失败，4 个旧失败的首个错误改变 |
+| `04fa70e` | 450 | 41 | 同上；与 `ca5814d` 仅缺失模拟属主的异常位置移动 |
+| `66fa424` 对照树 | 455 | 36 | 按测试文件、完整用例名和首个错误核对，无新增、消失或变更 |
+
+恢复通过的五项：配置错误详情、点击错误行号、配置无效时下载拦截、保留未经改写的原始 frontmatter，以及选项防抖过期源码断言。另四项恢复到与 main 一致的原业务断言：保留旧预览（相等断言）、首次配置无效（状态文案断言）、乱序响应（请求尚未发起）与修正后恢复（配置错误未清除）。没有掩蔽或跳过这些历史失败，命令仍非零退出。
+
+复跑：`node tests/perf-preview-scheduling-browser-checks.mjs`、`npm run test:local-drafts`、`node --test tests/web-config-errors-checks.mjs tests/editor-layout-checks.mjs`、`npm run test:web`、`MD2PDF_PERF_ROUNDS=30 node tests/perf-edit-latency.mjs http://localhost:3014/ http://localhost:3015/`。三份基线用 `git archive <提交>` 解到独立临时目录，在同一 Node 版本运行 `npm run test:web` 后对照末尾失败报告；不要切回任务工作区。共同校验、三端一致性、服务器真实 PDF 冒烟（通用/论文/Skill/GB 3/2/2/20 页）及 CLI 论文 2 页已通过。不包含 I 组。
+
+### 与 main 相同的 36 个既有失败
+
+按测试文件及完整用例名列出；括号为首个错误（过长则节选）。
+
+**`tests/doi-integration-checks.mjs`**
+
+- article retains DOI in GB bibliography and both reference directions（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /DOI: 10\.1234\/test/. Input:`）
+- inproceedings retains DOI in GB bibliography and both reference directions（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /DOI: 10\.1234\/test/. Input:`）
+- book retains DOI in GB bibliography and both reference directions（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /DOI: 10\.1234\/test/. Input:`）
+- generated BibTeX punctuation and organization names survive GB formatting（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Research Group/. Input:`）
+
+**`tests/editor-content-sync-checks.mjs`**
+
+- content bridge rejects stale, unready, invalid and out-of-range positions（`evalmachine.<anonymous>:13`）
+- restored preview selection does not echo as new user navigation（`evalmachine.<anonymous>:39`）
+
+**`tests/editor-layout-checks.mjs`**
+
+- 底栏隐私与版本分栏，备份提示和更新状态共用中央位置（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /class="app-bottom-center"><div id="app-resource-status"[^>]*><\/div><p class…`）
+- 空白会话草稿不阻止默认示例载入；模板库以预览卡片呈现（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /\.example-card-copy\{height:96px/. Input:`）
+- 行为：双全屏互斥、再次点击退出、Esc 退出（vm 执行真实逻辑）（`editor-workspace.js:1516`）
+- 行为：工具栏生成分组 SVG 图标按钮；同步定位是图标开关；折叠按钮调用 toggleFold（vm 执行）（`editor-workspace.js:1516`）
+- 行为：基础格式面板的命令插入、快捷键与焦点（vm 执行，非正则）（`editor-workspace.js:1516`）
+- 行为：基础格式面板的关闭路径（菜单内点击 / 外部点击 / 窗口失焦）（`editor-workspace.js:1516`）
+- 标题栏保留下载与全屏，打开与模板位于工具条最前（`evalmachine.<anonymous>:1516`）
+- privacy 下载保存与标题栏 Markdown 下载使用同一个动作（`editor-workspace.js:1516`）
+- 预览排版工具条：位于预览标题之后，排版项按图标逐个换行（`AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:`）
+- M/P 交换面板并在全屏间切换，退出恢复布局、宽度及编辑实例（`evalmachine.<anonymous>:1516`）
+- 交换后分隔条的拖动及键盘方向与实际位置一致（`evalmachine.<anonymous>:1516`）
+- 面板共享网格覆盖左右边缘，缩放轨道占两侧按钮间空白的三成（`evalmachine.<anonymous>:1516`）
+- preview and editor open buttons use the same picker and draft menu without leaving fullscreen（`evalmachine.<anonymous>:1516`）
+- 标题栏根据实际可见动作数预留网格列，缩放不侵入四按钮区域（`AssertionError [ERR_ASSERTION]: 缩放须与右侧按钮保留间距`）
+
+**`tests/editor-zoom-checks.mjs`**
+
+- 行为：两侧各注入一个滑块，默认 100 为真中点（`editor-workspace.js:1516`）
+- 行为：Markdown 缩放在上下界夹取、随比例改字号，且不影响预览（`editor-workspace.js:1516`）
+- 行为：预览缩放独立下发消息、按 step 吸附并夹取（`editor-workspace.js:1516`）
+- 行为：预览 ready 后按来源校验并重发当前缩放（`editor-workspace.js:1516`）
+- 行为：无 .cm-editor 时回退到 textarea 字号（`editor-workspace.js:1516`）
+- 行为：mdEditor 无 requestMeasure 时退回厂商 EditorView.findFromDOM（`editor-workspace.js:1516`）
+- 鼠标离开滑块后数值不受焦点滞留影响，键盘操作仍可显示数值（`evalmachine.<anonymous>:1516`）
+- 实际预览比例回写控件，保留用户期望且拒绝伪造和无效消息（`evalmachine.<anonymous>:1516`）
+- 行为：预览缩放经工作区 transport 转发，未启用 transport 时保持原生消息回退（`editor-workspace.js:1516`）
+
+**`tests/preview-flow-checks.mjs`**
+
+- mode messages validate parent, revision and enum; duplicate messages do not restore scroll（`TypeError [Error]: scope?.getBoundingClientRect is not a function`）
+- flow fit adapts continuous source width at the requested text scale（`TypeError [Error]: scope?.getBoundingClientRect is not a function`）
+
+**`tests/server-checks.mjs`**
+
+- image budget counts only strictly-valid embedded Markdown image tokens（`AssertionError [ERR_ASSERTION]: ![x](data:image/svg+xml;base64,AAAA)`）
+
+**`tests/web-config-errors-checks.mjs`**
+
+- 配置无效：保留上次成功预览（不重置 iframe），状态标注，导出按钮禁用（`AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:`）
+- 首次出错无旧预览：仍可读错误，状态明确配置无效（`AssertionError [ERR_ASSERTION]: The input did not match the regular expression /配置无效/. Input:`）
+- 乱序响应：陈旧失败不得覆盖新成功（revision 守卫）（`AssertionError [ERR_ASSERTION]: render 请求应已发起`）
+- 修正后自动恢复：成功渲染清除错误并恢复导出（`AssertionError [ERR_ASSERTION]: 配置错误应自动清除`）
