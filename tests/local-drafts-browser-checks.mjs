@@ -386,6 +386,56 @@ async function run(url) {
     const menu=document.querySelector('#md-drafts-menu'),r=menu.getBoundingClientRect(),v=visualViewport;
     return r.right<=v.offsetLeft+v.width+1&&r.bottom<=v.offsetTop+v.height+1;
   })()`),true);
+  // Start with a save conflict before any deletion broadcast. A rejected write
+  // must leave the latest confirmed text and retry identity in this tab.
+  const failed = await evaluate(`(async()=>{
+    await mdDrafts.replace({md:'# Recovery source',filename:'recovery.md',templateId:'paper',opts:{fontSize:'12'}});
+    await mdDrafts.flush();
+    const {openDraftStore}=await import('/draft-store.mjs');
+    const other=await openDraftStore();
+    const old=await mdDrafts.store.get(mdDrafts.current());
+    const keep=await other.save({id:crypto.randomUUID(),version:0,md:'# Other stays active',opts:{}});
+    const save=mdDrafts.store.save;
+    mdDrafts.store.save=(record,options)=>record.version===0
+      ? Promise.reject(new DOMException('Simulated quota','QuotaExceededError')) : save(record,options);
+    window.restoreRecoveryWrites=()=>{mdDrafts.store.save=save};
+    await other.remove([old]);other.close();
+    mdEditor.setValue('# Recovery edited');
+    let rejected=false;try{await mdDrafts.flush()}catch{rejected=true}
+    const mirror=JSON.parse(sessionStorage.getItem('md2pdf:draft'));
+    return {old,keep,rejected,mirror,editor:mdEditor.getValue(),status:document.querySelector('#draft-save-status').textContent};
+  })()`);
+  assert.equal(failed.rejected,true);
+  assert.equal(failed.editor,'# Recovery edited');
+  assert.equal(failed.mirror.md,failed.editor);
+  assert.equal(failed.mirror.id,failed.old.id);
+  assert.equal(failed.mirror.dirty,true);
+  assert.ok(failed.mirror.recoveryId && failed.mirror.recoveryId!==failed.old.id);
+  assert.match(failed.status,/未保存.*下载 Markdown/);
+  await evaluate(`restoreRecoveryWrites();(async()=>{await mdDrafts.flush();
+    const channel=new BroadcastChannel('md2pdf-drafts');
+    channel.postMessage({changed:true});channel.postMessage({changed:true});channel.close();
+    document.dispatchEvent(new Event('visibilitychange'));await mdDrafts.flush();
+  })()`);
+  const inspectRecovery = () => evaluate(`(async()=>({active:await mdDrafts.store.active(),
+    current:mdDrafts.current(),text:mdEditor.getValue(),mirror:JSON.parse(sessionStorage.getItem('md2pdf:draft')),
+    record:await mdDrafts.store.get(mdDrafts.current()),old:await mdDrafts.store.get(${JSON.stringify(failed.old.id)}),
+    matches:(await mdDrafts.store.listMetadata()).filter(x=>x.title==='Recovery edited')}))()`);
+  for (let reloads=0;reloads<3;reloads++) {
+    if (reloads) { await reload(); await evaluate('mdDrafts.flush()'); }
+    const restored=await inspectRecovery();
+    assert.equal(restored.active,failed.keep.id);
+    assert.equal(restored.current,failed.mirror.recoveryId);
+    assert.equal(restored.text,failed.editor);
+    assert.equal(restored.old,undefined);
+    assert.equal(restored.mirror.dirty,false);
+    assert.equal(restored.mirror.id,restored.current);
+    assert.equal(restored.record.filename,failed.old.filename);
+    assert.equal(restored.record.templateId,failed.old.templateId);
+    assert.deepEqual(restored.record.opts,failed.old.opts);
+    assert.deepEqual(restored.matches.map(x=>x.id),[restored.current]);
+  }
+  console.log('M8: failed write, retry, repeated notifications and two reloads passed:',url);
   console.log('Local drafts: migration, search, selection, scoped deletion, concurrency and mobile menu passed:',url);
 }
 
