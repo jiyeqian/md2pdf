@@ -114,6 +114,49 @@ async function run(url, isStatic) {
       return fresh.id;
     };
 
+    // Hold initialization after the editor is interactive and let Chrome's
+    // real IME remain active across boot, not a synthetic DOM composition event.
+    const changeComposition = text => chrome.send('Input.imeSetComposition',{
+      text,selectionStart:text.length,selectionEnd:text.length
+    });
+    const startupIme = {};
+    async function startupComposition({cancel = false, hidden = false} = {}) {
+      await prepareRace(isStatic ? 'drafts' : 'policy');
+      await observe();
+      const before = cancel ? '# Keep text after cancelling IME' : '';
+      if (before) await evaluate(`mdEditor.setValue(${JSON.stringify(before)})`);
+      await evaluate('mdEditor.focus();mdEditor.setSelection(mdEditor.getLength())');
+      if (hidden) await evaluate('hidePreview()');
+      await changeComposition('zhong');
+      await wait("mdEditor.getValue().endsWith('zhong')");
+      await release();
+      await wait('window.__MD2PDF_APP_READY__');
+      if (hidden) await evaluate('revealPreview()'); // Do not start the queued preview here.
+      await sleep(750);
+      const during=await evaluate(`({scheduled:previewSchedules.map(s=>s.delay),started:previewSchedules.filter(s=>s.started!==undefined).length,requests:previewRequests.length,writes})`);
+      assert.deepEqual(during,{scheduled:[],started:0,requests:0,writes:0},
+        `startup ${isStatic?'static':'server'} published ongoing composition: ${JSON.stringify(during)}`);
+      if (hidden) await evaluate('hidePreview()');
+      if (cancel) await changeComposition('');
+      else await chrome.send('Input.insertText',{text:'中'});
+      const final = before + (cancel ? '' : '中');
+      await wait(`mdEditor.getValue()===${JSON.stringify(final)}`);
+      if (hidden) {
+        await sleep(320);
+        assert.equal(await evaluate('writes'),0,'composition committed while preview hidden');
+        assert.equal(await evaluate('previewSchedules.length'),0);
+        await evaluate('revealPreview()');
+      }
+      await settled();
+      await assertFresh(final);
+      const after=await evaluate(`({started:previewSchedules.filter(s=>s.started!==undefined).map(s=>({delay:s.delay,md:s.md})),requests:previewRequests.map(r=>r.md),writes,hasPreedit:frame.srcdoc.includes('zhong')})`);
+      assert.deepEqual(after,{started:[{delay:hidden?0:220,md:final}],requests:isStatic?[]:[final],writes:1,hasPreedit:false});
+      startupIme[hidden?'hidden':cancel?'cancel':'commit']={during,after};
+    }
+    await startupComposition();
+    await startupComposition({cancel:true});
+    await startupComposition({hidden:true});
+
     // In Node, policy is last; in both modes the real IndexedDB open can be last.
     if (!isStatic) {
       await prepareRace('policy');
@@ -173,6 +216,31 @@ async function run(url, isStatic) {
     await settled();
     assert.deepEqual(await evaluate('previewSchedules.map(r=>r.md)'),['# Hidden latest']);
     assert.equal(await evaluate('writes'),1);
+
+    // Exercise the real form handlers rather than asserting a source-code
+    // spelling of schedulePreview(). Release may only promote pending work.
+    await evaluate(`window.rangeProbe=document.querySelector('[data-range-slider="fontSize"]');
+      window.optionSchedules=previewSchedules.length;window.optionWrites=writes;
+      rangeProbe.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+      for(const value of ['13','14']) {
+        rangeProbe.value=value;
+        rangeProbe.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      rangeProbe.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+      rangeProbe.dispatchEvent(new Event('change',{bubbles:true}));`);
+    await settled();
+    assert.deepEqual(await evaluate('previewSchedules.slice(optionSchedules).map(({delay})=>delay)'),[120,120,0]);
+    assert.deepEqual(await evaluate('previewSchedules.slice(optionSchedules).filter(s=>s.started!==undefined).map(({delay})=>delay)'),[0]);
+    assert.equal(await evaluate('rangeProbe.form.elements.fontSize.value'),'14');
+    assert.equal(await evaluate('writes-optionWrites'),1);
+    await evaluate("window.optionSchedules=previewSchedules.length;rangeProbe.dispatchEvent(new Event('change',{bubbles:true}))");
+    await sleep(160);
+    assert.equal(await evaluate('previewSchedules.length-optionSchedules'),0,'idle slider release must not queue a preview');
+    await evaluate(`const theme=rangeProbe.form.elements.theme;
+      theme.value=theme.value==='minimal'?'elegant':'minimal';
+      theme.dispatchEvent(new Event('input',{bubbles:true}));`);
+    await settled();
+    assert.deepEqual(await evaluate('previewSchedules.slice(optionSchedules).map(({delay})=>delay)'),[0]);
 
     // Browser ClipboardEvent / CodeMirror's default paste handler, not a textarea/setValue stand-in.
     const paste = value => evaluate(`(()=>{
@@ -299,7 +367,7 @@ async function run(url, isStatic) {
       await wait(`document.querySelector(${JSON.stringify(presentation)}).getAttribute('aria-pressed')==='false'`);
     }
     assert.equal(await evaluate('writes-beforeHiddenWrites'),1);
-    console.log(JSON.stringify({runtime:isStatic?'static':'server',status:'PASS: startup draft identity, paste/image intents, visibility and late results',timingsMs:timings}));
+    console.log(JSON.stringify({runtime:isStatic?'static':'server',status:'PASS: startup draft identity, startup IME, paste/image intents, visibility and late results',startupIme,timingsMs:timings}));
   } finally { await chrome.stop(); }
 }
 

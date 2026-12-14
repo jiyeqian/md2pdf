@@ -152,6 +152,7 @@ function headingAvailable(controls = {}) {
 let timer = null;
 let previewClock = window;
 let pendingPreview = false;
+let previewComposing = false;
 let controller;
 let revision = 0;
 const previewRunSession = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -223,20 +224,26 @@ function armPreviewWait(current) {
   previewTimer = setTimeout(tick, 1000);
 }
 
+function canStartPreview() {
+  return initialized && !previewComposing && previewVisible();
+}
 function resumeVisiblePreview() {
-  if (initialized && pendingPreview && !previewComposing && timer === null && previewVisible()) {
+  if (pendingPreview && timer === null && canStartPreview()) {
     previewClock = editor.ownerDocument.defaultView || window;
     timer = previewClock.setTimeout(renderPreview, 0);
   }
 }
-function deferHiddenRender() {
-  if (!controller || previewVisible()) return;
+function pauseActivePreview() {
+  if (!controller) return false;
   const abandoned = controller;
   controller = null;
   pendingPreview = true;
   abandoned.abort();
   if (previewTelemetry?.revision === revision) previewTelemetry = null;
-  setPreviewWaiting();
+  return true;
+}
+function deferHiddenRender() {
+  if (controller && !previewVisible() && pauseActivePreview()) setPreviewWaiting();
 }
 function onPreviewVisibility(event) {
   deferHiddenRender();
@@ -983,12 +990,12 @@ function schedulePreview(delay = 0) {
   // The controller stays in the main page, while typing may be in its popup.
   previewClock = window.mdWorkspaceHosts?.activeDocument()?.defaultView || window;
   timer = null;
-  if (initialized && previewVisible()) timer = previewClock.setTimeout(renderPreview, delay);
+  if (canStartPreview()) timer = previewClock.setTimeout(renderPreview, delay);
 }
 
 async function renderPreview() {
   timer = null;
-  if (!initialized || !previewVisible()) return;
+  if (!canStartPreview()) return;
   pendingPreview = false;
   if (!window.__MD2PDF_STATIC_BASE__ && !navigator.onLine) {
     setStatus('当前离线，预览与 PDF 导出需要联网。');
@@ -1012,7 +1019,7 @@ async function renderPreview() {
   const activeController = new AbortController();
   controller = activeController;
   const canPublish = () => {
-    if (current !== revision || activeController.signal.aborted) return false;
+    if (current !== revision || activeController.signal.aborted || previewComposing) return false;
     if (previewVisible()) return true;
     deferHiddenRender();
     return false;
@@ -1311,12 +1318,12 @@ async function boot() {
 }
 
 // ---------- 事件 ----------
-let previewComposing = false;
 const typingPreviewDelay = () => editor.value.length > 50000 ? 420 : 220;
 const isEditorInput = event => event.target === editor || event.target.closest?.('.cm-content');
 onWorkspaceDOM('compositionstart', event => {
   if (!isEditorInput(event)) return;
   previewComposing = true;
+  pauseActivePreview();
   try { previewClock.clearTimeout(timer); } catch { /* Its window may have navigated. */ }
   timer = null;
 });
