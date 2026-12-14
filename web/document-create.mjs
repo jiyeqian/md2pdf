@@ -47,6 +47,7 @@ export async function openCreateMenu(anchor) {
     blank.type = 'button';
     blank.textContent = '创建空文件';
     blank.setAttribute('aria-label', '创建空文件');
+    blank.addEventListener('mousedown', event => { if (window.mdFallbackCompositionActive?.()) event.preventDefault(); });
     blank.addEventListener('click', async () => {
       try { await window.mdCreateBlank(); close(); window.mdEditor?.focus(); reportCreate('已创建空白文档。'); }
       catch (error) {
@@ -135,5 +136,5 @@ export async function openCreateMenu(anchor) {
     } finally { browse.textContent = '更多模板'; }
   }
   position();
-  if (!menu.hidden) menu.focus({ preventScroll: true });
+  if (!menu.hidden && !window.mdFallbackCompositionActive?.()) menu.focus({ preventScroll: true });
 }

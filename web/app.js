@@ -302,12 +302,13 @@ function readFormOptions() {
   for (const name of CONTROL_ORDER) { const field = form.elements[name]; if (field) opts[name] = field.value; }
   return opts;
 }
+const draftChanged = (a,b) => !a || a.md !== b.md || JSON.stringify(a.opts || {}) !== JSON.stringify(b.opts || {}) || (a.templateId || '') !== (b.templateId || '') || (a.previewType || '') !== (b.previewType || '');
 function saveDraft() {
   if (!editor || applyingDraft) return;
   if (!initialized && !localDrafts) {
     // Do not replace the previous session mirror until its pending edits have
     // been reconciled with IndexedDB. This snapshot belongs to a different draft.
-    if (startupEdited && !writeStore(STARTUP_DRAFT_KEY, JSON.stringify(captureDraft()))) {
+    if (startupEdited && !writeStore(STARTUP_DRAFT_KEY, JSON.stringify({...readDraft(STARTUP_DRAFT_KEY),...captureDraft()}))) {
       reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
     }
     return;
@@ -316,15 +317,14 @@ function saveDraft() {
   const previousDraft = readDraft();
   if (finishComposingStartup) return;
   const data = captureDraft();
-  if (previousDraft?.md === data.md) data.templateId = previousDraft.templateId;
   // A failed IndexedDB startup must not erase a recoverable versioned mirror.
-  if (previousDraft?.id) {
-    if (startupEdited) {
-      const saved = writeStore(STARTUP_DRAFT_KEY, JSON.stringify(data));
+  if (startupEdited) {
+      const saved = writeStore(STARTUP_DRAFT_KEY, JSON.stringify({...readDraft(STARTUP_DRAFT_KEY),...data}));
       reportDraft(saved ? '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。' : '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
       return;
-    }
-    const saved = writeStore(DRAFT_KEY, JSON.stringify({...previousDraft, ...data, dirty:previousDraft.dirty || previousDraft.md !== data.md}));
+  }
+  if (previousDraft?.id) {
+    const saved = writeStore(DRAFT_KEY, JSON.stringify({...previousDraft, ...data, dirty:previousDraft.dirty || draftChanged(previousDraft,data)}));
     reportDraft('草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
     if (!saved) reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
     return;
@@ -386,9 +386,35 @@ function applyDraft(record) {
     if (initialized) schedulePreview();
   } finally { applyingDraft = false; }
 }
+window.mdFallbackCompositionActive = () => !localDrafts && !!draftComposition;
+// Keep the versioned current document and a newly opened document in
+// separate session slots while IndexedDB is unavailable.
+window.mdOpenFallbackDocument = (record, duringBoot = false) => {
+  if (localDrafts || (!initialized && !duringBoot)) return false;
+  if (startupEdited) {
+    reportDraft('草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
+    return false;
+  }
+  const previous = readDraft();
+  const current = captureDraft();
+  if (!writeStore(DRAFT_KEY, JSON.stringify({...previous,...current,
+      dirty: !!previous?.id && (previous.dirty || draftChanged(previous,current))}))) {
+    reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
+    return false;
+  }
+  const next = {...record, opts: record.opts || {}, blank: !record.md.trim(), fresh:true, isolated:true};
+  if (!writeStore(STARTUP_DRAFT_KEY, JSON.stringify(next))) {
+    reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
+    return false;
+  }
+  startupEdited = true;
+  revision++;
+  applyDraft(next);
+  return true;
+};
 window.mdCreateBlank = async () => {
   if (localDrafts) await localDrafts.createBlank();
-  else { saveDraft(); applyDraft({ md: '', opts: {} }); saveDraft(); }
+  else if (!window.mdOpenFallbackDocument({ md: '', opts: {} })) throw new Error('草稿未保存，请先下载备份。');
   window.mdEditor?.focus();
 };
 function applyDraftStatusReset() {
@@ -1290,20 +1316,25 @@ async function boot() {
   const policyReady = loadPolicy().catch(error => { setStatus(error.message, true); });
   if (window.indexedDB) {
     try {
+      if (startupDraft?.isolated && !writeStore(DRAFT_KEY, readStore(DRAFT_KEY))) throw new Error('session storage unavailable');
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
       draftManager = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
-        isComposing: () => !!draftComposition,
+        isComposing: () => !!draftComposition, isolateStartup: !!startupDraft?.isolated,
         mirror: (value, {reserveOnly = false} = {}) => {
           const saved = writeStore(DRAFT_KEY, JSON.stringify(value));
           if (saved && !reserveOnly) writeStore(STARTUP_DRAFT_KEY, null);
+          else if (!saved && !reserveOnly && startupDraft?.isolated) {
+            const retained = readDraft(STARTUP_DRAFT_KEY);
+            if (retained?.isolated) writeStore(STARTUP_DRAFT_KEY, JSON.stringify({...retained,...value,isolated:true}));
+          }
           return saved;
         }, report: reportDraft });
       draft = draftManager.restored;
       blank = draftManager.blank;
     } catch { reportDraft('本地草稿存储不可用，当前仅保留会话草稿。请及时下载 Markdown。', true); }
   } else reportDraft('此浏览器不支持本地草稿保存，请及时下载 Markdown。', true);
-  const handoff = readHandoff();
   await policyReady;
+  const handoff = readHandoff();
   if (policyDoc && policyDoc.autoPolicy) applyPolicy(policyDoc.autoPolicy);
 
   // Keep input that arrived before recovery separate from the restored record.
@@ -1312,7 +1343,7 @@ async function boot() {
   const finishRecovery = () => {
     const applied = canRestore() && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager || draft.id);
     if (applied) applyDraft(draft);
-    draftManager?.finishStartup({ applied: !!applied, fresh: startupEdited });
+    draftManager?.finishStartup({ applied: !!applied, fresh: startupEdited, freshFilename: startupDraft?.filename || '', isolateFresh: !!startupDraft?.isolated });
     return !!applied;
   };
   // An IME may start before recovery completes. Do not overwrite the session
@@ -1323,21 +1354,22 @@ async function boot() {
 
   // 显式「使用此示例」经由 sessionStorage 交接；已有草稿需确认才替换。
   if (!draftComposition && !startupEdited && revision === startedAt && handoff && typeof handoff.md === 'string') {
-    writeStore(HANDOFF_KEY, null);
     if ((handoff.replaceConfirmed || await window.mdConfirmTemplate()) && !draftComposition && revision === startedAt) {
+      let switched = true;
       if (localDrafts) {
         await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
-      } else {
-        applyingDraft = true;
-        try { editor.value = handoff.md; } finally { applyingDraft = false; }
+      } else switched = window.mdOpenFallbackDocument({md:handoff.md, opts:handoff.type ? {type:handoff.type} : {}, templateId:handoff.id || ''}, true);
+      writeStore(HANDOFF_KEY, null);
+      if (switched) {
+        window.currentTemplateId = handoff.id || '';
+        if (handoff.type) {
+          if (policyDoc && policyDoc.policy && policyDoc.policy[handoff.type]) applyPolicy(policyDoc.policy[handoff.type]);
+          form.elements.type.value = handoff.type;
+        }
+        setStatus('已载入示例，排版中…');
       }
-      window.currentTemplateId = handoff.id || '';
-      if (handoff.type) {
-        if (policyDoc && policyDoc.policy && policyDoc.policy[handoff.type]) applyPolicy(policyDoc.policy[handoff.type]);
-        form.elements.type.value = handoff.type;
-      }
-      setStatus('已载入示例，排版中…');
     } else {
+      writeStore(HANDOFF_KEY, null);
       setStatus('已保留当前草稿。');
     }
   } else if (!draftComposition && !startupEdited && !editor.value.trim() && !blank && !draft) {
@@ -1532,12 +1564,13 @@ onWorkspaceDOM('click', event => {
   if (link) saveDraft();
 }, true);
 window.addEventListener('md2pdf-template-created', async () => {
+  if (!initialized) return;
   const handoff = readHandoff();
   if (!handoff || typeof handoff.md !== 'string') return;
   try {
     if (localDrafts) {
       await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
-    } else editor.value = handoff.md;
+    } else if (!window.mdOpenFallbackDocument({md:handoff.md, opts:handoff.type ? {type:handoff.type} : {}, templateId:handoff.id || ''})) { writeStore(HANDOFF_KEY, null); return; }
   } catch { reportDocument('草稿保存失败，已保留当前文档。', true); return; }
   writeStore(HANDOFF_KEY, null);
   window.currentTemplateId = handoff.id || '';
@@ -1546,7 +1579,6 @@ window.addEventListener('md2pdf-template-created', async () => {
     if (policyDoc?.policy?.[handoff.type]) applyPolicy(policyDoc.policy[handoff.type]);
     form.elements.type.value = handoff.type;
   }
-  if (!localDrafts) writeStore(DRAFT_KEY, JSON.stringify({ md: handoff.md, opts: readFormOptions(), templateId: handoff.id, savedAt: Date.now() }));
   saveDraft();
   if (currentTemplateEl && handoff.title) currentTemplateEl.textContent = ` · ${handoff.title}`;
   updateCount();

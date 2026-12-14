@@ -48,7 +48,7 @@ function confirmDelete(message) {
   });
 }
 
-export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, isComposing = () => false }) {
+export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, isComposing = () => false, isolateStartup = false }) {
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
@@ -65,8 +65,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function syncMirror(data = snapshot(), sig = signature(data)) {
     const id = active?.id, version = active?.version, dirty = pending, blank = !active && !data.md.trim();
     if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
-        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank && lastMirror.detached === detached && lastMirror.recoveryId === recoveryId) return;
-    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,fresh:freshAtStartup && !id}) !== false) lastMirror = {sig,id,version,dirty,blank,detached,recoveryId};
+        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank && lastMirror.detached === detached && lastMirror.recoveryId === recoveryId) return true;
+    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,fresh:freshAtStartup && !id}) === false) return false;
+    lastMirror = {sig,id,version,dirty,blank,detached,recoveryId};
+    return true;
   }
   function adopt(record, localSave = false) {
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
@@ -88,7 +90,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     for (;;) {
       if (!recoveryId) {
         recoveryId = newId();
-        if (!startupResolved && legacy?.id) mirror({...legacy, recoveryId, dirty:true}, {reserveOnly:true});
+        if (!startupResolved && legacy?.id) {
+          const reserved = mirror({...legacy, recoveryId, dirty:true}, {reserveOnly:true});
+          if (isolateStartup && reserved === false) throw new Error('session storage unavailable');
+        }
         else syncMirror();
       }
       const existing = await store.get(recoveryId);
@@ -110,6 +115,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
     if (active && same(sig,savedSignature)) { pending = false; syncMirror(data,sig); state('草稿已保存到此浏览器。'); return; }
     try {
+      if (!active && freshAtStartup && detached && !syncMirror(data,sig)) throw new Error('session storage unavailable');
       let saved;
       try {
         saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 }, {activate: !detached});
@@ -597,9 +603,14 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     }
     if (restored && legacy.dirty && !same(signature(legacy),signature(restored))) {
       // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
-      restored = await store.save({ ...legacy,
-        id: legacy.version === restored.version ? restored.id : newId(),
-        version: legacy.version === restored.version ? restored.version : 0 }, {activate:!detached});
+      if (isolateStartup && legacy.version !== restored.version) {
+        restored = await recoverDeleted(legacy);
+        recoveryId = null;
+      } else {
+        restored = await store.save({ ...legacy,
+          id: legacy.version === restored.version ? restored.id : newId(),
+          version: legacy.version === restored.version ? restored.version : 0 }, {activate:!(detached || isolateStartup)});
+      }
     }
   } else if (legacy?.blank) blank = true;
   else if (legacy?.md?.trim()) {
@@ -607,7 +618,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       const records = await store.list();
       restored = records.find(record => record.md === legacy.md && JSON.stringify(record.opts) === JSON.stringify(legacy.opts));
     }
-    restored ||= await store.save({ ...legacy, id: newId(), version: 0 });
+    restored ||= await store.save({ ...legacy, id: newId(), version: 0 }, {activate: !(detached || isolateStartup)});
   } else {
     const id = await store.active();
     if (id) restored = await store.get(id);
@@ -615,13 +626,14 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   }
   // A restore candidate is not the editor's active record until boot applies it.
   // Visibility and cross-tab events can fire while boot waits for the policy.
-  function finishStartup({ applied = false, fresh = false } = {}) {
+  function finishStartup({ applied = false, fresh = false, freshFilename = '', isolateFresh = false } = {}) {
     const record = applied ? restored : null;
     active = record || null;
     localSaveBaseVersion = record?.version ?? null;
-    filename = record?.filename || '';
+    filename = record?.filename || (fresh ? freshFilename : '');
     savedSignature = record ? signature(record) : null;
     freshAtStartup = fresh;
+    if (fresh && isolateFresh) detached = true;
     startupResolved = true;
   }
   return { restored, blank, finishStartup, schedule, resumeReconcile, flush: () => enqueue(() => saveNow()), openMenu,
