@@ -79,7 +79,9 @@ async function run(url) {
   assert.match(await evaluate(`document.querySelector('.md-draft-row small').textContent`), /(?:B|KiB|MiB) · .+/);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-draft-row:has([aria-current="true"])')).backgroundColor`), 'rgb(225, 234, 245)');
   await evaluate(`document.querySelector('[data-draft-open="${firstId}"]').click()`);
-  await wait(`window.mdDrafts.current()===${JSON.stringify(firstId)}`);
+  // The new ID is observable before the async restore closes the old menu.
+  // Do not click the menu toggle again until that close has actually finished.
+  await wait(`window.mdDrafts.current()===${JSON.stringify(firstId)} && document.querySelector('#md-drafts-menu').hidden`);
   assert.equal(await evaluate('mdEditor.getValue()'), '# 改名后的标题');
   assert.equal(await evaluate('document.querySelector("#options").elements.fontSize.value'), '12');
   // Cancel is a no-op. Current deletion closes the document and does not recreate it on reload.
