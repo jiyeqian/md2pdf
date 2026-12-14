@@ -398,7 +398,17 @@ async function run(url) {
     const save=mdDrafts.store.save;
     mdDrafts.store.save=(record,options)=>record.version===0
       ? Promise.reject(new DOMException('Simulated quota','QuotaExceededError')) : save(record,options);
-    window.restoreRecoveryWrites=()=>{mdDrafts.store.save=save};
+    window.restoreRecoveryWrites=()=>{
+      const ready=new Promise(resolve=>{window.releaseRecoveryWrite=resolve});
+      mdDrafts.store.save=async(record,options)=>{
+        if (record.id===JSON.parse(sessionStorage.getItem('md2pdf:draft'))?.recoveryId && record.version===0) {
+          window.recoveryWriteWaiting=true;
+          await ready;
+          mdDrafts.store.save=save;
+        }
+        return save(record,options);
+      };
+    };
     await other.remove([old]);other.close();
     mdEditor.setValue('# Recovery edited');
     let rejected=false;try{await mdDrafts.flush()}catch{rejected=true}
@@ -412,11 +422,47 @@ async function run(url) {
   assert.equal(failed.mirror.dirty,true);
   assert.ok(failed.mirror.recoveryId && failed.mirror.recoveryId!==failed.old.id);
   assert.match(failed.status,/未保存.*下载 Markdown/);
-  await evaluate(`restoreRecoveryWrites();(async()=>{await mdDrafts.flush();
-    const channel=new BroadcastChannel('md2pdf-drafts');
-    channel.postMessage({changed:true});channel.postMessage({changed:true});channel.close();
-    document.dispatchEvent(new Event('visibilitychange'));await mdDrafts.flush();
-  })()`);
+  // The retry must stay pending until the actual recovery write is released.
+  // Run that evaluation concurrently so another CDP command can open the gate.
+  let retryFinished=false, retryError;
+  const retry = evaluate(`(async()=>{restoreRecoveryWrites();await mdDrafts.flush()})()`)
+    .then(()=>{retryFinished=true}, error=>{retryFinished=true;retryError=error});
+  try {
+    await wait('window.recoveryWriteWaiting');
+    assert.equal(await evaluate('mdDrafts.current()'),failed.old.id);
+    assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('md2pdf:draft')).dirty"),true);
+    assert.equal(retryFinished,false,'retry evaluation returned before the gated recovery write completed');
+  } finally {
+    await evaluate('window.releaseRecoveryWrite?.()');
+    await retry;
+  }
+  if (retryError) throw retryError;
+
+  // Listen on the exact receiver owned by the app, after its handler has been
+  // installed. Each handler enqueues reconcile synchronously. Once both events
+  // arrive, a flush queued behind them drains the same serial queue.
+  assert.equal(await evaluate(`(async()=>{
+    const receiver=window.draftNotificationReceiver;
+    const sender=new BroadcastChannel('md2pdf-drafts');
+    const duplicate={changed:true,testToken:crypto.randomUUID()};
+    let received=0;
+    try {
+      await new Promise(resolve=>{
+        const observe=event=>{
+          if (event.data?.testToken!==duplicate.testToken) return;
+          if (++received!==2) return;
+          receiver.removeEventListener('message',observe);
+          resolve();
+        };
+        receiver.addEventListener('message',observe);
+        sender.postMessage(duplicate);
+        sender.postMessage(duplicate);
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await mdDrafts.flush();
+      return received;
+    } finally { sender.close(); }
+  })()`),2);
   const inspectRecovery = () => evaluate(`(async()=>({active:await mdDrafts.store.active(),
     current:mdDrafts.current(),text:mdEditor.getValue(),mirror:JSON.parse(sessionStorage.getItem('md2pdf:draft')),
     record:await mdDrafts.store.get(mdDrafts.current()),old:await mdDrafts.store.get(${JSON.stringify(failed.old.id)}),
@@ -444,8 +490,24 @@ try {
   const build=await buildStatic();
   staticServer=await startStaticServer({directory:build.directory,port:0});
   await browser.start();
-  // Seed the legacy draft on each origin.
-  await browser.send('Page.addScriptToEvaluateOnNewDocument', {source:`if(!sessionStorage.getItem('test-seeded')){sessionStorage.setItem('test-seeded','1');sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}))}`});
+  // Seed the legacy draft on each origin and capture the app's draft channel,
+  // without replacing its handler or substituting for browser delivery.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', {source:`(()=>{
+    if(!sessionStorage.getItem('test-seeded')){
+      sessionStorage.setItem('test-seeded','1');
+      sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}));
+    }
+    const NativeChannel=window.BroadcastChannel;
+    window.BroadcastChannel=class extends NativeChannel {
+      constructor(name) {
+        super(name);
+        if (name==='md2pdf-drafts') {
+          window.draftNotificationReceiver=this;
+          window.BroadcastChannel=NativeChannel;
+        }
+      }
+    };
+  })()`});
   for (const port of [app.server.address().port,staticServer.address().port]) {
     await browser.send('Emulation.clearDeviceMetricsOverride');
     await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});
