@@ -317,6 +317,18 @@ function saveDraft() {
   if (finishComposingStartup) return;
   const data = captureDraft();
   if (previousDraft?.md === data.md) data.templateId = previousDraft.templateId;
+  // A failed IndexedDB startup must not erase a recoverable versioned mirror.
+  if (previousDraft?.id) {
+    if (startupEdited) {
+      const saved = writeStore(STARTUP_DRAFT_KEY, JSON.stringify(data));
+      reportDraft(saved ? '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。' : '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
+      return;
+    }
+    const saved = writeStore(DRAFT_KEY, JSON.stringify({...previousDraft, ...data, dirty:previousDraft.dirty || previousDraft.md !== data.md}));
+    reportDraft('草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
+    if (!saved) reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
+    return;
+  }
   const saved = writeStore(DRAFT_KEY, JSON.stringify({ ...data, savedAt: Date.now(), ...(startupEdited && {blank: !data.md.trim(), fresh: true}) }));
   if (saved) writeStore(STARTUP_DRAFT_KEY, null);
   reportDraft(saved ? '草稿已保存到此会话' :
@@ -1281,9 +1293,9 @@ async function boot() {
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
       draftManager = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
         isComposing: () => !!draftComposition,
-        mirror: value => {
+        mirror: (value, {reserveOnly = false} = {}) => {
           const saved = writeStore(DRAFT_KEY, JSON.stringify(value));
-          if (saved) writeStore(STARTUP_DRAFT_KEY, null);
+          if (saved && !reserveOnly) writeStore(STARTUP_DRAFT_KEY, null);
           return saved;
         }, report: reportDraft });
       draft = draftManager.restored;
@@ -1298,7 +1310,7 @@ async function boot() {
   // A refresh during startup can also recover this unbound session snapshot.
   const canRestore = () => !startupEdited && revision === startedAt;
   const finishRecovery = () => {
-    const applied = canRestore() && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager);
+    const applied = canRestore() && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager || draft.id);
     if (applied) applyDraft(draft);
     draftManager?.finishStartup({ applied: !!applied, fresh: startupEdited });
     return !!applied;

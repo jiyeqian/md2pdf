@@ -53,6 +53,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
   let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
+  let detached = !!legacy?.detached, recoveryId = legacy?.recoveryId || null;
   const selection = new Map();
   let channel;
   try { channel = new BroadcastChannel('md2pdf-drafts'); } catch { /* 旧浏览器在重新激活页面时复核。 */ }
@@ -64,8 +65,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function syncMirror(data = snapshot(), sig = signature(data)) {
     const id = active?.id, version = active?.version, dirty = pending, blank = !active && !data.md.trim();
     if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
-        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank) return;
-    if (mirror({...data,id,version,dirty,blank,fresh:freshAtStartup && !id}) !== false) lastMirror = {sig,id,version,dirty,blank};
+        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank && lastMirror.detached === detached && lastMirror.recoveryId === recoveryId) return;
+    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,fresh:freshAtStartup && !id}) !== false) lastMirror = {sig,id,version,dirty,blank,detached,recoveryId};
   }
   function adopt(record, localSave = false) {
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
@@ -79,6 +80,29 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
+  async function recoverDeleted(data) {
+    const deletedId = active?.id || legacy?.id;
+    if (recoveryId === deletedId) recoveryId = null;
+    // Reserve a stable ID in the session mirror before the database write. A
+    // refresh after commit can reuse it; copied tabs never overwrite a record.
+    for (;;) {
+      if (!recoveryId) {
+        recoveryId = newId();
+        if (!startupResolved && legacy?.id) mirror({...legacy, recoveryId, dirty:true}, {reserveOnly:true});
+        else syncMirror();
+      }
+      const existing = await store.get(recoveryId);
+      if (existing) {
+        if (same(signature(existing), signature(data))) return existing;
+        recoveryId = null;
+        continue;
+      }
+      try { return await store.save({...data,id:recoveryId,version:0},{activate:false}); }
+      catch (error) {
+        if (!(error instanceof DraftConflict)) throw error;
+      }
+    }
+  }
   async function saveNow(reportError = true) {
     if (!startupResolved) return;
     clearTimeout(timer);
@@ -86,12 +110,21 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
     if (active && same(sig,savedSignature)) { pending = false; syncMirror(data,sig); state('草稿已保存到此浏览器。'); return; }
     try {
-      const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
+      let saved;
+      try {
+        saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 }, {activate: !detached});
+      } catch (error) {
+        if (!(error instanceof DraftConflict) || !active || await store.get(active.id)) throw error;
+        saved = await recoverDeleted(data);
+        detached = true;
+      }
+      recoveryId = null;
       adopt(saved, true);
       notify();
       if (pending) await saveNow(reportError);
     } catch (error) {
       pending = true;
+      syncMirror();
       if (reportError) state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
       throw error;
     }
@@ -109,6 +142,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function reset() {
     clearTimeout(timer);
     active = null;
+    detached = false;
+    recoveryId = null;
     filename = '';
     apply({ md: '', opts: {}, templateId: '', previewType: '' });
     adopt(null);
@@ -126,6 +161,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         if (!await store.activateIf(previousActive, saved.id)) throw new DOMException('操作已取消', 'AbortError');
         if (!guard()) { await store.activateIf(saved.id, previousActive); throw new DOMException('操作已取消', 'AbortError'); }
       }
+      detached = false;
+      recoveryId = null;
       apply(saved);
       adopt(saved);
       notify();
@@ -137,6 +174,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       await saveNow();
       const record = await store.get(id);
       if (!record) throw new Error('此草稿已被删除，请重新打开列表。');
+      detached = false;
+      recoveryId = null;
       active = record;
       filename = record.filename || '';
       apply(record);
@@ -509,7 +548,20 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         const current = await store.get(active.id);
         const changed = !current || current.version !== active.version;
         if (changed && isComposing()) { reconcileAfterComposition = true; return; }
-        if (!current) reset();
+        if (!current) {
+          if (same(signature(snapshot()),savedSignature)) reset();
+          else {
+            const data = snapshot();
+            pending = true;
+            syncMirror(data, signature(data));
+            const saved = await recoverDeleted(data);
+            detached = true;
+            recoveryId = null;
+            adopt(saved,true);
+            notify();
+            if (pending) await saveNow();
+          }
+        }
         else if (changed) {
           if (same(signature(snapshot()),savedSignature)) { apply(current); adopt(current); }
           else state(new DraftConflict().message, true);
@@ -518,7 +570,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       if (menu && !menu.hidden) await renderMenu();
     });
   }
-  function reportReconcileError(error) { state(error.message, true); }
+  function reportReconcileError(error) { pending = active ? !same(signature(snapshot()),savedSignature) : pending; syncMirror(); state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true); }
   function resumeReconcile() {
     if (!reconcileAfterComposition) return;
     reconcileAfterComposition = false;
@@ -536,11 +588,18 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   if (legacy?.id) {
     restored = await store.get(legacy.id);
     blank = !restored;
+    if (!restored && legacy.dirty) {
+      pending = true;
+      restored = await recoverDeleted(legacy);
+      detached = true;
+      blank = false;
+      recoveryId = null;
+    }
     if (restored && legacy.dirty && !same(signature(legacy),signature(restored))) {
       // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
       restored = await store.save({ ...legacy,
         id: legacy.version === restored.version ? restored.id : newId(),
-        version: legacy.version === restored.version ? restored.version : 0 });
+        version: legacy.version === restored.version ? restored.version : 0 }, {activate:!detached});
     }
   } else if (legacy?.blank) blank = true;
   else if (legacy?.md?.trim()) {

@@ -11,14 +11,14 @@ import {Chrome,findChrome} from '../src/chrome.mjs';
 const app = createApp();
 let staticServer;
 const temp = await mkdtemp(path.join(os.tmpdir(),'md2pdf-scheduling-'));
-const regime = process.argv[2];
-const fixtures = [false, true].filter(isStatic => regime !== '--server' || !isStatic).filter(isStatic => regime !== '--static' || isStatic);
+const flags = process.argv.slice(2);
+const fixtures = [false, true].filter(isStatic => !flags.includes('--server') || !isStatic).filter(isStatic => !flags.includes('--static') || isStatic);
 const timeout = async (fn, delay) => { await sleep(delay); await fn(); };
 
 async function run(url, isStatic) {
   const chrome = new Chrome(findChrome(),temp);
-  async function evaluate(expression) {
-    const r = await chrome.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true}).catch(error=>{throw new Error(error.message+' evaluating '+expression,{cause:error});});
+  async function evaluate(expression, userGesture = false) {
+    const r = await chrome.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture}).catch(error=>{throw new Error(error.message+' evaluating '+expression,{cause:error});});
     assert.equal(r.exceptionDetails,undefined,r.exceptionDetails?.exception?.description);
     return r.result.value;
   }
@@ -31,10 +31,21 @@ async function run(url, isStatic) {
     }
     assert.fail('Timed out: '+expression+' '+JSON.stringify(await evaluate('({app:window.__MD2PDF_APP_READY__,calls:window.previewRequests?.length,status:document.querySelector("#status")?.textContent,visibility:document.visibilityState,rect:document.querySelector("#preview")?.getBoundingClientRect().toJSON()})')));
   }
-  async function reload() {
+  async function reload({confirmLeave = false} = {}) {
     const previous = await evaluate('performance.timeOrigin');
-    await chrome.send('Page.reload');
-    await wait(`performance.timeOrigin!==${previous} && window.mdEditor`);
+    // A draft can install a beforeunload warning. Accept it only when the
+    // fixture intentionally reloads with a dirty mirror.
+    let dialog;
+    const onDialog = event => {
+      if (JSON.parse(event.data).method === 'Page.javascriptDialogOpening')
+        dialog = chrome.send('Page.handleJavaScriptDialog',{accept:confirmLeave});
+    };
+    chrome.ws.addEventListener('message',onDialog);
+    try {
+      await chrome.send('Page.reload');
+      await wait(`performance.timeOrigin!==${previous} && window.mdEditor`);
+      await dialog;
+    } finally { chrome.ws.removeEventListener('message',onDialog); }
   }
   const settled = () => wait('window.mdDrafts && window.__MD2PDF_PREVIEW_READY__');
   const observe = () => evaluate(`window.frame=document.querySelector('#preview');window.writes=0;
@@ -46,10 +57,14 @@ async function run(url, isStatic) {
     await chrome.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
     await chrome.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+function(){
       if (window.top !== window) return;
+      if (sessionStorage.getItem('test-disable-draft-broadcast')) window.BroadcastChannel=undefined;
       window.previewRequests=[];
       window.previewSchedules=[];
       const delay = window.setTimeout;
       window.setTimeout = function(callback, milliseconds, ...args) {
+        // An explicit gate makes the delete-before-autosave branch deterministic.
+        // Only A's existing 350 ms save timer is gated, never B's writes.
+        if (window.holdDraftAutosave && milliseconds===350) return delay.call(this,callback,30000,...args);
         if (callback?.name !== 'renderPreview') return delay.call(this,callback,milliseconds,...args);
         const entry = {delay: milliseconds, scheduled:performance.now(), md:window.mdEditor?.getValue()};
         previewSchedules.push(entry);
@@ -85,7 +100,157 @@ async function run(url, isStatic) {
       };
     }+')()'});
     await chrome.send('Page.navigate',{url});
+    await wait('window.mdDrafts && window.__MD2PDF_APP_READY__');
+    const changeComposition = text => chrome.send('Input.imeSetComposition',{
+      text,selectionStart:text.length,selectionEnd:text.length
+    });
+    const selectForComposition = (from, to = from) =>
+      evaluate(`mdEditor.focus();mdEditor.setSelection(${from},${to})`);
+    const runtime = isStatic ? 'static' : 'server';
+    const mirror = "JSON.parse(sessionStorage.getItem('md2pdf:draft'))";
+    const snapshot = (old, other) => evaluate(`(async()=>({
+      editor:mdEditor.getValue(),current:mdDrafts.current(),mirror:${mirror},old:await mdDrafts.store.get(${JSON.stringify(old)}),
+      stored:mdDrafts.current() && await mdDrafts.store.get(mdDrafts.current()),
+      rows:await mdDrafts.store.listMetadata(), global:await mdDrafts.store.active(),
+      other:await mdDrafts.store.get(${JSON.stringify(other)}),
+    }))()`);
+    const addAtEnd = async value => {
+      const before = await evaluate('mdEditor.getValue()');
+      await selectForComposition(before.length);
+      await chrome.send('Input.insertText',{text:value});
+      await wait(`mdEditor.getValue()===${JSON.stringify(before+value)}`);
+    };
+    const m8 = {};
+    for (const name of ['confirm','cancel-pending','ordinary-pending','cancel-clean','missed-broadcast-refresh']) {
+      const refresh = name==='missed-broadcast-refresh';
+      const compositional = ['confirm','cancel-pending','cancel-clean'].includes(name);
+      const fixture = '# Conflict A '+name;
+      const pendingEdit = ['cancel-pending','ordinary-pending','missed-broadcast-refresh'].includes(name);
+      const wanted = name==='cancel-clean' ? '' : fixture+(pendingEdit?' plus':'')+(name==='confirm'?'中':'');
+      if (refresh) {
+        await evaluate("sessionStorage.setItem('test-disable-draft-broadcast','yes')");
+        await reload();
+        await wait("window.mdDrafts && typeof BroadcastChannel==='undefined'");
+      }
+      // These storage cases control save order, independent of renderer speed.
+      // M7 and M5 exercise the actual preview lifecycle below.
+      await evaluate(`document.querySelector('#preview').style.display='none';
+        document.dispatchEvent(new Event('md-window-layout'))`);
+      await evaluate(`mdDrafts.replace({md:${JSON.stringify(fixture)},filename:'Conflict-A.md',
+        templateId:'paper',previewType:'general',opts:{fontSize:'13'}})`);
+      await evaluate('mdDrafts.flush()');
+      const old=await evaluate('mdDrafts.current()');
+      await evaluate("window.m8DeleteTab=window.open(location.href,'m8-delete-tab');void 0",true);
+      await wait(`window.m8DeleteTab?.mdDrafts?.current()===${JSON.stringify(old)}`);
+      await evaluate("m8DeleteTab.mdDrafts.openFile('# Other','Other.md')");
+      await evaluate(`m8DeleteTab.document.querySelector('button[aria-label="打开 Markdown"]').click()`);
+      const target = `.md-draft-row:has([data-draft-open="${old}"]) .md-draft-delete`;
+      await wait(`m8DeleteTab.document.querySelector(${JSON.stringify(target)})`);
+      await evaluate(`m8DeleteTab.document.querySelector(${JSON.stringify(target)}).click()`);
+      await wait("m8DeleteTab.document.querySelector('.md-draft-confirm[open] .primary')");
+      const other=await evaluate('m8DeleteTab.mdDrafts.current()');
+      await chrome.send('Page.bringToFront');
+      await evaluate('mdDrafts.flush()');
+      await wait(`mdDrafts.store.active().then(id=>id===${JSON.stringify(other)})`);
+      const before=await snapshot(old,other);
+      assert.equal(before.old.md,fixture);
+      const unaffected=before.rows.map(x=>x.id).filter(id=>id!==old).sort();
+      await evaluate("window.holdDraftAutosave=true");
+      if (pendingEdit) await addAtEnd(' plus');
+      const confirmed = fixture+(pendingEdit?' plus':'');
+      if (compositional) {
+        await selectForComposition(confirmed.length);
+        await changeComposition('zhong');
+        await wait(`mdEditor.getValue()===${JSON.stringify(confirmed+'zhong')}`);
+      }
+      assert.equal((await snapshot(old,other)).old.md,fixture,'delete must precede the autosave');
+      await evaluate("m8DeleteTab.document.querySelector('.md-draft-confirm[open] .primary').click()");
+      await wait(`mdDrafts.store.get(${JSON.stringify(old)}).then(r=>!r)`);
+      assert.equal(await evaluate('m8DeleteTab.mdEditor.getValue()'),'# Other');
+      if (compositional) {
+        await sleep(420);
+        const during=await snapshot(old,other);
+        assert.equal(during.editor,confirmed+'zhong','remote deletion must wait for the composition');
+        assert.equal(during.mirror.md,confirmed,'preedit must stay out of session storage');
+        assert.deepEqual(during.rows.map(x=>x.id).sort(),unaffected,'no copy before composition ends');
+        if (name==='confirm') await chrome.send('Input.insertText',{text:'中'});
+        else await changeComposition('');
+      }
+      if (refresh) {
+        const beforeReload=await snapshot(old,other);
+        assert.deepEqual({id:beforeReload.mirror.id,md:beforeReload.mirror.md,dirty:beforeReload.mirror.dirty},
+          {id:old,md:wanted,dirty:true},'startup must see the dirty mirror of a deleted ID');
+        assert.deepEqual(beforeReload.rows.map(x=>x.id).sort(),unaffected);
+        // Do not let a pagehide flush race the reload: this fixture models a
+        // missed update followed by a close where only sessionStorage survives.
+        await evaluate(`window.addEventListener('pagehide',e=>e.stopImmediatePropagation(),true);
+          document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true);`);
+        await reload({confirmLeave:true});
+        await wait('window.mdDrafts');
+      } else {
+        await wait(`mdDrafts.current()!==${JSON.stringify(old)}`);
+        await evaluate('window.holdDraftAutosave=false;mdDrafts.flush()');
+      }
+      const after=await snapshot(old,other);
+      assert.equal(after.editor,wanted,`M8 ${runtime}: ${name} loses confirmed text`);
+      assert.equal(after.old,undefined,'must never resurrect the old ID');
+      assert.deepEqual(after.other,before.other,'must not overwrite the other draft');
+      assert.equal(after.global,other,'recovery must not change the other tab’s active draft');
+      assert.equal(after.mirror.md,wanted);
+      assert.equal(after.mirror.dirty,false);
+      if (wanted) {
+        assert.ok(after.current && after.current!==old && after.current!==other,'must get a new draft ID');
+        assert.equal(after.mirror.id,after.current);
+        assert.equal(after.mirror.version,after.stored.version);
+        assert.deepEqual({md:after.stored.md,filename:after.stored.filename,
+          templateId:after.stored.templateId,opts:after.stored.opts},
+          {md:wanted,filename:before.old.filename,templateId:before.old.templateId,opts:before.old.opts});
+        assert.deepEqual(after.rows.map(r=>r.id).sort(),[...unaffected,after.current].sort(),'exactly one copy');
+        const summary=after.rows.find(r=>r.id===after.current);
+        assert.deepEqual({title:summary.title,bytes:summary.bytes,version:summary.version},
+          {title:wanted.slice(2),bytes:new TextEncoder().encode(wanted).length,version:after.stored.version});
+        if (!refresh) {
+          await evaluate(`const channel=new m8DeleteTab.BroadcastChannel('md2pdf-drafts');
+            channel.postMessage({changed:true});channel.postMessage({changed:true});channel.close();`);
+        }
+        const reopened = after.current;
+        await reload();
+        await wait('window.mdDrafts && !!window.__MD2PDF_APP_READY__');
+        await evaluate('mdDrafts.flush()');
+        const roundTrip=await snapshot(old,other);
+        assert.equal(roundTrip.editor,wanted);
+        assert.equal(roundTrip.current,reopened,'refresh must not create a second copy');
+        assert.deepEqual(roundTrip.rows.map(r=>r.id).sort(),[...unaffected,reopened].sort());
+        assert.deepEqual(roundTrip.other,before.other);
+        assert.equal(roundTrip.global,other);
+        if (name==='confirm') {
+          await addAtEnd(' again');
+          await evaluate('mdDrafts.flush()');
+          const edited=await snapshot(old,other);
+          assert.equal(edited.current,reopened);
+          assert.equal(edited.stored.md,wanted+' again');
+          assert.equal(edited.mirror.md,wanted+' again');
+          assert.equal(edited.old,undefined);
+          assert.deepEqual(edited.other,before.other);
+          assert.equal(edited.global,other);
+        }
+      } else {
+        assert.equal(after.current,null);
+        assert.equal(after.mirror.id,undefined);
+        assert.equal(after.mirror.blank,true);
+        assert.deepEqual(after.rows.map(x=>x.id).sort(),unaffected,'clean cancellation must not create a copy');
+      }
+      // Reopen any existing named tab from this profile after refresh to close
+      // it, so it cannot leak into the next scenario or receive future edits.
+      await evaluate("window.open('', 'm8-delete-tab')?.close();void 0",true);
+      m8[name]=true;
+    }
+    console.log(JSON.stringify({runtime,m8}));
+    if (flags.includes('--m8-only')) return;
+    await evaluate("sessionStorage.removeItem('test-disable-draft-broadcast')");
+    await reload();
     await settled();
+
     const original=await evaluate(`(async()=>{
       const previous=(await mdDrafts.store.list()).map(({id,version})=>({id,version}));
       await mdDrafts.store.remove(previous);
@@ -116,9 +281,6 @@ async function run(url, isStatic) {
 
     // Hold initialization after the editor is interactive and let Chrome's
     // real IME remain active across boot, not a synthetic DOM composition event.
-    const changeComposition = text => chrome.send('Input.imeSetComposition',{
-      text,selectionStart:text.length,selectionEnd:text.length
-    });
     // The seeded draft is restored, not a direct editor-only fixture.
     await evaluate("mdDrafts.store.activate('startup-A');sessionStorage.removeItem('md2pdf:draft')");
     await reload();
@@ -127,8 +289,6 @@ async function run(url, isStatic) {
       summary: (await mdDrafts.store.listMetadata()).find(r=>r.id===${JSON.stringify(id)}),
       mirror: JSON.parse(sessionStorage.getItem('md2pdf:draft'))}))()`);
     const beforeHeld = await readDraftState(original.id);
-    const selectForComposition = (from, to = from) =>
-      evaluate(`mdEditor.focus();mdEditor.setSelection(${from},${to})`);
     await selectForComposition(0,original.md.length);
     await changeComposition('zhong');
     await wait('mdEditor.getValue()==="zhong"');
