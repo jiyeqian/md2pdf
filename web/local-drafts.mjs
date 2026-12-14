@@ -2,7 +2,10 @@ import { formatOneDriveSize } from './onedrive-ui.mjs';
 import { openUrlMarkdownDialog } from './url-markdown-dialog.mjs';
 import { openDraftStore, DraftConflict } from './draft-store.mjs';
 
-const signature = record => JSON.stringify([record.md, record.opts, record.templateId, record.previewType, record.filename]);
+// Comparing large Markdown strings does not serialize or copy them into a
+// JSON array. Mirror serialization remains synchronous to guard unsaved edits.
+const signature = record => ({md:record.md,meta:JSON.stringify([record.opts,record.templateId,record.previewType,record.filename])});
+const same = (a,b) => a?.md === b?.md && a?.meta === b?.meta;
 const newId = () => {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // 局域网 HTTP 没有 randomUUID，getRandomValues 仍可生成独立文档标识。
@@ -47,7 +50,7 @@ function confirmDelete(message) {
 
 export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report }) {
   const store = await openDraftStore();
-  let active = null, filename = '', savedSignature = '', timer, tail = Promise.resolve(), menu, trigger, input;
+  let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null;
   let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
   const selection = new Map();
@@ -57,22 +60,29 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   const enqueue = action => { const result = tail.then(action); tail = result.catch(() => {}); return result; };
   const snapshot = () => ({ ...capture(), filename });
   function state(message, error = false) { report(message, error); }
-  function syncMirror() { mirror({ ...snapshot(), id: active?.id, version: active?.version, dirty: pending, blank: !active && !capture().md.trim() }); }
+  let lastMirror;
+  function syncMirror(data = snapshot(), sig = signature(data)) {
+    const id = active?.id, version = active?.version, dirty = pending, blank = !active && !data.md.trim();
+    if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
+        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank) return;
+    if (mirror({...data,id,version,dirty,blank}) !== false) lastMirror = {sig,id,version,dirty,blank};
+  }
   function adopt(record, localSave = false) {
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
     active = record || null;
     filename = record?.filename || '';
-    savedSignature = record ? signature(record) : '';
-    pending = !!record && signature(snapshot()) !== savedSignature;
-    syncMirror();
+    savedSignature = record ? signature(record) : null;
+    const data = snapshot(), sig = signature(data);
+    pending = !!record && !same(sig,savedSignature);
+    syncMirror(data,sig);
     state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
   async function saveNow(reportError = true) {
     clearTimeout(timer);
-    const data = snapshot();
-    if (!active && !data.md.trim()) { pending = false; syncMirror(); state(''); return; }
-    if (active && signature(data) === savedSignature) { pending = false; syncMirror(); state('草稿已保存到此浏览器。'); return; }
+    const data = snapshot(), sig = signature(data);
+    if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
+    if (active && same(sig,savedSignature)) { pending = false; syncMirror(data,sig); state('草稿已保存到此浏览器。'); return; }
     try {
       const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
       adopt(saved, true);
@@ -85,8 +95,9 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     }
   }
   function schedule() {
-    pending = active ? signature(snapshot()) !== savedSignature : !!capture().md.trim();
-    syncMirror();
+    const data = snapshot(), sig = signature(data);
+    pending = active ? !same(sig,savedSignature) : !!data.md.trim();
+    syncMirror(data,sig);
     if (!pending) return;
     state('保存草稿到此浏览器…');
     clearTimeout(timer);
@@ -493,7 +504,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         const current = await store.get(active.id);
         if (!current) reset();
         else if (current.version !== active.version) {
-          if (signature(snapshot()) === savedSignature) { apply(current); adopt(current); }
+          if (same(signature(snapshot()),savedSignature)) { apply(current); adopt(current); }
           else state(new DraftConflict().message, true);
         }
       }
@@ -512,7 +523,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   if (legacy?.id) {
     restored = await store.get(legacy.id);
     blank = !restored;
-    if (restored && legacy.dirty && signature(legacy) !== signature(restored)) {
+    if (restored && legacy.dirty && !same(signature(legacy),signature(restored))) {
       // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
       restored = await store.save({ ...legacy,
         id: legacy.version === restored.version ? restored.id : newId(),
@@ -532,7 +543,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   active = restored || null;
   localSaveBaseVersion = active?.version ?? null;
   filename = restored?.filename || '';
-  savedSignature = restored ? signature(restored) : '';
+  savedSignature = restored ? signature(restored) : null;
   return { restored, blank, schedule, flush: () => enqueue(() => saveNow()), openMenu,
     openFile: (md, name, guard) => replace({ md, filename: name, opts: {}, templateId: '', previewType: '' }, guard),
     createBlank: () => enqueue(async () => { await saveNow(); await store.activate(null); reset(); }),

@@ -80,10 +80,10 @@ function getApi() {
 
 function analysisTemplate(value) { return formTypeValue() || window.mdEffectiveTemplateType || inferType(value, ''); }
 
-function analyzeValue(value) {
+function analyzeValue(value, template) {
   try {
     const text = value == null ? '' : String(value);
-    return analyzeMarkdown(text, { templateType: analysisTemplate(text) });
+    return analyzeMarkdown(text, { templateType: template });
   }
   catch (err) { return null; }
 }
@@ -94,7 +94,7 @@ function analyzeAndCache(value) {
   const template = analysisTemplate(source);
   if (source !== latestAnalysisSource || template !== latestAnalysisTemplate) {
     latestAnalysisTemplate = template;
-    latestAnalysis = analyzeValue(source);
+    latestAnalysis = analyzeValue(source,template);
     latestAnalysisSource = source;
   }
   return latestAnalysis;
@@ -630,7 +630,7 @@ function scheduleAnalysis() {
     if (!editor) return;
     const source = editor.getValue();
     analyzeAndCache(source);
-    if (!currentType) currentType = inferType(editor.getValue(), formTypeValue());
+    if (!currentType) currentType = inferType(source, formTypeValue());
     render();
   }, ANALYZE_DEBOUNCE);
 }
@@ -666,12 +666,11 @@ function init() {
     });
   }
 
-  document.addEventListener('md-editor-change', function (event) {
-    const next = event && event.detail ? event.detail.value : null;
+  document.addEventListener('md-editor-change', function () {
     authorDiagnostics = [];
     authorDiagnosticSource = null;
     scheduleAnalysis();
-    if (typeof next === 'string') analyzeAndCache(next); // 立即分析供快捷操作复用
+    // Completion and insertion run analyzeAndCache against their current snapshot on demand.
   });
   document.addEventListener('md-document-type', function (event) {
     const type = event && event.detail ? event.detail.type : '';

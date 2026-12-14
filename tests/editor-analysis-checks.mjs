@@ -612,9 +612,13 @@ test('编辑事件、防抖分析与补全复用同一份分析结果', () => {
   assert.equal(calls.length,1,'initial document is analyzed once');
   currentValue = '# 粘贴长文\n'.repeat(6000);
   listeners.get('md-editor-change')({detail:{value:currentValue}});
-  assert.equal(calls.length,2,'real editor change event analyzes new paste once immediately');
+  assert.equal(calls.length,1,'ordinary edit does not synchronously analyze a large document');
+  currentValue += '新输入';
+  listeners.get('md-editor-change')({detail:{value:currentValue}});
+  assert.equal(calls.length,1,'consecutive edits do not synchronously analyze');
+  assert.equal(timers.size,1,'only latest document is queued');
   [...timers.values()].forEach(fn=>fn());
-  assert.equal(calls.length,2,'debounced analysis/render reuses the event result');
+  assert.equal(calls.length,2,'debounced analysis only analyzes the latest edit');
   const offered = completion({text:currentValue,pos:currentValue.length});
   assert.equal(offered.options[0].label,currentValue);
   assert.equal(calls.length,2,'completion consumer reuses the same analyzed text');

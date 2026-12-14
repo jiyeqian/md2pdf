@@ -662,6 +662,15 @@
     // ---- textarea bridge ----
     const nativeValue = Object.getOwnPropertyDescriptor(global.HTMLTextAreaElement.prototype, 'value');
 
+    let lastTextNode, lastTextValue;
+    function documentText(state = view.state) {
+      if (state.doc !== lastTextNode) {
+        lastTextNode = state.doc;
+        lastTextValue = state.doc.toString();
+      }
+      return lastTextValue;
+    }
+
     function writeTextarea(value) {
       if (nativeValue && nativeValue.set && textarea.value !== value) nativeValue.set.call(textarea, value);
     }
@@ -718,7 +727,7 @@
     const updateListener = V.EditorView.updateListener.of(function (update) {
       if (update.docChanged || update.selectionSet) editorScrollIntentUntil = 0;
       if (update.docChanged) {
-        const value = update.state.doc.toString();
+        const value = documentText(update.state);
         writeTextarea(value);
         emitChange(value);
         emitInput();
@@ -876,7 +885,8 @@
       applyEdit: function (from, to, text, anchor, head) {
         view.dispatch({ changes: { from, to, insert: text }, selection: { anchor, head: head === undefined ? anchor : head }, userEvent: 'input.format' });
       },
-      getValue: function () { return view.state.doc.toString(); },
+      getValue: function () { return documentText(); },
+      getLength: function () { return view.state.doc.length; },
       captureViewport: function () {
         const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
         return { from: block.from, offset: view.scrollDOM.scrollTop - block.top };

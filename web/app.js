@@ -525,7 +525,7 @@ function checkOptionValidity(repeat = false) {
 }
 
 function updateCount() {
-  if (countEl) countEl.textContent = `${editor.value.length.toLocaleString('zh-CN')} 字符`;
+  if (countEl) countEl.textContent = `${(window.mdEditor?.getLength?.() ?? editor.value.length).toLocaleString('zh-CN')} 字符`;
   download.disabled = downloading || !editor.value.trim() || configInvalid;
 }
 
