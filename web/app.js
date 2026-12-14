@@ -147,7 +147,7 @@ function headingAvailable(controls = {}) {
   return allowedControlValues(controls.numbering) !== null;
 }
 
-let timer;
+let timer = null;
 let previewClock = window;
 let pendingPreview = false;
 let controller;
@@ -219,15 +219,39 @@ function armPreviewWait(current) {
   previewTimer = setTimeout(tick, 1000);
 }
 
-onWorkspaceDOM('visibilitychange', updatePreviewVisibility);
-document.addEventListener('md-window-layout', () => updatePreviewVisibility(true));
-document.addEventListener('md-panel-host-change', () => {
-  const owner = editor.ownerDocument.defaultView;
-  if (pendingPreview && owner !== previewClock) {
-    try { previewClock.clearTimeout(timer); } catch { /* Its window may have navigated. */ }
-    previewClock = owner;
+function resumeVisiblePreview() {
+  if (initialized && pendingPreview && !previewComposing && timer === null && previewVisible()) {
+    previewClock = editor.ownerDocument.defaultView || window;
     timer = previewClock.setTimeout(renderPreview, 0);
   }
+}
+function onPreviewVisibility() {
+  updatePreviewVisibility(true);
+  resumeVisiblePreview();
+}
+let previewResizeObserver;
+function observePreviewSize() {
+  previewResizeObserver?.disconnect();
+  const owner = preview.ownerDocument.defaultView || window;
+  if (owner.ResizeObserver) {
+    previewResizeObserver = new owner.ResizeObserver(resumeVisiblePreview);
+    previewResizeObserver.observe(preview);
+  }
+}
+observePreviewSize();
+onWorkspaceDOM('visibilitychange', onPreviewVisibility);
+onWorkspaceDOM('scroll', resumeVisiblePreview, true);
+window.addEventListener('resize', resumeVisiblePreview);
+document.addEventListener('md-window-layout', onPreviewVisibility);
+document.addEventListener('md-panel-host-change', () => {
+  observePreviewSize();
+  const owner = editor.ownerDocument.defaultView || window;
+  if (pendingPreview && owner !== previewClock) {
+    try { previewClock.clearTimeout(timer); } catch { /* Its window may have navigated. */ }
+    timer = null;
+    previewClock = owner;
+  }
+  onPreviewVisibility();
 });
 window.mdPreviewController = {
   state() { return { revision, previewRevision, ready: previewRevision === revision && window.__MD2PDF_PREVIEW_READY__ === true, empty: !editor.value.trim() }; },
@@ -918,8 +942,8 @@ function injectRevision(html, rev) {
     .replaceAll("type:'md2pdf-preview-pointerdown'", `type:'md2pdf-preview-pointerdown',revision:${rev}`);
 }
 
-// ---------- 预览（保留原有防抖 450ms 与 revision 竞态保护） ----------
-function schedulePreview() {
+// ---------- 预览（区分输入防抖和显式操作，保留 revision 竞态保护） ----------
+function schedulePreview(delay = 0) {
   pendingPreview = true;
   window.__MD2PDF_PREVIEW_READY__ = false;
   window.__MD2PDF_PREVIEW_ERROR__ = false;
@@ -935,10 +959,13 @@ function schedulePreview() {
   setStatus('等待更新预览…', false, previewRun());
   // The controller stays in the main page, while typing may be in its popup.
   previewClock = window.mdWorkspaceHosts?.activeDocument()?.defaultView || window;
-  timer = previewClock.setTimeout(renderPreview, 450);
+  timer = null;
+  if (initialized && previewVisible()) timer = previewClock.setTimeout(renderPreview, delay);
 }
 
 async function renderPreview() {
+  timer = null;
+  if (!initialized || !previewVisible()) return;
   pendingPreview = false;
   if (!window.__MD2PDF_STATIC_BASE__ && !navigator.onLine) {
     setStatus('当前离线，预览与 PDF 导出需要联网。');
@@ -1163,6 +1190,7 @@ async function boot() {
   const startedAt = revision;
   let draft = readDraft();
   let blank = false;
+  const policyReady = loadPolicy().catch(error => { setStatus(error.message, true); });
   if (window.indexedDB) {
     try {
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
@@ -1173,8 +1201,7 @@ async function boot() {
     } catch { reportDraft('本地草稿存储不可用，当前仅保留会话草稿。请及时下载 Markdown。', true); }
   } else reportDraft('此浏览器不支持本地草稿保存，请及时下载 Markdown。', true);
   const handoff = readHandoff();
-  try { await loadPolicy(); }
-  catch (error) { setStatus(error.message, true); }
+  await policyReady;
   if (policyDoc && policyDoc.autoPolicy) applyPolicy(policyDoc.autoPolicy);
 
   // 优先恢复持久草稿；存储不可用时保持原有会话恢复。
@@ -1190,7 +1217,7 @@ async function boot() {
   // 显式「使用此示例」经由 sessionStorage 交接；已有草稿需确认才替换。
   if (revision === startedAt && handoff && typeof handoff.md === 'string') {
     writeStore(HANDOFF_KEY, null);
-    if (handoff.replaceConfirmed || await window.mdConfirmTemplate()) {
+    if ((handoff.replaceConfirmed || await window.mdConfirmTemplate()) && revision === startedAt) {
       if (localDrafts) {
         await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
       } else editor.value = handoff.md;
@@ -1220,7 +1247,36 @@ async function boot() {
 }
 
 // ---------- 事件 ----------
-editor.addEventListener('input', () => { if (applyingDraft) return; saveDraft(); schedulePreview(); });
+let previewComposing = false;
+let editorPaste = false;
+const isEditorInput = event => event.target === editor || event.target.closest?.('.cm-content');
+onWorkspaceDOM('compositionstart', event => {
+  if (!isEditorInput(event)) return;
+  previewComposing = true;
+  try { previewClock.clearTimeout(timer); } catch { /* Its window may have navigated. */ }
+  timer = null;
+});
+onWorkspaceDOM('compositionend', event => {
+  if (!previewComposing) return;
+  previewComposing = false;
+  if (!applyingDraft) schedulePreview(220);
+});
+onWorkspaceDOM('paste', event => {
+  if (!isEditorInput(event)) return;
+  editorPaste = true;
+  queueMicrotask(() => { editorPaste = false; });
+});
+editor.addEventListener('input', event => {
+  if (applyingDraft) return;
+  saveDraft();
+  if (previewComposing || event.isComposing) {
+    revision++; // Do not restore startup content over an active composition.
+    controller?.abort();
+    return;
+  }
+  schedulePreview(editorPaste || event.inputType === 'insertFromPaste' ? 40 :
+    editor.value.length > 50000 ? 420 : 220);
+});
 // 滑块 ↔ 数值输入双向同步：任一控件变化都写回另一个；空值回到「默认」态（省略选项）。
 function syncRangeFromEvent(target) {
   if (!target || !target.getAttribute) return;
@@ -1251,7 +1307,10 @@ form.querySelector('[data-orientation-toggle]')?.addEventListener('click', () =>
   field.value = String(!landscape);
   field.dispatchEvent(new Event('input', { bubbles: true }));
 });
-form.addEventListener('input', event => { syncRangeFromEvent(event.target); updateOptionTriggers(); saveDraft(); schedulePreview(); });
+form.addEventListener('input', event => { syncRangeFromEvent(event.target); updateOptionTriggers(); saveDraft(); schedulePreview(event.target.matches?.('[data-range-slider]') ? 120 : 0); });
+form.addEventListener('change', event => {
+  if (event.target.matches?.('[data-range-slider]') && pendingPreview) schedulePreview();
+});
 // 「恢复默认」：清空取值 = 省略覆盖，交给模板默认（含不对称的默认页边距）。
 form.addEventListener('click', event => {
   const button = event.target && event.target.closest ? event.target.closest('[data-range-default]') : null;
