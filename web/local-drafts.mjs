@@ -51,7 +51,7 @@ function confirmDelete(message) {
 export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report }) {
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
-  let pending = false, localSaveBaseVersion = null;
+  let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
   let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
   const selection = new Map();
   let channel;
@@ -65,11 +65,12 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const id = active?.id, version = active?.version, dirty = pending, blank = !active && !data.md.trim();
     if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
         lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank) return;
-    if (mirror({...data,id,version,dirty,blank}) !== false) lastMirror = {sig,id,version,dirty,blank};
+    if (mirror({...data,id,version,dirty,blank,fresh:freshAtStartup && !id}) !== false) lastMirror = {sig,id,version,dirty,blank};
   }
   function adopt(record, localSave = false) {
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
     active = record || null;
+    if (record) freshAtStartup = false;
     filename = record?.filename || '';
     savedSignature = record ? signature(record) : null;
     const data = snapshot(), sig = signature(data);
@@ -79,6 +80,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
   async function saveNow(reportError = true) {
+    if (!startupResolved) return;
     clearTimeout(timer);
     const data = snapshot(), sig = signature(data);
     if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
@@ -95,6 +97,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     }
   }
   function schedule() {
+    if (!startupResolved) return;
     const data = snapshot(), sig = signature(data);
     pending = active ? !same(sig,savedSignature) : !!data.md.trim();
     syncMirror(data,sig);
@@ -499,6 +502,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     (entry || menu).focus({ preventScroll: true });
   }
   async function reconcile() {
+    if (!startupResolved) return;
     await enqueue(async () => {
       if (active) {
         const current = await store.get(active.id);
@@ -531,20 +535,28 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     }
   } else if (legacy?.blank) blank = true;
   else if (legacy?.md?.trim()) {
-    const records = await store.list();
-    restored = records.find(record => record.md === legacy.md && JSON.stringify(record.opts) === JSON.stringify(legacy.opts));
+    if (!legacy.fresh) {
+      const records = await store.list();
+      restored = records.find(record => record.md === legacy.md && JSON.stringify(record.opts) === JSON.stringify(legacy.opts));
+    }
     restored ||= await store.save({ ...legacy, id: newId(), version: 0 });
   } else {
     const id = await store.active();
     if (id) restored = await store.get(id);
     blank = id === null || !!id && !restored;
   }
-  // 此时应用尚未应用恢复内容，不写会话镜像，避免把空编辑器覆盖到已保存文档。
-  active = restored || null;
-  localSaveBaseVersion = active?.version ?? null;
-  filename = restored?.filename || '';
-  savedSignature = restored ? signature(restored) : null;
-  return { restored, blank, schedule, flush: () => enqueue(() => saveNow()), openMenu,
+  // A restore candidate is not the editor's active record until boot applies it.
+  // Visibility and cross-tab events can fire while boot waits for the policy.
+  function finishStartup({ applied = false, fresh = false } = {}) {
+    const record = applied ? restored : null;
+    active = record || null;
+    localSaveBaseVersion = record?.version ?? null;
+    filename = record?.filename || '';
+    savedSignature = record ? signature(record) : null;
+    freshAtStartup = fresh;
+    startupResolved = true;
+  }
+  return { restored, blank, finishStartup, schedule, flush: () => enqueue(() => saveNow()), openMenu,
     openFile: (md, name, guard) => replace({ md, filename: name, opts: {}, templateId: '', previewType: '' }, guard),
     createBlank: () => enqueue(async () => { await saveNow(); await store.activate(null); reset(); }),
     replace, store, current: () => active?.id || null };

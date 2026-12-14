@@ -41,9 +41,11 @@ function finishPreviewTelemetry(success) {
 }
 
 const DRAFT_KEY = 'md2pdf:draft';
+const STARTUP_DRAFT_KEY = 'md2pdf:startup-draft';
 const HANDOFF_KEY = 'md2pdf:handoff';
 let localDrafts = null;
 let applyingDraft = false;
+let startupEdited = false;
 let previewMode = 'paged';
 const CONTROL_ORDER = ['type', 'theme', 'landscape', 'toc', 'numbering', 'fontSize', 'margin', 'lineHeight'];
 
@@ -190,6 +192,7 @@ function updatePreviewVisibility(force = false) {
   previewWait.visible = visible;
   postPreview({ type: 'md2pdf-visibility', revision: previewRevision, visible });
   if (visible) {
+    if (previewWait.result) { completePreview(previewWait.result); return; }
     setStatus('处理公式、图表和分页…', false, previewRun());
   } else {
     setPreviewWaiting();
@@ -203,6 +206,7 @@ function armPreviewWait(current) {
   const tick = () => {
     if (!previewWait || previewWait.revision !== current || current !== revision) return;
     updatePreviewVisibility();
+    if (!previewWait || previewWait.revision !== current) return;
     if (previewWait.budget.expired(Date.now())) {
       finishPreviewTelemetry(false);
       setStatus('排版等待超时，请修改内容或重试。', true);
@@ -225,8 +229,18 @@ function resumeVisiblePreview() {
     timer = previewClock.setTimeout(renderPreview, 0);
   }
 }
-function onPreviewVisibility() {
-  updatePreviewVisibility(true);
+function deferHiddenRender() {
+  if (!controller || previewVisible()) return;
+  const abandoned = controller;
+  controller = null;
+  pendingPreview = true;
+  abandoned.abort();
+  if (previewTelemetry?.revision === revision) previewTelemetry = null;
+  setPreviewWaiting();
+}
+function onPreviewVisibility(event) {
+  deferHiddenRender();
+  updatePreviewVisibility(['visibilitychange', 'md-window-layout', 'md-panel-host-change'].includes(event?.type));
   resumeVisiblePreview();
 }
 let previewResizeObserver;
@@ -234,14 +248,14 @@ function observePreviewSize() {
   previewResizeObserver?.disconnect();
   const owner = preview.ownerDocument.defaultView || window;
   if (owner.ResizeObserver) {
-    previewResizeObserver = new owner.ResizeObserver(resumeVisiblePreview);
+    previewResizeObserver = new owner.ResizeObserver(onPreviewVisibility);
     previewResizeObserver.observe(preview);
   }
 }
 observePreviewSize();
 onWorkspaceDOM('visibilitychange', onPreviewVisibility);
-onWorkspaceDOM('scroll', resumeVisiblePreview, true);
-window.addEventListener('resize', resumeVisiblePreview);
+onWorkspaceDOM('scroll', onPreviewVisibility, true);
+window.addEventListener('resize', onPreviewVisibility);
 document.addEventListener('md-window-layout', onPreviewVisibility);
 document.addEventListener('md-panel-host-change', () => {
   observePreviewSize();
@@ -251,7 +265,7 @@ document.addEventListener('md-panel-host-change', () => {
     timer = null;
     previewClock = owner;
   }
-  onPreviewVisibility();
+  onPreviewVisibility({type:'md-panel-host-change'});
 });
 window.mdPreviewController = {
   state() { return { revision, previewRevision, ready: previewRevision === revision && window.__MD2PDF_PREVIEW_READY__ === true, empty: !editor.value.trim() }; },
@@ -263,9 +277,7 @@ window.mdPreviewController = {
   }
 };
 preview.addEventListener('load', () => updatePreviewVisibility(true));
-window.addEventListener('scroll', updatePreviewVisibility, true);
-window.addEventListener('resize', updatePreviewVisibility);
-window.visualViewport?.addEventListener('resize', updatePreviewVisibility);
+window.visualViewport?.addEventListener('resize', onPreviewVisibility);
 let policyDoc = null;
 let currentPolicy = null;
 let previewResetOptions = [];
@@ -283,16 +295,26 @@ function readFormOptions() {
   return opts;
 }
 function saveDraft() {
-  if (!editor || !initialized || applyingDraft) return;
+  if (!editor || applyingDraft) return;
+  if (!initialized && !localDrafts) {
+    // Do not replace the previous session mirror until its pending edits have
+    // been reconciled with IndexedDB. This snapshot belongs to a different draft.
+    if (startupEdited && !writeStore(STARTUP_DRAFT_KEY, JSON.stringify(captureDraft()))) {
+      reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
+    }
+    return;
+  }
   if (localDrafts) { localDrafts.schedule(); return; }
   const previousDraft = readDraft();
   const templateId = previousDraft?.md === editor.value ? previousDraft.templateId : window.currentTemplateId;
-  const saved = writeStore(DRAFT_KEY, JSON.stringify({ md: editor.value, opts: readFormOptions(), templateId, previewType: renderedTemplateType, savedAt: Date.now() }));
+  const saved = writeStore(DRAFT_KEY, JSON.stringify({ md: editor.value, opts: readFormOptions(), templateId,
+    previewType: renderedTemplateType, savedAt: Date.now(), ...(startupEdited && {blank: !editor.value.trim(), fresh: true}) }));
+  if (saved) writeStore(STARTUP_DRAFT_KEY, null);
   reportDraft(saved ? '草稿已保存到此会话' :
     '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', !saved);
 }
-function readDraft() {
-  const raw = readStore(DRAFT_KEY);
+function readDraft(key = DRAFT_KEY) {
+  const raw = readStore(key);
   if (!raw) return null;
   try { return JSON.parse(raw); } catch { return null; }
 }
@@ -954,6 +976,7 @@ function schedulePreview(delay = 0) {
   try { previewClock.clearTimeout(timer); } catch { /* The previous editor host closed. */ }
   clearTimeout(previewTimer);
   controller?.abort();
+  controller = null;
   updateCount();
   window.mdStatus?.set('preview','layout-diagnostics','');
   setStatus('等待更新预览…', false, previewRun());
@@ -988,6 +1011,12 @@ async function renderPreview() {
   }
   const activeController = new AbortController();
   controller = activeController;
+  const canPublish = () => {
+    if (current !== revision || activeController.signal.aborted) return false;
+    if (previewVisible()) return true;
+    deferHiddenRender();
+    return false;
+  };
   const size = editor.value.length;
   previewTelemetry = { revision: current, started: Date.now(),
     length: size < 1000 ? 'lt1k' : size < 10000 ? '1kto10k' : size < 50000 ? '10kto50k' : 'gte50k',
@@ -998,24 +1027,26 @@ async function renderPreview() {
     if (explicit && policyDoc && policyDoc.policy && policyDoc.policy[explicit]) {
       applyPolicy(policyDoc.policy[explicit]);
     }
-    if (current !== revision || activeController.signal.aborted) return;
+    if (!canPublish()) return;
     // 自动识别时不回填 type：让服务端按 frontmatter / 自动探测决定类型，避免灌入假的显式值。
     const opts = collectedOptions();
     const md = editor.value, scope = imageScope();
     const imageWait = setTimeout(() => {
-      if (current === revision && !activeController.signal.aborted) setStatus('正在等待图片加载…', false, previewRun());
+      if (canPublish()) setStatus('正在等待图片加载…', false, previewRun());
     }, 400);
     const images = await documentImages(md, scope, activeController.signal).finally(() => clearTimeout(imageWait));
-    if (current !== revision || activeController.signal.aborted) return;
+    if (!canPublish()) return;
     setStatus('生成预览…', false, previewRun());
     const response = await request(explicit ? '/api/render' : '/api/preview', {
       md, opts, imageAssets:images.imageAssets, imageFailures:images.imageFailures
     }, activeController.signal);
+    if (!canPublish()) return;
     const result = await response.json();
-    if (current !== revision || activeController.signal.aborted) return;
+    if (!canPublish()) return;
     renderedEffective = result.effective || {};
     previewResetOptions = result.resetOptions || [];
     document.dispatchEvent(new CustomEvent('md-document-diagnostics', { detail: { source:editor.value, authorDiagnostics:result.authorDiagnostics || [] } }));
+    if (!canPublish()) return;
     reportLayoutWarnings(result);
     readyImagePreview = {scope,revision:current};
     publishImageStatus(images, scope);
@@ -1045,6 +1076,7 @@ async function renderPreview() {
       previewFormatIds = new Set(Array.isArray(result.formatSourceIds) ? result.formatSourceIds.filter(Number.isSafeInteger) : []);
       previewFormatSource = editor.value;
     } catch { previewFormatMap = []; previewFormatIds = new Set(); previewFormatSource = ''; }
+    if (!canPublish()) return;
     previewRevision = current;
     window.__MD2PDF_PREVIEW_READY__ = false;
     preview.srcdoc = injectRevision(result.html, current);
@@ -1052,9 +1084,9 @@ async function renderPreview() {
     setStatus('处理公式、图表和分页…', false, previewRun());
     armPreviewWait(current);
   } catch (error) {
-    if (previewFormatRestore?.revision === current) { previewFormatRestore = null; clearPreviewFormatCover(); }
     // 乱序响应：已被更新的请求取代（Abort 或 revision 落后）时直接忽略，不让陈旧失败覆盖新成功。
-    if (error.name === 'AbortError' || current !== revision) return;
+    if (error.name === 'AbortError' || !canPublish()) return;
+    if (previewFormatRestore?.revision === current) { previewFormatRestore = null; clearPreviewFormatCover(); }
     finishPreviewTelemetry(false);
     if (Array.isArray(error.configErrors) && error.configErrors.length) {
       // 配置无效：保留上次成功预览（不重置 iframe），列出错误行号，禁止导出 PDF。
@@ -1064,6 +1096,8 @@ async function renderPreview() {
       if (error.code === 'CLOUD_IMAGE_FAILED') setStatus('预览缺少图片，请查看云文件。', true);
       else setPreviewFailure();
     }
+  } finally {
+    if (controller === activeController) controller = null;
   }
 }
 
@@ -1134,8 +1168,24 @@ window.addEventListener('message', async event => {
     } }));
     return;
   }
-  if (event.data.type === 'md2pdf-ready') {
-    reportPreviewFonts(Array.isArray(event.data.fonts) ? event.data.fonts.filter(font => typeof font === 'string') : [], Array.isArray(event.data.fonts));
+  if (['md2pdf-ready', 'md2pdf-error'].includes(event.data.type)) {
+    if (!previewWait || previewWait.revision !== revision) return;
+    if (!previewVisible()) {
+      previewWait.result = event.data;
+      updatePreviewVisibility();
+      return;
+    }
+    completePreview(event.data);
+  } else if (event.data.type === 'md2pdf-content-source' && contentPosition(event.data) && ['scroll', 'activate', 'selection', 'outline'].includes(event.data.reason)) {
+    document.dispatchEvent(new CustomEvent('md-preview-content-source', { detail: { from: event.data.from, to: event.data.to, ratio: event.data.ratio, reason: event.data.reason } }));
+  } else if (event.data.type === 'md2pdf-source' && Number.isSafeInteger(event.data.line) && event.data.line > 0 && event.data.line <= editor.value.split('\n').length) {
+    document.dispatchEvent(new CustomEvent('md-preview-source', { detail: { line: event.data.line } }));
+  }
+});
+
+function completePreview(data) {
+  if (data.type === 'md2pdf-ready') {
+    reportPreviewFonts(Array.isArray(data.fonts) ? data.fonts.filter(font => typeof font === 'string') : [], Array.isArray(data.fonts));
     sendPreviewMode();
     window.__MD2PDF_PREVIEW_READY__ = true;
     window.dispatchEvent(new Event('md-preview-ready'));
@@ -1150,19 +1200,15 @@ window.addEventListener('message', async event => {
       ? '已按模板重置不适用选项：' + [...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、') + '。'
       : undefined;
     setStatus('预览排版完成。', false, previewRun(), {detailsText:resetDetails});
-  } else if (event.data.type === 'md2pdf-content-source' && contentPosition(event.data) && ['scroll', 'activate', 'selection', 'outline'].includes(event.data.reason)) {
-    document.dispatchEvent(new CustomEvent('md-preview-content-source', { detail: { from: event.data.from, to: event.data.to, ratio: event.data.ratio, reason: event.data.reason } }));
-  } else if (event.data.type === 'md2pdf-source' && Number.isSafeInteger(event.data.line) && event.data.line > 0 && event.data.line <= editor.value.split('\n').length) {
-    document.dispatchEvent(new CustomEvent('md-preview-source', { detail: { line: event.data.line } }));
-  } else if (event.data.type === 'md2pdf-error') {
+  } else {
     window.__MD2PDF_PREVIEW_ERROR__ = true;
     window.dispatchEvent(new Event('md-preview-error'));
     finishPreviewTelemetry(false);
     clearTimeout(previewTimer);
     previewWait = null;
-    setPreviewFailure(event.data.error);
+    setPreviewFailure(data.error);
   }
-});
+}
 
 // ---------- 启动 ----------
 async function loadPolicy() {
@@ -1178,7 +1224,10 @@ async function loadDefaultExample() {
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (startedAt !== revision) return;
-    if (typeof result.md === 'string') editor.value = result.md;
+    if (typeof result.md === 'string') {
+      applyingDraft = true;
+      try { editor.value = result.md; } finally { applyingDraft = false; }
+    }
     if (result.type && policyDoc && policyDoc.policy && policyDoc.policy[result.type]) applyPolicy(policyDoc.policy[result.type]);
     setStatus('已载入默认示例。');
   } catch {
@@ -1189,38 +1238,53 @@ async function loadDefaultExample() {
 async function boot() {
   const startedAt = revision;
   let draft = readDraft();
-  let blank = false;
+  const startupDraft = readDraft(STARTUP_DRAFT_KEY);
+  if (startupDraft && typeof startupDraft.md === 'string') {
+    // On a second load, show the unbound draft before the first await, so the
+    // next keystroke edits that visible document instead of replacing its mirror.
+    applyDraft(startupDraft);
+    startupEdited = true;
+  }
+  let blank = draft?.blank === true;
+  let draftManager;
   const policyReady = loadPolicy().catch(error => { setStatus(error.message, true); });
   if (window.indexedDB) {
     try {
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
-      localDrafts = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
-        mirror: value => writeStore(DRAFT_KEY, JSON.stringify(value)), report: reportDraft });
-      draft = localDrafts.restored;
-      blank = localDrafts.blank;
+      draftManager = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
+        mirror: value => {
+          const saved = writeStore(DRAFT_KEY, JSON.stringify(value));
+          if (saved) writeStore(STARTUP_DRAFT_KEY, null);
+          return saved;
+        }, report: reportDraft });
+      draft = draftManager.restored;
+      blank = draftManager.blank;
     } catch { reportDraft('本地草稿存储不可用，当前仅保留会话草稿。请及时下载 Markdown。', true); }
   } else reportDraft('此浏览器不支持本地草稿保存，请及时下载 Markdown。', true);
   const handoff = readHandoff();
   await policyReady;
   if (policyDoc && policyDoc.autoPolicy) applyPolicy(policyDoc.autoPolicy);
 
-  // 优先恢复持久草稿；存储不可用时保持原有会话恢复。
-  if (revision === startedAt && draft && typeof draft.md === 'string' && (draft.md.trim() || localDrafts)) {
-    editor.value = draft.md;
-    renderedTemplateType = typeof draft.previewType === 'string' ? draft.previewType : '';
-    applyStoredOptions(draft.opts);
-    const restoredType = form.elements.type.value;
-    if (restoredType && policyDoc && policyDoc.policy && policyDoc.policy[restoredType]) applyPolicy(policyDoc.policy[restoredType]);
-    if (draft.templateId) window.currentTemplateId = draft.templateId;
+  // Keep input that arrived before recovery separate from the restored record.
+  // A refresh during startup can also recover this unbound session snapshot.
+  let applied = false;
+  if (!startupEdited && revision === startedAt && draft && typeof draft.md === 'string' && (draft.md.trim() || draftManager)) {
+    applyDraft(draft);
+    applied = true;
   }
+  draftManager?.finishStartup({ applied, fresh: startupEdited });
+  localDrafts = draftManager || null;
 
   // 显式「使用此示例」经由 sessionStorage 交接；已有草稿需确认才替换。
-  if (revision === startedAt && handoff && typeof handoff.md === 'string') {
+  if (!startupEdited && revision === startedAt && handoff && typeof handoff.md === 'string') {
     writeStore(HANDOFF_KEY, null);
     if ((handoff.replaceConfirmed || await window.mdConfirmTemplate()) && revision === startedAt) {
       if (localDrafts) {
         await localDrafts.replace({ md: handoff.md, opts: handoff.type ? { type: handoff.type } : {}, templateId: handoff.id || '', previewType: '' });
-      } else editor.value = handoff.md;
+      } else {
+        applyingDraft = true;
+        try { editor.value = handoff.md; } finally { applyingDraft = false; }
+      }
       window.currentTemplateId = handoff.id || '';
       if (handoff.type) {
         if (policyDoc && policyDoc.policy && policyDoc.policy[handoff.type]) applyPolicy(policyDoc.policy[handoff.type]);
@@ -1230,7 +1294,7 @@ async function boot() {
     } else {
       setStatus('已保留当前草稿。');
     }
-  } else if (!editor.value.trim() && !blank && !draft) {
+  } else if (!startupEdited && !editor.value.trim() && !blank && !draft) {
     await loadDefaultExample();
   }
   if (currentTemplateEl && window.currentTemplateId) currentTemplateEl.dataset.templateId = window.currentTemplateId;
@@ -1248,7 +1312,7 @@ async function boot() {
 
 // ---------- 事件 ----------
 let previewComposing = false;
-let editorPaste = false;
+const typingPreviewDelay = () => editor.value.length > 50000 ? 420 : 220;
 const isEditorInput = event => event.target === editor || event.target.closest?.('.cm-content');
 onWorkspaceDOM('compositionstart', event => {
   if (!isEditorInput(event)) return;
@@ -1259,23 +1323,19 @@ onWorkspaceDOM('compositionstart', event => {
 onWorkspaceDOM('compositionend', event => {
   if (!previewComposing) return;
   previewComposing = false;
-  if (!applyingDraft) schedulePreview(220);
-});
-onWorkspaceDOM('paste', event => {
-  if (!isEditorInput(event)) return;
-  editorPaste = true;
-  queueMicrotask(() => { editorPaste = false; });
+  if (!applyingDraft) schedulePreview(typingPreviewDelay());
 });
 editor.addEventListener('input', event => {
   if (applyingDraft) return;
+  if (!initialized && !localDrafts) startupEdited = true;
   saveDraft();
   if (previewComposing || event.isComposing) {
     revision++; // Do not restore startup content over an active composition.
     controller?.abort();
     return;
   }
-  schedulePreview(editorPaste || event.inputType === 'insertFromPaste' ? 40 :
-    editor.value.length > 50000 ? 420 : 220);
+  const fast = event.detail?.previewIntent === 'fast' || ['insertFromPaste', 'insertFromDrop'].includes(event.inputType);
+  schedulePreview(fast ? 40 : typingPreviewDelay());
 });
 // 滑块 ↔ 数值输入双向同步：任一控件变化都写回另一个；空值回到「默认」态（省略选项）。
 function syncRangeFromEvent(target) {

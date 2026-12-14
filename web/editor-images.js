@@ -524,7 +524,7 @@
       const text = api.getValue();
       const plan = H.planImageInsertion({ text, from, to, reserved:scanRefs?.(text), images });
       if (!plan.insert) return;
-      api.replaceRange(from, to, plan.insert, plan.selection); // one transaction => one undo step
+      api.replaceRange(from, to, plan.insert, plan.selection, 'input.image'); // one transaction => one undo step
       api.focus();
 
       setStatus(notes.join(' '), rejected > 0);
@@ -711,7 +711,7 @@
     if (!editor?.__mounted) return false;
     const {from,to} = range || editor.getSelection();
     const plan = H.planImageLink(editor.getValue(), from, to, reserved);
-    editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head);
+    editor.applyEdit(from, to, plan.insert, plan.anchor, plan.head, 'input.image');
     pendingLink = plan;
     editor.focus();
     return true;
