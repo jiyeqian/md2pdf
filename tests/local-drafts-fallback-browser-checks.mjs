@@ -18,9 +18,10 @@ const previousModes = ['blank', 'blank-edited', 'file', 'same-A', 'dirty-blank',
 const recoveryModes = ['flush','broadcast'].flatMap(route => ['normal','before','after','mirror','later','remote-edit','remote-delete','retry-edit','retry-fork'].map(s => 'identity/normal/recovery:'+route+':'+s));
 const twinModes=['new','restore'].flatMap(kind=>['early','overlap','late','late-edit','late-clear','late-ime','late-delete','late-delete-edit'].map(when=>'identity/normal/twin:'+kind+':'+when));
 const clearBeforeModes=['new','restore'].flatMap(kind=>['early','overlap','late','reload'].map(when=>'identity/normal/twin:'+kind+':clear-before-'+when));
+const matchingModes=['new','restore'].flatMap(kind=>['first','second','fork','options','template','other-id'].map(edge=>'identity/normal/twin:'+kind+':match-'+edge));
 const clearControls=['first-visit','blank','identity/fork/conflict','identity/deleted/committed'];
 const twinControls=['identity/fork/conflict','identity/deleted/committed','identity/full/first'];
-const modes = process.argv.includes('--clear-before-only') ? [...clearBeforeModes,...clearControls] : process.argv.includes('--twins-only') ? [...twinModes,...twinControls] : process.argv.includes('--recovery-only') ? recoveryModes : process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes,...recoveryModes,...twinModes,...clearBeforeModes,'first-visit'];
+const modes = process.argv.includes('--matching-only') ? matchingModes : process.argv.includes('--clear-before-only') ? [...clearBeforeModes,...clearControls] : process.argv.includes('--twins-only') ? [...twinModes,...twinControls] : process.argv.includes('--recovery-only') ? recoveryModes : process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes,...recoveryModes,...twinModes,...clearBeforeModes,...matchingModes,'first-visit'];
 const input = (text, name) => `(() => {
   const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, {type:'text/markdown'}));
   const el = document.querySelector('input[type=file]'); el.files=dt.files; el.dispatchEvent(new Event('change'));
@@ -193,7 +194,7 @@ async function run(url, mode, temp) {
         if(kind==='restore'){
           body+=' confirmed';await evaluate('mdEditor.setValue('+JSON.stringify(body)+')');await check('first');
         }
-        await checkTwinReservation({kind,when,body,a,oldSummary,other,chrome,evaluate,wait,reload});return;
+        await checkTwinReservation({kind,when,body,a,oldSummary,other,chrome,evaluate,wait,reload,view});return;
       }
       if(limit==='pending'){
         // Hold the first save on either side of the actual IDB commit. Edit
@@ -563,9 +564,61 @@ async function checkResolvedTwinEdge({when,key,body,a,oldSummary,other,chrome,ev
   else assert.notEqual(after.editor,original);
 }
 
+// Real tabs inherit the same cleared mirror. Do not infer identity from equal text:
+// a committed receipt, the same ID, and the complete current snapshot must agree.
+async function checkSameClearHandoff({edge,cut,key,a,other,chrome,evaluate,wait,reload,view}){
+  const text='同稿续写',local=edge==='fork'?'原页另写':text;
+  const sig=r=>[r.md,r.opts,r.templateId,r.previewType,r.filename];
+  const mirror=()=>evaluate("JSON.parse(sessionStorage.getItem('md2pdf:draft'))");
+  await evaluate("mdEditor.setValue('')");
+  const clear=await mirror();
+  assert.equal(clear.md,'');assert.equal(clear.recoveryId,key);assert.ok(clear.reservationStamp);
+  assert.ok(await evaluate("!!(window.twin=window.open('about:blank','_blank'))",true));
+  if(cut){
+    await evaluate('m13Release()');await wait('typeof m14ReleaseClear==="function"');
+    assert.equal(await evaluate('(await mdDrafts.store.get(m13ID)).version'),1);
+  }
+  await evaluate('void(twin.location.href=location.href)');
+  await wait('twin.__MD2PDF_APP_READY__ && twin.mdDrafts');
+  assert.deepEqual(await evaluate('[twin.mdDrafts.current(),twin.mdEditor.getValue()]'),[key,'']);
+  assert.equal(await evaluate('mdDrafts.store.reservationState(m13ID,'+
+    JSON.stringify(clear.reservationStamp)+').then(s=>s.committed.size)'),1);
+  await evaluate('twin.mdEditor.setValue('+JSON.stringify(text)+')');await evaluate('twin.mdDrafts.flush()');
+  // Commit a peer's configuration independently of the opener, on the real DB.
+  if(edge==='options' || edge==='template'){
+    const change=edge==='options'?'opts:{...r.opts,fontSize:r.opts.fontSize===16?12:16}':"templateId:r.templateId==='paper'?'gb':'paper'";
+    await evaluate('(async()=>{const store=twin.mdDrafts.store,r=await store.get(m13ID);return store.save({...r,'+change+'},{activate:false});})()');
+  }
+  const remote=await evaluate('mdDrafts.store.get(m13ID)');
+  assert.equal(remote.version,1+Number(cut)+1+Number(['options','template'].includes(edge)));
+  const independent=edge==='other-id' ? await evaluate("(async()=>{const s=twin.mdDrafts.store,r=await s.get(m13ID);return s.save({...r,id:'fixture-identical',version:0},{activate:false})})()") : null;
+  if(independent)assert.deepEqual(sig(independent),sig(remote));
+  await chrome.send('Page.bringToFront');await evaluate('void mdEditor.focus()');
+  await chrome.send('Input.insertText',{text:local});await wait('mdEditor.getValue()==='+JSON.stringify(local));
+  const pending=await mirror(),fork=['fork','options','template'].includes(edge);
+  if(fork)assert.notDeepEqual(sig(pending),sig(remote));else assert.deepEqual(sig(pending),sig(remote));
+  if(edge==='options' || edge==='template')assert.equal(pending.md,remote.md);
+  await evaluate(cut?'m14ReleaseClear()':'m13Release()');assert.equal(await evaluate('m13First'),null);
+  const s=await view(),current=s.rows.find(r=>r.id===s.current);
+  assert.equal(s.editor,local);assert.equal(s.global,other.id);
+  assert.deepEqual(s.rows.find(r=>r.id===a.id),a);assert.deepEqual(s.rows.find(r=>r.id===other.id),other);
+  assert.deepEqual(s.rows.find(r=>r.id===key),remote);
+  if(independent)assert.deepEqual(s.rows.find(r=>r.id===independent.id),independent);
+  assert.equal(s.current===key,!fork);assert.equal(s.rows.length,3+Number(fork)+Number(!!independent));
+  assert.deepEqual(sig(current),sig(pending));assert.equal(current.version,fork?1:remote.version);
+  for(let i=0;i<2;i++){await reload();await wait('window.mdDrafts');assert.deepEqual(await view(),s);}
+  await evaluate("mdEditor.setValue(mdEditor.getValue()+' END')");const next=await view();
+  assert.equal(next.current,s.current);assert.equal(next.global,s.global);
+  assert.deepEqual(next.rows.filter(r=>r.id!==s.current),s.rows.filter(r=>r.id!==s.current));
+  const updated=next.rows.find(r=>r.id===s.current);
+  assert.equal(updated.md,local+' END');assert.equal(updated.version,current.version+1);
+  await reload();await wait('window.mdDrafts');assert.deepEqual(await view(),next);
+}
+
 // Open a real second tab: it inherits the opener's still-unbound session mirror.
-async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,evaluate,wait,reload}) {
-  const cut=when==='clear-before-overlap';
+async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,evaluate,wait,reload,view}) {
+  const match=when.startsWith('match-');
+  const cut=when==='clear-before-overlap' || (match && when!=='match-first');
   function holdFirstSave(kind,cut) {
     return (async()=>{
       const store=mdDrafts.store, old=mdDrafts.current();
@@ -592,6 +645,7 @@ async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,ev
   await evaluate('('+holdFirstSave+')('+JSON.stringify(kind)+','+cut+')');
   await wait('typeof window.m13Release==="function"');
   const key=await evaluate('m13ID');
+  if(match)return checkSameClearHandoff({edge:when.slice(6),cut,key,a,other,chrome,evaluate,wait,reload,view});
   const clearBefore=when.startsWith('clear-before-');
   if(clearBefore){
     when=when.slice('clear-before-'.length);

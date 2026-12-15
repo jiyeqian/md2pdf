@@ -310,7 +310,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
             if (!latest.record) {
               if (changed) { saved = await beginLiveReservation(current,active.id); detached = true; }
               else saved = null;
-            } else if (same(signature(latest.record),proof.sig)) {
+            } else if (same(signature(latest.record),signature(current)) || same(signature(latest.record),proof.sig)) {
               saved = latest.record;
             } else if (changed) {
               saved = await beginLiveReservation(current,active.id); detached = true;
