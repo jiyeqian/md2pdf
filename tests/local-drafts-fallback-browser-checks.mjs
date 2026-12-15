@@ -17,8 +17,10 @@ const previousModes = ['blank', 'blank-edited', 'file', 'same-A', 'dirty-blank',
   'dirty-template', 'startup-handoff', 'dirty-handoff', 'write-denied', 'ime-switch', 'ime-menu', 'long-mirror-quota'];
 const recoveryModes = ['flush','broadcast'].flatMap(route => ['normal','before','after','mirror','later','remote-edit','remote-delete','retry-edit','retry-fork'].map(s => 'identity/normal/recovery:'+route+':'+s));
 const twinModes=['new','restore'].flatMap(kind=>['early','overlap','late','late-edit','late-clear','late-ime','late-delete','late-delete-edit'].map(when=>'identity/normal/twin:'+kind+':'+when));
+const clearBeforeModes=['new','restore'].flatMap(kind=>['early','overlap','late','reload'].map(when=>'identity/normal/twin:'+kind+':clear-before-'+when));
+const clearControls=['first-visit','blank','identity/fork/conflict','identity/deleted/committed'];
 const twinControls=['identity/fork/conflict','identity/deleted/committed','identity/full/first'];
-const modes = process.argv.includes('--twins-only') ? [...twinModes,...twinControls] : process.argv.includes('--recovery-only') ? recoveryModes : process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes,...recoveryModes,...twinModes];
+const modes = process.argv.includes('--clear-before-only') ? [...clearBeforeModes,...clearControls] : process.argv.includes('--twins-only') ? [...twinModes,...twinControls] : process.argv.includes('--recovery-only') ? recoveryModes : process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes,...recoveryModes,...twinModes,...clearBeforeModes,'first-visit'];
 const input = (text, name) => `(() => {
   const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, {type:'text/markdown'}));
   const el = document.querySelector('input[type=file]'); el.files=dt.files; el.dispatchEvent(new Event('change'));
@@ -115,8 +117,14 @@ async function run(url, mode, temp) {
   };
   try {
     await chrome.start();
-    await chrome.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+inject.toString()+')()'});
+    if(mode!=='first-visit') await chrome.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+inject.toString()+')()'});
     await chrome.send('Page.navigate',{url}); await wait('window.__MD2PDF_APP_READY__ && window.mdDrafts');
+    if(mode==='first-visit'){
+      // No injected mirror, saved row, handoff, or app-specific storage.
+      const first=await view();assert.match(first.editor,/仿生机械手控制方案/);
+      assert.deepEqual(first.rows.map(row=>[row.id,row.md]),[[first.current,first.editor]]);
+      await reload();assert.deepEqual(await view(),first);return;
+    }
     await evaluate(input(A,'A.md')); await wait('mdEditor.getValue()==='+JSON.stringify(A)+' && mdDrafts.current()');
     const original=await view(), a=original.rows.find(d=>d.id===original.current);
     assert.deepEqual([original.rows.length,a.md,a.filename],[1,A,'A.md']);
@@ -185,7 +193,7 @@ async function run(url, mode, temp) {
         if(kind==='restore'){
           body+=' confirmed';await evaluate('mdEditor.setValue('+JSON.stringify(body)+')');await check('first');
         }
-        await checkTwinReservation({kind,when,body,a,oldSummary,other,chrome,evaluate,wait});return;
+        await checkTwinReservation({kind,when,body,a,oldSummary,other,chrome,evaluate,wait,reload});return;
       }
       if(limit==='pending'){
         // Hold the first save on either side of the actual IDB commit. Edit
@@ -556,8 +564,9 @@ async function checkResolvedTwinEdge({when,key,body,a,oldSummary,other,chrome,ev
 }
 
 // Open a real second tab: it inherits the opener's still-unbound session mirror.
-async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,evaluate,wait}) {
-  function holdFirstSave(kind) {
+async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,evaluate,wait,reload}) {
+  const cut=when==='clear-before-overlap';
+  function holdFirstSave(kind,cut) {
     return (async()=>{
       const store=mdDrafts.store, old=mdDrafts.current();
       if(kind==='restore') {
@@ -571,28 +580,53 @@ async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,ev
           window.m13ID=row.id;
           await new Promise(resolve=>{window.m13Release=resolve;});
         }
+        // Hold the opener's follow-up clear after v1 has landed, until the twin finishes startup.
+        if(cut && row.id===window.m13ID && row.version===1 && !window.m14ReleaseClear)
+          await new Promise(resolve=>{window.m14ReleaseClear=resolve;});
         return save(row,opts);
       };
       mdEditor.setValue(mdEditor.getValue()+'XYZ');
       window.m13First=mdDrafts.flush().then(()=>null,e=>e.message);
     })();
   }
-  await evaluate('('+holdFirstSave+')('+JSON.stringify(kind)+')');
+  await evaluate('('+holdFirstSave+')('+JSON.stringify(kind)+','+cut+')');
   await wait('typeof window.m13Release==="function"');
   const key=await evaluate('m13ID');
+  const clearBefore=when.startsWith('clear-before-');
+  if(clearBefore){
+    when=when.slice('clear-before-'.length);
+    // The opener has an uncommitted B. Clear BEFORE window.open copies its mirror.
+    await evaluate("mdEditor.setValue('')");
+    const mirror=await evaluate("JSON.parse(sessionStorage.getItem('md2pdf:draft'))");
+    assert.equal(mirror.md,'');assert.equal(mirror.recoveryId,key);assert.ok(mirror.reservationStamp);
+    if(kind==='new')assert.equal(mirror.blank,true);
+  }
+  const single=when==='reload';
+  if(single){await reload();await wait('window.mdDrafts');return verifyClear();}
   assert.ok(await evaluate("!!(window.twin=window.open('about:blank','_blank'))",true));
-  if(when==='early') {await evaluate('m13Release()');await wait('mdDrafts.current()===m13ID');}
+  if(when==='early') {await evaluate('m13Release()');await wait('mdDrafts.current()===m13ID');
+    if(clearBefore){assert.equal(await evaluate('m13First'),null);await evaluate('mdDrafts.flush()');}
+  }
   if(when==='overlap'){
     // Release the writer as the reader *queues* its first relevant read.
     // The outcome, not the number/order of metadata requests, is asserted.
-    function releaseOnRead(){
-      if(window.top!==window || !window.opener)return;
+    function releaseOnRead(cut){
+      if(window.top!==window || !window.opener || (cut && opener.m14ResumeRead))return;
       const get=IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get=function(k){
         const req=get.call(this,k);
         if(this.name==='drafts' && this.transaction.mode==='readonly' && k===opener.m13ID){
           IDBObjectStore.prototype.get=get;
-          window.m13Hit=true;opener.m13Release();
+          window.m13Hit=true;
+          if(cut){
+            // Preserve the real empty IDB snapshot, but delay resolving it to the app.
+            const tx=this.transaction, done=tx.oncomplete;
+            tx.oncomplete=e=>{
+              opener.m14ReadEmpty=req.result===undefined;
+              opener.m14ResumeRead=()=>done.call(tx,e);
+              opener.m13Release();
+            };
+          }else opener.m13Release();
         }
         return req;
       };
@@ -610,10 +644,20 @@ async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,ev
       });
     }
     await child('Page.enable');
-    await child('Page.addScriptToEvaluateOnNewDocument',{source:'('+releaseOnRead+')()'});
+    await child('Page.addScriptToEvaluateOnNewDocument',{source:'('+releaseOnRead+')('+cut+')'});
   }
   await evaluate('void(twin.location.href=location.href)');
+  if(cut){
+    await wait('window.m14ResumeRead && window.m14ReleaseClear');
+    assert.equal(await evaluate('m14ReadEmpty'),true,'twin first read must see an absent reserved row');
+    assert.equal(await evaluate('(await mdDrafts.store.get(m13ID)).version'),1,'opener has committed only v1');
+    await evaluate('m14ResumeRead()');
+  }
   await wait('twin.__MD2PDF_APP_READY__ && twin.mdDrafts');
+  if(cut){
+    assert.deepEqual(await evaluate('[twin.mdDrafts.current(),twin.mdEditor.getValue()]'),[key,'']);
+    await evaluate('m14ReleaseClear()');
+  }
   if(when==='overlap')assert.ok(await evaluate('!!twin.m13Hit'));
   const edit=when==='late-edit', clear=when==='late-clear';
   if(when.startsWith('late')){
@@ -625,23 +669,33 @@ async function checkTwinReservation({when,kind,body,a,oldSummary,other,chrome,ev
   assert.equal(await evaluate('m13First'),null,'first save should adopt the winning receipt');
   await evaluate('mdDrafts.flush()');await evaluate('mdDrafts.flush()');
   async function snapshot(expected,version){
-    const s=await evaluate(`({first:mdDrafts.current(),second:twin.mdDrafts.current(),editor:mdEditor.getValue(),
-      copy:twin.mdEditor.getValue(),global:await mdDrafts.store.active(),rows:await mdDrafts.store.list(),
+    const s=await evaluate(`({first:mdDrafts.current(),second:${single?'null':'twin.mdDrafts.current()'},editor:mdEditor.getValue(),
+      copy:${single?'null':'twin.mdEditor.getValue()'},global:await mdDrafts.store.active(),rows:await mdDrafts.store.list(),
       summaries:await mdDrafts.store.listMetadata()})`);
-    assert.deepEqual([s.first,s.second,s.editor,s.copy,s.global],[key,key,expected,expected,other.id]);
+    assert.deepEqual([s.first,s.second,s.editor,s.copy,s.global],[key,single?null:key,expected,single?null:expected,other.id]);
     assert.deepEqual(s.rows.map(x=>x.id).sort(),[a.id,other.id,key].sort());
     assert.deepEqual(s.rows.find(x=>x.id===a.id),a);assert.deepEqual(s.rows.find(x=>x.id===other.id),other);
     assert.deepEqual(s.summaries.map(x=>x.id).sort(),s.rows.map(x=>x.id).sort());
     assert.deepEqual(s.summaries.find(x=>x.id===a.id),oldSummary);
     const row=s.rows.find(x=>x.id===key);
-    assert.deepEqual([row.md,row.filename,row.version],[expected,'B.md',version]);
+    assert.equal(row.md,expected);assert.equal(row.filename,'B.md');
+    if(version!==undefined)assert.equal(row.version,version);else assert.ok(row.version>=1);
     for(const r of [row,other])assert.deepEqual(s.summaries.find(x=>x.id===r.id),
       {id:r.id,title:r.title,version:r.version,bytes:Buffer.byteLength(r.md),savedAt:r.savedAt});
+    return row.version;
   }
-  const refreshTwin=async()=>{
+  async function refreshTwin(){
     const old=await evaluate('twin.performance.timeOrigin');await evaluate('twin.location.reload()');
     await wait('twin.performance.timeOrigin!=='+old+' && twin.__MD2PDF_APP_READY__ && twin.mdDrafts');
-  };
+  }
+  async function verifyClear(){
+    const refresh=single?reload:refreshTwin;
+    const v=await snapshot('');
+    await refresh();await snapshot('',v);
+    await evaluate("mdEditor.setValue('After handoff')");await evaluate('mdDrafts.flush()');
+    await refresh();await snapshot('After handoff',v+1);
+  }
+  if(clearBefore)return verifyClear();
   const md=clear?'':body+'XYZ'+(edit?' appended':''), version=edit || clear?2:1;
   if(edit || clear)await refreshTwin(); // Twin's own binding is older than the opener's pending confirmed edit.
   await snapshot(md,version);await refreshTwin();await snapshot(md,version);
