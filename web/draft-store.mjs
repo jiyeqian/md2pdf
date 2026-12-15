@@ -8,6 +8,9 @@ const withTitle = record => record ? { ...record, title: draftTitle(record) } : 
 const summary = record => ({id:record.id,title:draftTitle(record),savedAt:record.savedAt,
   version:record.version,bytes:new TextEncoder().encode(record.md || '').length});
 
+const reservationKey = id => 'fresh-reservation:' + id;
+const reservationStampKey = (id, stamp) => reservationKey(id) + ':' + stamp;
+
 export class DraftConflict extends Error {
   constructor() { super('草稿已在其他页面修改或删除，请先下载当前 Markdown，再重新打开草稿。'); }
 }
@@ -53,6 +56,13 @@ export function openDraftStore(factory = globalThis.indexedDB) {
           summaries.getAll().onsuccess = event => done(event.target.result.sort((a,b)=>b.savedAt-a.savedAt || a.id.localeCompare(b.id)));
         }),
         get: id => transact('readonly', (drafts, meta, done) => { drafts.get(id).onsuccess = event => done(withTitle(event.target.result)); }),
+        freshReservation: (id, stamp) => transact('readonly', (drafts, meta, done) => {
+          meta.get(reservationKey(id)).onsuccess = event => {
+            const initial = event.target.result;
+            if (!initial || !stamp) { done({used:!!initial, initial, committed:false}); return; }
+            meta.get(reservationStampKey(id,stamp)).onsuccess = receipt => done({used:true, initial, committed:!!receipt.target.result});
+          };
+        }),
         active: () => transact('readonly', (drafts, meta, done) => { meta.get('active').onsuccess = event => done(event.target.result); }),
         activate: id => transact('readwrite', (drafts, meta) => { meta.put(id, 'active'); }),
         activateIf: (expected, next) => transact('readwrite', (drafts, meta, done) => {
@@ -62,17 +72,30 @@ export function openDraftStore(factory = globalThis.indexedDB) {
             done(true);
           };
         }),
-        save: (record, { activate = true } = {}) => transact('readwrite', (drafts, meta, done, fail, summaries) => {
-          drafts.get(record.id).onsuccess = event => {
+        save: (record, { activate = true, reserveFresh = false, reservationStamp = '' } = {}) => transact('readwrite', (drafts, meta, done, fail, summaries) => {
+          const check = () => { drafts.get(record.id).onsuccess = event => {
             const previous = event.target.result;
             if (record.version ? !previous || previous.version !== record.version : previous) { fail(new DraftConflict()); return; }
             const next = { ...record, version: (previous?.version || 0) + 1, savedAt: Date.now() };
             next.title = draftTitle(next);
             drafts.put(next);
+            // A receipt identifies this exact editor snapshot, not a counter
+            // cloned with sessionStorage into another tab. Keep the markers
+            // after deletion: an interrupted tab must not recreate the old ID.
+            if (reserveFresh) {
+              meta.put(reservationStamp || true, reservationKey(next.id));
+              if (reservationStamp) meta.put(true, reservationStampKey(next.id,reservationStamp));
+            } else if (reservationStamp) meta.get(reservationKey(next.id)).onsuccess = event => {
+              if (event.target.result) meta.put(true, reservationStampKey(next.id,reservationStamp));
+            };
             summaries.put(summary(next));
             if (activate) meta.put(next.id, 'active');
             done(next);
-          };
+          }; };
+          if (reserveFresh) meta.get(reservationKey(record.id)).onsuccess = event => {
+            if (event.target.result) { fail(new DraftConflict()); return; }
+            check();
+          }; else check();
         }),
         remove: records => transact('readwrite', (drafts, meta, done, fail, summaries) => {
           for (const record of records) {

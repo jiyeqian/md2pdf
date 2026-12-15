@@ -48,12 +48,17 @@ function confirmDelete(message) {
   });
 }
 
-export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, isComposing = () => false, isolateStartup = false }) {
+export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, newReservationStamp, isComposing = () => false, isolateStartup = false }) {
   const store = await openDraftStore();
   let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
   let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
   let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
   let detached = !!legacy?.detached, recoveryId = legacy?.recoveryId || null;
+  let reservationStamp = legacy?.reservationStamp || '';
+  let reservationSignature = reservationStamp ? signature(legacy) : null;
+  let firstSaveStamp = '';
+  let reservationPersisted = !!(legacy?.fresh && legacy?.recoveryId);
+  let reservationOwner = reservationStamp ? (legacy.id || legacy.recoveryId) : null;
   const selection = new Map();
   let channel;
   try { channel = new BroadcastChannel('md2pdf-drafts'); } catch { /* 旧浏览器在重新激活页面时复核。 */ }
@@ -66,13 +71,27 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const id = active?.id, version = active?.version, dirty = pending, blank = !active && !data.md.trim();
     if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
         lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank && lastMirror.detached === detached && lastMirror.recoveryId === recoveryId) return true;
-    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,fresh:freshAtStartup && !id}) === false) return false;
+    if (reservationOwner && (!reservationStamp || !same(reservationSignature,sig))) {
+      reservationStamp = newReservationStamp();
+      reservationSignature = sig;
+    }
+    // Only edits made during our first transaction can replay directly on v1.
+    const reservationBase = !id && firstSaveStamp && firstSaveStamp !== reservationStamp ? firstSaveStamp : undefined;
+    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,reservationBase,...(reservationStamp ? {reservationStamp} : {}),fresh:freshAtStartup && !id}) === false) return false;
+    if (!id && freshAtStartup && recoveryId) reservationPersisted = true;
     lastMirror = {sig,id,version,dirty,blank,detached,recoveryId};
     return true;
+  }
+  function clearReservation() {
+    reservationStamp = '';
+    reservationSignature = null;
+    reservationOwner = null;
+    firstSaveStamp = '';
   }
   function adopt(record, localSave = false) {
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
     active = record || null;
+    if (record?.id !== reservationOwner) clearReservation();
     if (record) freshAtStartup = false;
     filename = record?.filename || '';
     savedSignature = record ? signature(record) : null;
@@ -81,6 +100,18 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     syncMirror(data,sig);
     state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
+  }
+  async function saveReservedConflictCopy(data) {
+    const id = newId();
+    const stamp = newReservationStamp();
+    const reserved = {...data, id:undefined, version:undefined, recoveryId:id,
+      reservationStamp:stamp, reservationBase:undefined, fresh:true, detached:true, dirty:true};
+    if (mirror(reserved, {reserveOnly:true}) === false) throw new Error('session storage unavailable');
+    const saved = await store.save({...data,id,version:0}, {activate:false,reserveFresh:true,reservationStamp:stamp});
+    reservationOwner = id;
+    reservationStamp = stamp;
+    reservationSignature = signature(data);
+    return saved;
   }
   async function recoverDeleted(data) {
     const deletedId = active?.id || legacy?.id;
@@ -115,16 +146,35 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
     if (active && same(sig,savedSignature)) { pending = false; syncMirror(data,sig); state('草稿已保存到此浏览器。'); return; }
     try {
-      if (!active && freshAtStartup && detached && !syncMirror(data,sig)) throw new Error('session storage unavailable');
+      if (!active && freshAtStartup && detached) {
+        if (!recoveryId) recoveryId = newId();
+        reservationOwner = recoveryId;
+        // Persist identity together with the latest confirmed body before any
+        // database commit. If this fails, retain the startup snapshot and retry.
+        if (!syncMirror(data,sig)) {
+          // No database write has started; retain the newest unbound snapshot
+          // if it fits even though the larger reservation does not.
+          if (!reservationPersisted) {
+            recoveryId = null;
+            clearReservation();
+            syncMirror(data,sig);
+          }
+          throw new Error('session storage unavailable');
+        }
+      }
+      const reserveFresh = !active && freshAtStartup && detached;
+      if (reserveFresh) firstSaveStamp = reservationStamp;
       let saved;
       try {
-        saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 }, {activate: !detached});
+        saved = await store.save({ ...data, id: active?.id || recoveryId || newId(), version: active?.version || 0 }, {activate: !detached, reserveFresh, reservationStamp});
       } catch (error) {
         if (!(error instanceof DraftConflict) || !active || await store.get(active.id)) throw error;
         saved = await recoverDeleted(data);
         detached = true;
       }
       recoveryId = null;
+      reservationPersisted = false;
+      firstSaveStamp = '';
       adopt(saved, true);
       notify();
       if (pending) await saveNow(reportError);
@@ -150,6 +200,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     active = null;
     detached = false;
     recoveryId = null;
+    reservationPersisted = false;
+    clearReservation();
     filename = '';
     apply({ md: '', opts: {}, templateId: '', previewType: '' });
     adopt(null);
@@ -593,25 +645,78 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   let restored, blank = false;
   if (legacy?.id) {
     restored = await store.get(legacy.id);
+    const receipt = legacy.reservationStamp ? await store.freshReservation(legacy.id,legacy.reservationStamp) : null;
+    const staleReserved = !!receipt?.committed;
     blank = !restored;
-    if (!restored && legacy.dirty) {
+    if (!restored && legacy.dirty && !staleReserved) {
       pending = true;
-      restored = await recoverDeleted(legacy);
+      restored = receipt?.used ? await saveReservedConflictCopy(legacy) : await recoverDeleted(legacy);
       detached = true;
       blank = false;
       recoveryId = null;
     }
-    if (restored && legacy.dirty && !same(signature(legacy),signature(restored))) {
+    if (restored && legacy.dirty && !staleReserved && !same(signature(legacy),signature(restored))) {
       // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
-      if (isolateStartup && legacy.version !== restored.version) {
-        restored = await recoverDeleted(legacy);
+      if ((isolateStartup || receipt?.used) && legacy.version !== restored.version) {
+        restored = receipt?.used ? await saveReservedConflictCopy(legacy) : await recoverDeleted(legacy);
         recoveryId = null;
       } else {
         restored = await store.save({ ...legacy,
           id: legacy.version === restored.version ? restored.id : newId(),
-          version: legacy.version === restored.version ? restored.version : 0 }, {activate:!(detached || isolateStartup)});
+          version: legacy.version === restored.version ? restored.version : 0 }, {activate:!(detached || isolateStartup), reservationStamp:legacy.version === restored.version ? legacy.reservationStamp || '' : ''});
       }
     }
+  } else if (legacy?.fresh && legacy?.recoveryId) {
+    // A fresh isolated draft reserves its identity before commit. A newer DB
+    // version wins over the stale pre-commit snapshot after an interrupted
+    // mirror write; never deduplicate by document content.
+    restored = await store.get(legacy.recoveryId);
+    const receipt = await store.freshReservation(legacy.recoveryId,legacy.reservationStamp);
+    const uncommitted = !!legacy.reservationStamp && !receipt.committed;
+    if (restored && receipt.used && uncommitted && !same(signature(restored), signature(legacy))) {
+      // The mirror holds confirmed input made after the initial DB write was
+      // launched. Replay only on the untouched initial revision; otherwise
+      // preserve it as a detached conflict copy.
+      if (restored.version === 1 && legacy.reservationBase && legacy.reservationBase === receipt.initial) {
+        try {
+          restored = await store.save({...legacy, id:restored.id, version:restored.version}, {activate:false, reservationStamp:legacy.reservationStamp});
+        } catch (error) {
+          if (!(error instanceof DraftConflict)) throw error;
+          restored = await saveReservedConflictCopy(legacy);
+        }
+      } else restored = await saveReservedConflictCopy(legacy);
+    }
+    if (!restored && legacy.md?.trim()) {
+      if (receipt.used) {
+        // The old identity was deleted; preserve only newer confirmed input
+        // under a separately reserved identity, never resurrect the old ID.
+        if (uncommitted) restored = await saveReservedConflictCopy(legacy);
+        else blank = true;
+      } else {
+        try {
+          restored = await store.save({ ...legacy, id: legacy.recoveryId, version: 0 }, {activate:false, reserveFresh:true, reservationStamp:legacy.reservationStamp || ''});
+        } catch (error) {
+          if (!(error instanceof DraftConflict)) throw error;
+          restored = await store.get(legacy.recoveryId);
+          const latest = await store.freshReservation(legacy.recoveryId,legacy.reservationStamp);
+          if (!latest.used && !restored) throw error;
+          if (legacy.reservationStamp && !latest.committed && (!restored || !same(signature(restored), signature(legacy)))) {
+            restored = await saveReservedConflictCopy(legacy);
+          } else if (!restored) blank = true;
+        }
+      }
+    }
+    detached = true;
+    recoveryId = null;
+  } else if (legacy?.fresh && (legacy?.detached || isolateStartup) && legacy?.md?.trim()) {
+    const reservedId = newId();
+    const stamp = newReservationStamp();
+    if (mirror({...legacy, recoveryId:reservedId, reservationStamp:stamp}) === false) throw new Error('session storage unavailable');
+    restored = await store.save({...legacy, id:reservedId, version:0}, {activate:false, reserveFresh:true, reservationStamp:stamp});
+    reservationOwner = reservedId;
+    reservationStamp = stamp;
+    reservationSignature = signature(legacy);
+    detached = true;
   } else if (legacy?.blank) blank = true;
   else if (legacy?.md?.trim()) {
     if (!legacy.fresh) {
@@ -629,6 +734,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function finishStartup({ applied = false, fresh = false, freshFilename = '', isolateFresh = false } = {}) {
     const record = applied ? restored : null;
     active = record || null;
+    if (record?.id !== reservationOwner) clearReservation();
     localSaveBaseVersion = record?.version ?? null;
     filename = record?.filename || (fresh ? freshFilename : '');
     savedSignature = record ? signature(record) : null;

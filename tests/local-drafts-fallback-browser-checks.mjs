@@ -11,17 +11,46 @@ import { Chrome, findChrome } from '../src/chrome.mjs';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const A = '# Preserved draft A', B = '# Independent draft B';
 const dirtyA = A + '\n\nConfirmed edit';
-const modes = ['blank', 'blank-edited', 'file', 'same-A', 'dirty-blank', 'dirty-file',
+const identityModes = ['full', 'body-only', 'normal', 'native-16', 'native-120'].flatMap(limit =>
+  ['first','edited'].map(phase => 'identity/'+limit+'/'+phase)).concat(['identity/pending/before','identity/pending/after','identity/deleted/committed','identity/fork/conflict']);
+const previousModes = ['blank', 'blank-edited', 'file', 'same-A', 'dirty-blank', 'dirty-file',
   'dirty-template', 'startup-handoff', 'dirty-handoff', 'write-denied', 'ime-switch', 'ime-menu', 'long-mirror-quota'];
+const modes = process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes];
 const input = (text, name) => `(() => {
   const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, {type:'text/markdown'}));
   const el = document.querySelector('input[type=file]'); el.files=dt.files; el.dispatchEvent(new Event('change'));
 })()`;
+// Find the native boundary without replacing Storage APIs or assuming a quota.
+function fillSessionStorage(slack) {
+  const pad='m11-padding'; let low=0,high=16*1024*1024;
+  while(low+1<high) {
+    const mid=Math.floor((low+high)/2);
+    try {sessionStorage.setItem(pad,'x'.repeat(mid));low=mid;}
+    catch(e){if(e.name!=='QuotaExceededError')throw e;high=mid;}
+  }
+  if(!low || high===16*1024*1024)throw new Error('Could not locate the native quota');
+  sessionStorage.setItem(pad,'x'.repeat(low-slack));
+}
 const inject = function () {
   if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
   if (!sessionStorage.getItem('m9-seed')) {
     sessionStorage.setItem('m9-seed', '1');
     sessionStorage.setItem('md2pdf:draft', JSON.stringify({blank:true, md:''}));
+  }
+  const identityLimit=sessionStorage.getItem('m11-limit');
+  if(['full','body-only'].includes(identityLimit)) {
+    window.m11Hits=0;
+    const put=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if(this===sessionStorage && k==='md2pdf:draft') {
+        const value=JSON.parse(v);
+        if(value?.filename==='B.md' && (identityLimit==='full' || value.id)) {
+          window.m11Hits++;
+          throw new DOMException('Full','QuotaExceededError');
+        }
+      }
+      return put.call(this,k,v);
+    };
   }
   const cap=sessionStorage.getItem('m9-draft-cap');
   if (cap !== null) {
@@ -47,8 +76,8 @@ const inject = function () {
 };
 async function run(url, mode, temp) {
   const chrome = new Chrome(findChrome(), temp);
-  async function evaluate(expression) {
-    const r = await chrome.send('Runtime.evaluate', {expression:'(async()=>('+expression+'))()', returnByValue:true, awaitPromise:true});
+  async function evaluate(expression, userGesture=false) {
+    const r = await chrome.send('Runtime.evaluate', {expression:'(async()=>('+expression+'))()', returnByValue:true, awaitPromise:true, userGesture});
     assert.ok(!r.exceptionDetails,r.exceptionDetails?.exception?.description || JSON.stringify(r.exceptionDetails));
     return r.result.value;
   }
@@ -90,7 +119,7 @@ async function run(url, mode, temp) {
     assert.deepEqual([original.rows.length,a.md,a.filename],[1,A,'A.md']);
     const oldSummary=original.summaries.find(d=>d.id===a.id);
     let other;
-    if (mode==='long-mirror-quota') {
+    if (mode==='long-mirror-quota' || mode.startsWith('identity/')) {
       other=await evaluate("mdDrafts.store.save({id:'fixture-other',version:0,md:'# Other',filename:'Other.md',opts:{}})");
     }
     const dirty=mode.startsWith('dirty-') || mode==='startup-handoff';
@@ -99,6 +128,151 @@ async function run(url, mode, temp) {
     await evaluate("sessionStorage.setItem('m9-abort','yes')"); await reload();
     assert.equal(await evaluate('!!window.m9Aborted && !window.mdDrafts'),true,'did not enter fallback');
     if (mode!=='startup-handoff') assert.equal(await evaluate('mdEditor.getValue()'),A);
+    if (mode.startsWith('identity/')) {
+      const [,limit,phase]=mode.split('/');
+      const source=B+'\n\n'+('b'.repeat(256));
+      let body=source, id, version;
+      await evaluate(input(source,'B.md')); await wait('mdEditor.getValue()==='+JSON.stringify(source));
+      await evaluate('sessionStorage.setItem("m11-limit",'+JSON.stringify(limit==='deleted'?'body-only':limit)+')');
+      await reload(); await wait('window.mdDrafts');
+      await evaluate(`(() => {
+        window.m11Reports=[]; const report=mdStatus.set.bind(mdStatus);
+        mdStatus.set=(...args)=>{if(args[1]==='draft')m11Reports.push(args[2]);return report(...args)};
+      })()`);
+      async function check(label,{allowRefusal=false}={}) {
+        const error=await evaluate('window.mdDrafts ? mdDrafts.flush().then(()=>null,e=>e.message) : "manager unavailable"');
+        const snap=await evaluate(`(async()=>{
+          const manager=window.mdDrafts,store=manager?.store || await (await import('./draft-store.mjs')).openDraftStore();
+          try{return {editor:mdEditor.getValue(),current:manager?.current() || null,global:await store.active(),
+            rows:await store.list(),summaries:await store.listMetadata()};}finally{if(!manager)store.close();}
+        })()`);
+        assert.deepEqual(snap.rows.find(d=>d.id===a.id),a);
+        assert.deepEqual(snap.summaries.find(d=>d.id===a.id),oldSummary);
+        assert.deepEqual(snap.rows.find(d=>d.id===other.id),other);
+        assert.equal(snap.global,other.id);
+        assert.deepEqual(snap.summaries.find(m=>m.id===other.id),{id:other.id,title:other.title,
+          version:other.version,bytes:Buffer.byteLength(other.md),savedAt:other.savedAt});
+        const items=snap.rows.filter(d=>d.filename==='B.md');
+        console.log(mode,label,JSON.stringify({count:snap.rows.length,b:items.map(d=>({id:d.id,version:d.version,
+          end:d.md.slice(-8),summary:snap.summaries.find(m=>m.id===d.id)})),editorEnd:snap.editor.slice(-8),current:snap.current}));
+        assert.equal(snap.editor,body,'visible body regressed');
+        assert.equal(snap.summaries.length,snap.rows.length);
+        if(error) {
+          assert.ok(allowRefusal && !id && !items.length,'failed after a reported save or created an orphan');
+          assert.equal(snap.rows.length,2);
+          assert.notEqual(snap.current,a.id);
+          const reports=await evaluate('window.m11Reports || []');
+          if(['first','edited'].includes(label))assert.match(reports.at(-1)||'',/下载/);
+          return;
+        }
+        if(['first','edited'].includes(label)) assert.equal(
+          await evaluate('m11Reports.at(-1)'),'草稿已保存到此浏览器。','do not claim a save before it completes');
+        assert.equal(items.length,1,'duplicate/lost B');
+        const [b]=items;
+        assert.equal(snap.rows.length,3);
+        assert.equal(snap.current,b.id); if(id)assert.equal(b.id,id,'saved identity changed');
+        assert.equal(b.md,body); assert.equal(b.filename,'B.md');
+        assert.equal(b.version,version??1);
+        assert.deepEqual(snap.summaries.find(m=>m.id===b.id),{id:b.id,title:'Independent draft B',version:b.version,
+          bytes:Buffer.byteLength(body),savedAt:b.savedAt});
+        id=b.id; version=b.version;
+      }
+      if(limit==='pending'){
+        // Hold the first save on either side of the actual IDB commit. Edit
+        // while the UI has not adopted its ID; reload without waiting for it.
+        await evaluate(`(()=>{
+          const store=mdDrafts.store,save=store.save.bind(store);
+          store.save=async(record,opts)=>{
+            if(record.filename!=='B.md')return save(record,opts);
+            if(${JSON.stringify(phase)}==='after')await save(record,opts);
+            window.m11Held=record.id; return new Promise(()=>{});
+          };
+          mdEditor.setValue(${JSON.stringify(source+' confirmed')});void mdDrafts.flush();
+        })()`); await wait('window.m11Held');
+        id=await evaluate('window.m11Held'); version=phase==='after'?2:1; body=source+' confirmedXYZ';
+        await evaluate('mdEditor.setValue('+JSON.stringify(body)+')');
+        await reload(); await check('interrupted-refresh');
+        await reload(); await check('repeat-refresh');return;
+      }
+      // Enter new text and flush in one page turn, before the autosave timer fires.
+      body+=' confirmed';
+      await evaluate('(()=>{mdEditor.setValue('+JSON.stringify(body)+');'+
+        (limit.startsWith('native-') ? '('+fillSessionStorage.toString()+')('+Number(limit.slice(7))+');' : '')+'})()');
+      await check('first',{allowRefusal:limit!=='normal'});
+      if(limit==='fork'){
+        // Duplicate the tab after its first save, including the session
+        // snapshot. Both copies independently reach the same revision.
+        await reload(); await wait('window.mdDrafts'); await check('opener-refresh');
+        assert.ok(await evaluate("!!(window.twin=window.open(location.href,'_blank'))",true));
+        await wait('window.twin && !twin.closed && twin.__MD2PDF_APP_READY__ && twin.mdDrafts');
+        assert.equal(await evaluate('twin.mdDrafts.current()'),id);
+        const conflict=await evaluate(`(async()=>{
+          twin.mdEditor.setValue(twin.mdEditor.getValue()+'ALT');
+          mdEditor.setValue(mdEditor.getValue()+'X');mdEditor.setValue(mdEditor.getValue()+'YZ');
+          await mdDrafts.flush();
+          try{await twin.mdDrafts.flush();return null;}catch(e){return e.message;}
+        })()`);
+        assert.match(conflict||'',/其他页面/);
+        let prior;
+        for(let round=0;round<2;round++){
+          const t=await evaluate('twin.performance.timeOrigin');
+          await evaluate('twin.location.reload()');
+          await wait('twin.performance.timeOrigin!=='+t+' && twin.__MD2PDF_APP_READY__ && twin.mdDrafts');
+          await evaluate('twin.mdDrafts.flush()');
+          const state=await view();
+          const copy=await evaluate('({id:twin.mdDrafts.current(),editor:twin.mdEditor.getValue()})');
+          assert.notEqual(copy.id,id);assert.equal(copy.editor,body+'ALT');
+          assert.equal(state.global,other.id);assert.equal(state.current,id);assert.equal(state.editor,body+'XYZ');
+          assert.equal(state.rows.length,4);assert.equal(state.summaries.length,4);
+          assert.deepEqual(state.rows.find(d=>d.id===a.id),a);
+          assert.deepEqual(state.rows.find(d=>d.id===other.id),other);
+          for(const [key,md,ver] of [[id,body+'XYZ',2],[copy.id,body+'ALT',1]]){
+            const row=state.rows.find(d=>d.id===key);assert.ok(row);
+            assert.deepEqual([row.md,row.filename,row.version],[md,'B.md',ver]);
+            assert.deepEqual(state.summaries.find(m=>m.id===key),{id:key,title:'Independent draft B',
+              version:ver,bytes:Buffer.byteLength(md),savedAt:row.savedAt});
+          }
+          if(prior)assert.deepEqual({state,copy},prior);
+          prior={state,copy};
+        }
+        return;
+      }
+      if(limit==='deleted'){
+        // An independently opened connection deletes the committed row before
+        // this page can reconcile. Its only durable mirror is still pre-adopt.
+        assert.ok(id && await evaluate('window.m11Hits>0'));
+        await evaluate(`(async()=>{
+          const otherStore=await (await import('./draft-store.mjs')).openDraftStore();
+          try{await otherStore.remove([await otherStore.get(${JSON.stringify(id)})]);}
+          finally{otherStore.close();}
+        })()`);
+        for(const release of [false,true]){
+          if(release)await evaluate('sessionStorage.removeItem("m11-limit")');
+          await reload(); await wait('window.mdDrafts');
+          const recovered=await view();
+          assert.deepEqual(recovered.rows.map(d=>d.id).sort(),[a.id,other.id].sort(),'deleted B must not be re-created under any ID');
+          assert.deepEqual(recovered.rows.find(d=>d.id===a.id),a);
+          assert.deepEqual(recovered.rows.find(d=>d.id===other.id),other);
+          assert.deepEqual(recovered.summaries.map(d=>d.id).sort(),[a.id,other.id].sort());
+          assert.equal(recovered.global,other.id);
+          assert.notEqual(recovered.current,id);assert.notEqual(recovered.editor,body);
+        }
+        return;
+      }
+      if(limit==='full') assert.ok(await evaluate('window.m11Hits>0'));
+      if(phase==='edited'){
+        body+='XYZ'; if(id) version++;
+        await evaluate('mdEditor.setValue('+JSON.stringify(body)+')');
+        await check('edited',{allowRefusal:limit!=='normal'});
+      }
+      await reload();
+      await check('constrained-refresh',{allowRefusal:limit!=='normal'});
+      await evaluate('(()=>{sessionStorage.removeItem("m11-limit");sessionStorage.removeItem("m11-padding")})()');
+      await reload(); await wait('window.mdDrafts');
+      await check('released-refresh');
+      await reload(); await wait('window.mdDrafts'); await check('repeat-refresh');
+      return;
+    }
     if (mode==='long-mirror-quota') {
       const longer=B+'\u005cn\u005cn'+'b'.repeat(16384);
       await evaluate(input(longer,'B.md')); await wait('mdEditor.getValue()==='+JSON.stringify(longer));

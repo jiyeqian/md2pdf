@@ -302,6 +302,8 @@ function readFormOptions() {
   for (const name of CONTROL_ORDER) { const field = form.elements[name]; if (field) opts[name] = field.value; }
   return opts;
 }
+// Independent edits in two tabs can start from the same copied mirror.
+const newDraftReservationStamp = () => Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36).padStart(7,'0')).join('');
 const draftChanged = (a,b) => !a || a.md !== b.md || JSON.stringify(a.opts || {}) !== JSON.stringify(b.opts || {}) || (a.templateId || '') !== (b.templateId || '') || (a.previewType || '') !== (b.previewType || '');
 function saveDraft() {
   if (!editor || applyingDraft) return;
@@ -323,8 +325,13 @@ function saveDraft() {
       reportDraft(saved ? '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。' : '当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
       return;
   }
-  if (previousDraft?.id) {
-    const saved = writeStore(DRAFT_KEY, JSON.stringify({...previousDraft, ...data, dirty:previousDraft.dirty || draftChanged(previousDraft,data)}));
+  if (previousDraft?.id || previousDraft?.fresh) {
+    const changed = draftChanged(previousDraft,data);
+    const reservation = previousDraft.reservationStamp && changed ? {
+      reservationStamp:newDraftReservationStamp(),
+      ...(previousDraft.fresh && previousDraft.recoveryId ? {reservationBase:previousDraft.reservationBase || previousDraft.reservationStamp} : {})
+    } : {};
+    const saved = writeStore(DRAFT_KEY, JSON.stringify({...previousDraft, ...data, ...reservation, dirty:previousDraft.dirty || changed}));
     reportDraft('草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
     if (!saved) reportDraft('当前修改未保存：浏览器存储额度不足或被禁用。请下载备份再刷新或离开。', true);
     return;
@@ -1319,7 +1326,7 @@ async function boot() {
       if (startupDraft?.isolated && !writeStore(DRAFT_KEY, readStore(DRAFT_KEY))) throw new Error('session storage unavailable');
       const { initializeLocalDrafts } = await import('./local-drafts.mjs');
       draftManager = await initializeLocalDrafts({ capture: captureDraft, apply: applyDraft, legacy: draft,
-        isComposing: () => !!draftComposition, isolateStartup: !!startupDraft?.isolated,
+        isComposing: () => !!draftComposition, isolateStartup: !!startupDraft?.isolated, newReservationStamp: newDraftReservationStamp,
         mirror: (value, {reserveOnly = false} = {}) => {
           const saved = writeStore(DRAFT_KEY, JSON.stringify(value));
           if (saved && !reserveOnly) writeStore(STARTUP_DRAFT_KEY, null);
