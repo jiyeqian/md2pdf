@@ -56,12 +56,16 @@ export function openDraftStore(factory = globalThis.indexedDB) {
           summaries.getAll().onsuccess = event => done(event.target.result.sort((a,b)=>b.savedAt-a.savedAt || a.id.localeCompare(b.id)));
         }),
         get: id => transact('readonly', (drafts, meta, done) => { drafts.get(id).onsuccess = event => done(withTitle(event.target.result)); }),
-        freshReservation: (id, stamp) => transact('readonly', (drafts, meta, done) => {
-          meta.get(reservationKey(id)).onsuccess = event => {
-            const initial = event.target.result;
-            if (!initial || !stamp) { done({used:!!initial, initial, committed:false}); return; }
-            meta.get(reservationStampKey(id,stamp)).onsuccess = receipt => done({used:true, initial, committed:!!receipt.target.result});
-          };
+        reservationState: (id, ...stamps) => transact('readonly', (drafts, meta, done) => {
+          // A pending save may commit between separate transactions. The row,
+          // initial marker and receipts must describe one consistent snapshot.
+          const row = drafts.get(id), initial = meta.get(reservationKey(id));
+          const receipts = [...new Set(stamps.filter(Boolean))].map(stamp => [stamp, meta.get(reservationStampKey(id, stamp))]);
+          const last = receipts.at(-1)?.[1] || initial;
+          last.onsuccess = () => done({
+            record: withTitle(row.result), initial: initial.result,
+            committed: new Set(receipts.filter(([, request]) => request.result).map(([stamp]) => stamp)),
+          });
         }),
         active: () => transact('readonly', (drafts, meta, done) => { meta.get('active').onsuccess = event => done(event.target.result); }),
         activate: id => transact('readwrite', (drafts, meta) => { meta.put(id, 'active'); }),
