@@ -249,3 +249,16 @@ MBP16 arm64、Chrome 159.0.8154.59、Node v26.13.1。每个入口同机测 30 �
 - **短稿性能。** MBP16 arm64、Chrome 159.0.8154.59、Node v26.13.1，分别 30 轮，完整预览 P95 服务器／静态为 316.5／301.2 ms（均低于 350），下一帧 P95 为 18.4／18 ms。测量与其他浏览器验证分开。
 - **可复跑。** 在性能工作树运行 `node tests/local-drafts-fallback-browser-checks.mjs --recovery-only`；去掉参数跑完整矩阵，再运行 `npm run test:local-drafts`、`node tests/perf-preview-scheduling-browser-checks.mjs`。MBP16 本机验收为 localhost:3014／3015，入口与任务分支提交一致后刷新即可。
 - **模型。** GPT-6.1 Terra（low，编码）；GPT-6.2 Astra（high，测试）；GPT-6.3 Astra（high，独立复核）。主会话负责整合、基线及最终验证和交付。未改 IndexedDB schema，也未清理旧回执。
+
+## 八次复审 M13：双标签页共用待保存草稿（2026-12-15，北京时间）
+
+基线 `eafc6d6`，实现与回归 `7ca0b45`，仅处理 `codex/main-performance`。不改 main、AI，不执行 I 组、合并或发布。
+
+- **原因和修复。** 原实现分两次读取预留 ID 的正文和回执，另一页可能恰在中间写完，使读取页误判稿件已删。现在在同一 IndexedDB 只读事务核对正文、首存标记和对应快照回执。首次保存相撞时，只有回执能证明是同一次保存才沿用原 ID；另一页刚完成同一快照不再让原页反复报冲突。远端之后有改动且本页也有不同的已确认输入时另存，不覆盖远端；已删除的 ID 不复活。候选也处理了两个页面从同一会话重放相同的后续快照，避免第二页额外建稿。不改 IndexedDB schema。
+- **原附录。** 基线两版共 6 过／6 败：四项第二页空白、两项原页重试两次失败。最终产品快照 12/12；两页绑定同一 ID，刷新正文仍以 `XYZ` 结尾，原页重试零次报错，只有一份目标稿，原活动稿未变。
+- **浏览器。** 最终完整草稿矩阵 122/122（含 M13 的 32 个新增双页用例），M12 独立复跑 36/36，草稿管理专项两版通过。双页专项含 38 项（其中 6 项为原反向对照），覆盖早／中／晚三个写入时序、新建及删除恢复、写入期间追加或清空、远端更新遇到组词确认、远端删稿及三类反向对照。独立复核对最终快照 88/88（两版各 44），包含 176 次刷新、24 个 Chrome CDP 模拟输入法场景，核对 ID、版本、正文、摘要及另一页活动稿。远端变化而本页仍在组词时，不覆盖编辑器；主动强制保存可能暂报冲突，组成结束后复测均可继续。未使用个人草稿、实体输入法、手机或生产环境。
+- **同快照回放。** 两个继承同一镜像的标签页都读到 v1，再放行提交。拿掉提交冲突后的回执复核，两版均生成两份 `XYZ MID`；最终两版均只保留原 ID 的 v2。可用 `node tests/local-drafts-reservation-replay-browser-checks.mjs` 复现判定。
+- **共同检查。** `validate`、`check:consistency`、`test:pdf-smoke` 和 CLI 论文导出均通过。服务器通用／论文／Skill／GB 为 3／2／2／20 页，CLI 论文 2 页。全量 Web 对照 main 与基线均为 455 过／36 败（退出 1）；按文件、用例名和首个错误相同，无新增失败。
+- **复跑。** 在 MBP16 性能工作树运行 `node tests/local-drafts-fallback-browser-checks.mjs --twins-only`，检查两版同 ID、原页无需刷新可继续保存、真实分叉保留、已删除 ID 不复活。去掉参数跑完整矩阵；`--recovery-only` 专测 M12。再运行 `npm run test:local-drafts` 与 `node tests/perf-preview-scheduling-browser-checks.mjs`。服务器入口 localhost:3014、静态入口 localhost:3015。
+- **模型。** GPT-6.1 Terra（low，首版编码）、GPT-6.2 Sol（high，合并两条保存路径并收口）、GPT-6.2 Astra（high，原样复现与回归测试）、GPT-6.3 Astra（high，独立复核）。主会话负责集成、最终验证和交付。
+- **性能验收。** MBP16 arm64、Chrome 159.0.8154.59、Node v26.13.1；与其他浏览器回归分开，每种部署各 30 轮短稿热编辑。最终完整预览 P95 服务器／静态为 **316.6／301.0 ms**（均低于 350 ms），下一帧 P95 为 18.5／18.6 ms。预览调度专项两版通过；这项修复针对正确性，不将测试波动解读为提速。
