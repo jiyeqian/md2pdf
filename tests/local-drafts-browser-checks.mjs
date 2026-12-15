@@ -420,7 +420,9 @@ async function run(url) {
   assert.equal(failed.rejected,true);
   assert.equal(failed.editor,'# Recovery edited');
   assert.equal(failed.mirror.md,failed.editor);
-  assert.equal(failed.mirror.id,failed.old.id);
+  assert.equal(failed.mirror.recoverySource,failed.old.id);
+  assert.equal(failed.mirror.id,undefined);
+  assert.equal(failed.mirror.fresh,true);
   assert.equal(failed.mirror.dirty,true);
   assert.ok(failed.mirror.recoveryId && failed.mirror.recoveryId!==failed.old.id);
   assert.match(failed.status,/未保存.*下载 Markdown/);

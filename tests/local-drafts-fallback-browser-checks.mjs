@@ -15,7 +15,8 @@ const identityModes = ['full', 'body-only', 'normal', 'native-16', 'native-120']
   ['first','edited'].map(phase => 'identity/'+limit+'/'+phase)).concat(['identity/pending/before','identity/pending/after','identity/deleted/committed','identity/fork/conflict']);
 const previousModes = ['blank', 'blank-edited', 'file', 'same-A', 'dirty-blank', 'dirty-file',
   'dirty-template', 'startup-handoff', 'dirty-handoff', 'write-denied', 'ime-switch', 'ime-menu', 'long-mirror-quota'];
-const modes = process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes];
+const recoveryModes = ['flush','broadcast'].flatMap(route => ['normal','before','after','mirror','later','remote-edit','remote-delete','retry-edit','retry-fork'].map(s => 'identity/normal/recovery:'+route+':'+s));
+const modes = process.argv.includes('--recovery-only') ? recoveryModes : process.argv.includes('--identity-only') ? identityModes : [...previousModes,...identityModes,...recoveryModes];
 const input = (text, name) => `(() => {
   const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, {type:'text/markdown'}));
   const el = document.querySelector('input[type=file]'); el.files=dt.files; el.dispatchEvent(new Event('change'));
@@ -199,6 +200,11 @@ async function run(url, mode, temp) {
       await evaluate('(()=>{mdEditor.setValue('+JSON.stringify(body)+');'+
         (limit.startsWith('native-') ? '('+fillSessionStorage.toString()+')('+Number(limit.slice(7))+');' : '')+'})()');
       await check('first',{allowRefusal:limit!=='normal'});
+      if (phase.startsWith('recovery:')) {
+        const [,route,scenario]=phase.split(':');
+        await checkDeletedRecovery({route,scenario,id,body,a,oldSummary,other,evaluate,wait,reload,view});
+        return;
+      }
       if(limit==='fork'){
         // Duplicate the tab after its first save, including the session
         // snapshot. Both copies independently reach the same revision.
@@ -362,6 +368,129 @@ async function run(url, mode, temp) {
     else assert.equal(recovered.current,a.id);
     await reload(); await wait('window.mdDrafts'); assert.deepEqual(await view(),recovered,'second reload must be idempotent');
   } finally { await chrome.stop(); }
+}
+
+// Exercise the two production detection paths independently. Only the session
+// mirror and the boundary around store.save are fault-injected: actual IDB
+// transactions, conflict detection, broadcast delivery and page boot are real.
+async function checkDeletedRecovery({route,scenario,id,body,a,oldSummary,other,evaluate,wait,reload,view}) {
+  const gated=['before','after'].includes(scenario);
+  const live=scenario.startsWith('retry-');
+  const limited=['mirror','later','remote-edit','remote-delete'].includes(scenario);
+  const latest=body+'XYZ'+(scenario==='later'?'END':'');
+  async function initiate(old,route,scenario,limited) {
+    const store=mdDrafts.store, peer=await (await import('./draft-store.mjs')).openDraftStore();
+    try { await peer.remove([await peer.get(old)]); } finally { peer.close(); }
+    const save=store.save.bind(store),put=Storage.prototype.setItem;
+    const spy=window.recoveryProbe={attempts:[],hits:0};
+    Storage.prototype.setItem=function(key,value) {
+      if(this!==sessionStorage || key!=='md2pdf:draft')return put.call(this,key,value);
+      if(limited && spy.reserved){spy.hits++;throw new DOMException('After reservation','QuotaExceededError');}
+      const res=put.call(this,key,value), m=JSON.parse(value);
+      if(m.recoveryId && m.recoveryId!==old && m.md.endsWith('XYZ'))spy.reserved=m.recoveryId;
+      return res;
+    };
+    store.save=async(record,opts)=>{
+      spy.attempts.push(record.id);
+      if(record.id===old || record.filename!=='B.md')return save(record,opts);
+      if(!spy.id) {
+        spy.id=record.id;
+        if(scenario.startsWith('retry-')){
+          await save(record,opts); // Commit succeeded; acknowledgement was lost.
+          const peer=await (await import('./draft-store.mjs')).openDraftStore();
+          try{
+            const row=await peer.get(record.id);
+            await peer.save({...row,md:row.md+' REMOTE'},{activate:false});
+          }finally{peer.close();}
+          if(scenario==='retry-fork')mdEditor.setValue(mdEditor.getValue()+' LOCAL');
+          spy.rejected=true;
+          throw new Error('Lost acknowledgement after commit');
+        }
+        if(scenario==='before' || scenario==='after') {
+          if(scenario==='after')await save(record,opts);
+          spy.held=true;
+          return new Promise(()=>{}); // Browser is reloaded; never resolve to adopt().
+        }
+      }
+      return save(record,opts);
+    };
+    mdEditor.setValue(mdEditor.getValue()+'XYZ');
+    if(route==='flush')void mdDrafts.flush().catch(e=>{spy.error=e.message;});
+    else {
+      const ch=new BroadcastChannel('md2pdf-drafts');ch.postMessage({changed:true});ch.close();
+    }
+  }
+  await evaluate('('+initiate+')('+[id,route,scenario,limited].map(JSON.stringify).join(',')+')');
+  await wait(live?'window.recoveryProbe.rejected':gated?'window.recoveryProbe.held':'window.recoveryProbe.id && mdDrafts.current()===recoveryProbe.id');
+  const probe=await evaluate('window.recoveryProbe'), r=probe.id;
+  assert.ok(r && r!==id);
+  assert.deepEqual(probe.attempts.slice(0,route==='flush'?2:1),route==='flush'?[id,r]:[r]);
+  assert.equal(probe.reserved,r,'durable reservation before R transaction');
+  if(live){
+    let prior;
+    for(let n=0;n<3;n++){
+      if(n){await reload();await wait('window.mdDrafts');}
+      const state=await view(), fork=scenario==='retry-fork', remote=state.rows.find(row=>row.id===r);
+      assert.equal(remote?.md,latest+' REMOTE','retry overwrote a peer edit');
+      assert.equal(remote.version,2);
+      const local=state.rows.find(row=>row.id===state.current);
+      assert.equal(state.editor,fork?latest+' LOCAL':remote.md);
+      assert.equal(local.md,state.editor);assert.equal(local.filename,'B.md');
+      if(fork){assert.notEqual(local.id,r);assert.equal(local.version,1);}else assert.equal(local.id,r);
+      assert.deepEqual(state.rows.map(row=>row.id).sort(),[a.id,other.id,r,...(fork?[local.id]:[])].sort());
+      assert.equal(state.global,other.id);
+      assert.deepEqual(state.rows.find(row=>row.id===a.id),a);
+      assert.deepEqual(state.rows.find(row=>row.id===other.id),other);
+      assert.equal(state.rows.length,state.summaries.length);
+      for(const row of state.rows)assert.deepEqual(state.summaries.find(m=>m.id===row.id),
+        {id:row.id,title:row.title,version:row.version,bytes:Buffer.byteLength(row.md),savedAt:row.savedAt});
+      if(prior)assert.deepEqual(state,prior,'live result must survive repeated refresh');
+      prior=state;
+    }
+    return;
+  }
+  if(gated){
+    const committed=await evaluate('mdDrafts.store.get('+JSON.stringify(r)+')');
+    if(scenario==='before')assert.ok(!committed); else assert.equal(committed.md,latest);
+    assert.notEqual(await evaluate('mdDrafts.current()'),r,'R not adopted at test boundary');
+  }else{
+    if(scenario==='later')await evaluate("mdEditor.setValue(mdEditor.getValue()+'END')");
+    const before=await view();
+    assert.deepEqual([before.current,before.editor],[r,latest]);
+    assert.deepEqual(before.rows.map(d=>d.id).sort(),[r,a.id,other.id].sort());
+    if(limited)assert.ok(await evaluate('recoveryProbe.hits>0'),'postreservation mirror fault not exercised');
+  }
+  if(scenario==='remote-edit' || scenario==='remote-delete'){
+    await evaluate(`(async()=>{const peer=await (await import('./draft-store.mjs')).openDraftStore();
+      try{const row=await peer.get(${JSON.stringify(r)}); ${scenario==='remote-edit'?
+        "await peer.save({...row,md:row.md+' REMOTE'},{activate:false})":
+        "await peer.remove([row])"};}finally{peer.close();}})()`);
+  }
+  let previous;
+  for(let n=0;n<2;n++){
+    await reload();await wait('window.mdDrafts');
+    const state=await view(), deleted=scenario==='remote-delete';
+    const ids=[a.id,other.id,...(deleted?[]:[r])].sort();
+    assert.deepEqual(state.rows.map(d=>d.id).sort(),ids,'no obsolete or extra recovery body');
+    assert.deepEqual(state.summaries.map(d=>d.id).sort(),ids,'summary and body identity sets agree');
+    assert.equal(state.global,other.id);
+    assert.deepEqual(state.rows.find(d=>d.id===a.id),a);
+    assert.deepEqual(state.rows.find(d=>d.id===other.id),other);
+    assert.deepEqual(state.summaries.find(d=>d.id===a.id),oldSummary);
+    assert.deepEqual(state.summaries.find(d=>d.id===other.id),{id:other.id,title:other.title,
+      version:other.version,bytes:Buffer.byteLength(other.md),savedAt:other.savedAt});
+    if(!deleted){
+      const row=state.rows.find(d=>d.id===r), expected=latest+(scenario==='remote-edit'?' REMOTE':'');
+      assert.deepEqual([state.current,state.editor,row.md,row.filename],[r,expected,expected,'B.md']);
+      assert.equal(row.version,['later','remote-edit'].includes(scenario)?2:1);
+      assert.deepEqual(state.summaries.find(d=>d.id===r),{id:r,title:'Independent draft B',version:row.version,
+        bytes:Buffer.byteLength(row.md),savedAt:row.savedAt});
+    }else{
+      assert.notEqual(state.current,id);assert.notEqual(state.current,r);assert.notEqual(state.editor,latest);
+    }
+    if(previous)assert.deepEqual(state,previous,'second refresh changed persisted recovery');
+    previous=state;
+  }
 }
 
 const app=createApp(), temp=await mkdtemp(path.join(os.tmpdir(),'md2pdf-fallback-'));
