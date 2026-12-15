@@ -227,3 +227,25 @@ MBP16 arm64、Chrome 159.0.8154.59、Node v26.13.1。每个入口同机测 30 �
 **独立复跑（MBP16）**：在性能工作树运行 `node tests/local-drafts-fallback-browser-checks.mjs --identity-only`，自动启动两版和隔离 Chrome，核对每版 14 项。去掉参数复跑 M9；运行 `npm run test:local-drafts` 与 `node tests/perf-preview-scheduling-browser-checks.mjs` 复核前几轮。短稿测量：`MD2PDF_PERF_ROUNDS=30 node tests/perf-edit-latency.mjs http://localhost:3014/ http://localhost:3015/`。MBP16 验收服务为 3014／3015，确认入口提交号与 CNB 任务分支相同后刷新，无需重启。
 
 **模型分工**：GPT-6.1 Terra（low）完成首轮产品修复；GPT-6.2 Astra（high）负责双版专项与复现；GPT-6.3 Astra（high）独立复核；主会话整合快照标记和首写来源检查，负责验收、提交与端口验证。
+
+## 七次复审 M12：删除恢复沿用预留副本（2026-12-15，北京时间）
+
+基线 `59c5ece`。只改 `codex/main-performance` 的草稿恢复与相应浏览器测试；不改 main、AI，不执行 I 组。
+
+- **原因和处理。** 跨页删除后，原运行中路径虽预留副本 R，却未在同一事务记录对应快照；重启可能从旧 B 的镜像另建副本。现在把待恢复稿标为独立的 R，运行中重试和启动读取采用同一套身份／回执规则。提交前刷新复用预留 ID；提交后打开 R 最新版本；远端 R 已被修改时，不覆盖远端，互不相同的未提交编辑另存。被删旧 ID 不复活；身份写不进去则拒绝建稿并提示下载。
+- **附录复跑。** 基线原样，两版只有 normal 对照通过。最终仅适配一条内部镜像断言（镜像由旧 B 身份改为独立 R）；拒写、强制刷新、正文、ID、列表数、A 和全局活动稿断言全部保留。正常、首次回写拒绝及拒绝时再追加 `END`，两次刷新均只有一份 R（共三条草稿、三条摘要）。
+
+| 入口 | 场景 | 基线 R → 刷新选中 | 最终 R → 刷新选中 |
+|---|---|---|---|
+| 服务器 | 首次保存后回写被拒 | `21a22e56` v1 → `c0537a3d` v1，2 份 | `72bc6b39` v1 不变，1 份，`XYZ` |
+| 静态 | 首次保存后回写被拒 | `13ba7027` v1 → `03dd58c0` v1，2 份 | `1977df78` v1 不变，1 份，`XYZ` |
+| 服务器 | 拒写期间追加并保存 `END` | `4bd01846` v2 → `ec94d898` v1，2 份 | `4dae9a5d` v2 不变，1 份，`XYZEND` |
+| 静态 | 拒写期间追加并保存 `END` | `4005c213` v2 → `0caaedd3` v1，2 份 | `8e3c4855` v2 不变，1 份，`XYZEND` |
+
+上表 ID 来自隔离的合成会话，仅列前缀。B 的文件名 `B.md`，摘要标题 `Independent draft B`，含 `XYZ` 的 v1 为 292 字节，含 `XYZEND` 的 v2 为 295 字节；基线错误选中的是 v1。摘要 ID、版本、字节数和保存时间跟随正文；A、Other 及全局活动稿不变。
+
+- **回归。** 双版 M12 专项 36/36（基线 8 过、28 败） 嵌入完整草稿矩阵；主动保存和真实 BroadcastChannel 均覆盖事务提交前／后、会话拒写、随后再保存、远端修改或删除及本页有／无新输入时重试。独立复核 56/56（28 种情景 × 双版，104 次刷新）：含真实同源双页、已确认清空正文、远端先删或先改、原生配额与模拟拒写。两版复跑 M11 第六次附录、现有 54 项、M5/M7/M8 与 M10 草稿专项。旧专项中一条身份断言同步迁移到独立 R 镜像，改为核对原稿来源、独立身份及待保存标记；事务完成与广播断言均保留。使用隔离 Chrome 和合成稿，未用个人草稿、实体输入法、手机或生产。
+- **共同验证。** `validate`、`check:consistency`、`test:pdf-smoke`、CLI 论文导出通过。服务器通用／论文／Skill／GB 页数 3／2／2／20，CLI 论文 2 页。全量 Web 对照 main 与基线均为 455 过、36 败，按文件、测试名和首个错误一致，无新增失败。
+- **短稿性能。** MBP16 arm64、Chrome 159.0.8154.59、Node v26.13.1，分别 30 轮，完整预览 P95 服务器／静态为 316.5／301.2 ms（均低于 350），下一帧 P95 为 18.4／18 ms。测量与其他浏览器验证分开。
+- **可复跑。** 在性能工作树运行 `node tests/local-drafts-fallback-browser-checks.mjs --recovery-only`；去掉参数跑完整矩阵，再运行 `npm run test:local-drafts`、`node tests/perf-preview-scheduling-browser-checks.mjs`。MBP16 本机验收为 localhost:3014／3015，入口与任务分支提交一致后刷新即可。
+- **模型。** GPT-6.1 Terra（low，编码）；GPT-6.2 Astra（high，测试）；GPT-6.3 Astra（high，独立复核）。主会话负责整合、基线及最终验证和交付。未改 IndexedDB schema，也未清理旧回执。
