@@ -47,7 +47,7 @@ test('分页等待按父页可见状态暂停，不以后台时钟超时报错',
   assert.match(js, /MD2PDF_PREVIEW_REVISION/);
   assert.match(js, /md2pdf-visibility/);
   assert.match(js, /event\.source !== parent/);
-  assert.match(js, /if \(suspended \|\| readySent\) return/);
+  assert.match(js, /if \(suspended \|\| failureSent \|\| readySent\) return;\s+var failed/, 'suspended preview defers both success and failure');
   assert.doesNotMatch(js, /排版超时/);
   assert.match(js, /__md2pdfMermaidError \|\| window\.__md2pdfPagedError/);
 });

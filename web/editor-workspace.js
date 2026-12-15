@@ -675,6 +675,7 @@
         window.mdStatus?.set('editor', 'document', '无法打开创建文档菜单。', {level:'error', category:'templates'});
       });
     });
+    createButton.addEventListener('mousedown', function (event) { if (window.mdFallbackCompositionActive?.()) event.preventDefault(); });
     createButton.setAttribute('id', 'create-markdown');
     files.appendChild(createButton);
     toolbar.appendChild(files);
@@ -1326,7 +1327,7 @@
         if (!window.mdEditor || typeof window.mdEditor.setValue !== 'function') throw new Error('editor unavailable');
         text = text.replace(/^\uFEFF/, '');
         if (window.mdDrafts) await window.mdDrafts.openFile(text, file.name);
-        else window.mdEditor.setValue(text);
+        else if (!window.mdOpenFallbackDocument?.({md:text, filename:file.name, opts:{}})) return;
         if (fullscreenMode() !== 'preview') focusEditor();
         fileStatus('已从本地打开 Markdown。', false);
       } catch (e) { fileStatus('无法读取 Markdown 文件，请重试。', true); }

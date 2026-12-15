@@ -2,7 +2,10 @@ import { formatOneDriveSize } from './onedrive-ui.mjs';
 import { openUrlMarkdownDialog } from './url-markdown-dialog.mjs';
 import { openDraftStore, DraftConflict } from './draft-store.mjs';
 
-const signature = record => JSON.stringify([record.md, record.opts, record.templateId, record.previewType, record.filename]);
+// Comparing large Markdown strings does not serialize or copy them into a
+// JSON array. Mirror serialization remains synchronous to guard unsaved edits.
+const signature = record => ({md:record.md,meta:JSON.stringify([record.opts,record.templateId,record.previewType,record.filename])});
+const same = (a,b) => a?.md === b?.md && a?.meta === b?.meta;
 const newId = () => {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // 局域网 HTTP 没有 randomUUID，getRandomValues 仍可生成独立文档标识。
@@ -45,11 +48,26 @@ function confirmDelete(message) {
   });
 }
 
-export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report }) {
+export async function initializeLocalDrafts({ capture, apply, mirror, legacy, report, newReservationStamp, isComposing = () => false, isolateStartup = false }) {
   const store = await openDraftStore();
-  let active = null, filename = '', savedSignature = '', timer, tail = Promise.resolve(), menu, trigger, input;
-  let pending = false, localSaveBaseVersion = null;
+  let active = null, filename = '', savedSignature = null, timer, tail = Promise.resolve(), menu, trigger, input;
+  let pending = false, localSaveBaseVersion = null, startupResolved = false, freshAtStartup = false;
   let searchOpen = false, selectionMode = false, searchText = '', draftTitles = [];
+  let detached = !!legacy?.detached, recoveryId = legacy?.recoveryId || null;
+  let reservationStamp = legacy?.reservationStamp || '';
+  let reservationSignature = reservationStamp ? signature(legacy) : null;
+  let firstSaveStamp = '', reservationSource = legacy?.recoverySource;
+  let activeReceiptWitness = null;
+  const liveStamps = new Map();
+  const liveReservation = () => !!(recoveryId && reservationOwner === recoveryId && firstSaveStamp);
+  function rememberLiveSnapshot(stamp, sig) {
+    liveStamps.set(stamp, sig);
+    // Keep the first and recent mirrors (which another tab may have cloned)
+    // without retaining an unbounded history of full editor snapshots.
+    if (liveStamps.size > 8) liveStamps.delete([...liveStamps.keys()].find(key => key !== firstSaveStamp));
+  }
+  let reservationPersisted = !!(legacy?.fresh && legacy?.recoveryId);
+  let reservationOwner = reservationStamp ? (legacy.id || legacy.recoveryId) : null;
   const selection = new Map();
   let channel;
   try { channel = new BroadcastChannel('md2pdf-drafts'); } catch { /* 旧浏览器在重新激活页面时复核。 */ }
@@ -57,37 +75,272 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   const enqueue = action => { const result = tail.then(action); tail = result.catch(() => {}); return result; };
   const snapshot = () => ({ ...capture(), filename });
   function state(message, error = false) { report(message, error); }
-  function syncMirror() { mirror({ ...snapshot(), id: active?.id, version: active?.version, dirty: pending, blank: !active && !capture().md.trim() }); }
+  let lastMirror;
+  function syncMirror(data = snapshot(), sig = signature(data)) {
+    const recovering = !!(recoveryId && reservationOwner === recoveryId && active?.id !== recoveryId);
+    const id = recovering ? undefined : active?.id, version = recovering ? undefined : active?.version, dirty = pending, blank = !active && !data.md.trim();
+    if (lastMirror && same(lastMirror.sig,sig) && lastMirror.id === id &&
+        lastMirror.version === version && lastMirror.dirty === dirty && lastMirror.blank === blank && lastMirror.detached === detached && lastMirror.recoveryId === recoveryId) return true;
+    if (reservationOwner && (!reservationStamp || !same(reservationSignature,sig))) {
+      reservationStamp = newReservationStamp();
+      reservationSignature = sig;
+    }
+    // Only edits made during our first transaction can replay directly on v1.
+    const recoverySource = recovering ? reservationSource || active?.id : undefined;
+    const reservationBase = !id && firstSaveStamp && firstSaveStamp !== reservationStamp ? firstSaveStamp : undefined;
+    if (recovering && reservationStamp) rememberLiveSnapshot(reservationStamp, sig);
+    if (mirror({...data,id,version,dirty,blank,detached,recoveryId,reservationBase,recoverySource,...(reservationStamp ? {reservationStamp} : {}),fresh:(freshAtStartup || recovering) && !id}) === false) return false;
+    if (!id && freshAtStartup && recoveryId) reservationPersisted = true;
+    lastMirror = {sig,id,version,dirty,blank,detached,recoveryId};
+    return true;
+  }
+  function clearReservation() {
+    reservationStamp = '';
+    reservationSignature = null;
+    reservationOwner = null;
+    reservationSource = undefined;
+    firstSaveStamp = '';
+    liveStamps.clear();
+  }
   function adopt(record, localSave = false) {
+    activeReceiptWitness = null;
     if (!localSave || !record || record.id !== active?.id) localSaveBaseVersion = record?.version ?? null;
     active = record || null;
+    if (record?.id !== reservationOwner) clearReservation();
+    if (record) freshAtStartup = false;
     filename = record?.filename || '';
-    savedSignature = record ? signature(record) : '';
-    pending = !!record && signature(snapshot()) !== savedSignature;
-    syncMirror();
+    savedSignature = record ? signature(record) : null;
+    const data = snapshot(), sig = signature(data);
+    pending = !!record && !same(sig,savedSignature);
+    syncMirror(data,sig);
     state(pending ? '保存草稿到此浏览器…' : record ? '草稿已保存到此浏览器。' : '');
     document.dispatchEvent(new CustomEvent('md-draft-active-change'));
   }
-  async function saveNow(reportError = true) {
-    clearTimeout(timer);
-    const data = snapshot();
-    if (!active && !data.md.trim()) { pending = false; syncMirror(); state(''); return; }
-    if (active && signature(data) === savedSignature) { pending = false; syncMirror(); state('草稿已保存到此浏览器。'); return; }
+  async function saveReservedConflictCopy(data) {
+    const id = newId();
+    const stamp = newReservationStamp();
+    const reserved = {...data, id:undefined, version:undefined, recoveryId:id,
+      reservationStamp:stamp, reservationBase:undefined, fresh:true, detached:true, dirty:true};
+    if (mirror(reserved, {reserveOnly:true}) === false) throw new Error('session storage unavailable');
+    const saved = await store.save({...data,id,version:0}, {activate:false,reserveFresh:true,reservationStamp:stamp});
+    reservationOwner = id;
+    reservationStamp = stamp;
+    reservationSignature = signature(data);
+    return saved;
+  }
+  async function resolveReservation(candidate) {
+    let result, blank = false;
+    // A fresh isolated draft reserves its identity before commit. A newer DB
+    // version wins over the stale pre-commit snapshot after an interrupted
+    // mirror write; never deduplicate by document content.
+    async function reconcileExisting(state) {
+      if (!state.record) {
+        if (state.initial && candidate.reservationStamp && !state.committed.has(candidate.reservationStamp))
+          return {record:await saveReservedConflictCopy(candidate),blank:false};
+        return {record:undefined,blank:!!state.initial};
+      }
+      if (!candidate.reservationStamp || state.committed.has(candidate.reservationStamp) ||
+          same(signature(state.record),signature(candidate))) return {record:state.record,blank:false};
+      if (state.record.version === 1 && candidate.reservationBase && candidate.reservationBase === state.initial) {
+        try {
+          const record = await store.save({...candidate,id:state.record.id,version:state.record.version},
+            {activate:false,reservationStamp:candidate.reservationStamp});
+          return {record,blank:false};
+        } catch (error) {
+          if (!(error instanceof DraftConflict)) throw error;
+          const latest = await store.reservationState(candidate.recoveryId,candidate.reservationStamp);
+          if (latest.committed.has(candidate.reservationStamp)) return {record:latest.record,blank:!latest.record};
+        }
+      }
+      return {record:await saveReservedConflictCopy(candidate),blank:false};
+    }
+    const initial = await store.reservationState(candidate.recoveryId,candidate.reservationStamp);
+    if (initial.record && !initial.initial) return {record:initial.record,blank:false};
+    if (initial.record || initial.initial) return await reconcileExisting(initial);
+    if (candidate.md?.trim() || candidate.recoverySource || candidate.blank === true) {
+      try {
+        result = await store.save({...candidate,id:candidate.recoveryId,version:0},
+          {activate:false,reserveFresh:true,reservationStamp:candidate.reservationStamp || ''});
+      } catch (error) {
+        if (!(error instanceof DraftConflict)) throw error;
+        const latest = await store.reservationState(candidate.recoveryId,candidate.reservationStamp);
+        if (!latest.initial && !latest.record) throw error;
+        return await reconcileExisting(latest);
+      }
+    }
+    return {record:result,blank};
+  }
+  async function submitLiveReservation(data, id, stamp) {
+    if (!firstSaveStamp) firstSaveStamp = stamp;
+    rememberLiveSnapshot(stamp, signature(data));
     try {
-      const saved = await store.save({ ...data, id: active?.id || newId(), version: active?.version || 0 });
-      adopt(saved, true);
+      return await store.save({...data,id,version:0},{activate:false,reserveFresh:true,reservationStamp:stamp});
+    } catch (error) {
+      if (!(error instanceof DraftConflict)) throw error;
+      // Include mirrors that may have been inherited by the other tab while
+      // this tab was waiting. Use proven snapshots, not a later retry's input,
+      // to decide whether the local user has made further confirmed edits.
+      const snapshots = [...liveStamps];
+      const found = await store.reservationState(id,...snapshots.map(([key]) => key));
+      if (!found.initial) throw error;
+      const proof = snapshots.reverse().find(([key]) => found.committed.has(key));
+      const latest = snapshot(), latestSig = signature(latest);
+      if (proof && found.record && same(latestSig,signature(found.record))) return found.record;
+      if (isComposing()) throw error;
+      if (proof && same(latestSig,proof[1])) {
+        if (found.record) apply(found.record);
+        return found.record;
+      }
+      // The shared baseline is still the first committed revision. Bind it
+      // without replacing the editor; the ordinary versioned save writes the
+      // later confirmed edit, including an explicit clear.
+      if (proof && found.record?.version === 1 && found.initial === proof[0]) return found.record;
+      // The peer advanced/deleted the row, or no receipt proves our snapshot
+      // was ever saved. A genuine independent edit needs its own reservation.
+      return beginLiveReservation(latest,id);
+    }
+  }
+  function beginLiveReservation(data, source) {
+    const id = newId(), stamp = newReservationStamp();
+    const reserved = {...data,id:undefined,version:undefined,recoveryId:id,
+      reservationStamp:stamp,reservationBase:undefined,recoverySource:source,fresh:true,detached:true,dirty:true};
+    if (mirror(reserved,{reserveOnly:true}) === false) throw new Error('session storage unavailable');
+    clearReservation();
+    recoveryId = id;
+    reservationOwner = id;
+    reservationStamp = stamp;
+    reservationSignature = signature(data);
+    reservationSource = source;
+    reservationPersisted = true;
+    return submitLiveReservation(data,id,stamp);
+  }
+  function finishLiveSave(record) {
+    recoveryId = null;
+    reservationPersisted = false;
+    reservationSource = undefined;
+    firstSaveStamp = '';
+    liveStamps.clear();
+    if (!record) {
+      // A confirmed deletion only clears the local view, not the global
+      // active draft or a different tab's selection.
+      freshAtStartup = false;
+      apply({md:'',opts:{},templateId:'',previewType:''});
+    }
+    adopt(record,true);
+  }
+  async function recoverDeleted(data) {
+    if (startupResolved) {
+      data = snapshot();
+      if (!liveReservation()) return beginLiveReservation(data,active?.id || legacy?.id);
+      if (!syncMirror(data,signature(data))) throw new Error('session storage unavailable');
+      return submitLiveReservation(data,recoveryId,reservationStamp);
+    }
+    // Recovery uses the same durable reservation protocol as a new isolated
+    // draft. The mirror must identify the copy, not the deleted source.
+    let id = recoveryId;
+    if (id === (active?.id || legacy?.id)) id = null;
+    if (id) {
+      const candidate = {...data,recoveryId:id,reservationStamp,
+        reservationBase:firstSaveStamp || undefined,recoverySource:active?.id || legacy?.id,fresh:true,detached:true};
+      const {record} = await resolveReservation(candidate);
+      if (!record) throw new Error('reserved draft deleted');
+      return record;
+    }
+    if (!id) id = newId();
+    const stamp = newReservationStamp();
+    const reserved = {...data,id:undefined,version:undefined,recoveryId:id,
+      reservationStamp:stamp,reservationBase:undefined,recoverySource:active?.id || legacy?.id,fresh:true,detached:true,dirty:true};
+    if (mirror(reserved,{reserveOnly:true}) === false) throw new Error('session storage unavailable');
+    recoveryId = id;
+    reservationOwner = id;
+    reservationStamp = stamp;
+    reservationSignature = signature(data);
+    firstSaveStamp = stamp;
+    const saved = await store.save({...data,id,version:0},{activate:false,reserveFresh:true,reservationStamp:stamp});
+    return saved;
+  }
+  async function saveNow(reportError = true) {
+    if (!startupResolved) return;
+    clearTimeout(timer);
+    const data = snapshot(), sig = signature(data);
+    if (!liveReservation() && !activeReceiptWitness) {
+      if (!active && !data.md.trim()) { pending = false; syncMirror(data,sig); state(''); return; }
+      if (active && same(sig,savedSignature)) { pending = false; syncMirror(data,sig); state('草稿已保存到此浏览器。'); return; }
+    }
+    try {
+      if (!active && freshAtStartup && detached) {
+        if (!recoveryId) recoveryId = newId();
+        reservationOwner = recoveryId;
+        // Persist identity together with the latest confirmed body before any
+        // database commit. If this fails, retain the startup snapshot and retry.
+        if (!syncMirror(data,sig)) {
+          // No database write has started; retain the newest unbound snapshot
+          // if it fits even though the larger reservation does not.
+          if (!reservationPersisted) {
+            recoveryId = null;
+            clearReservation();
+            syncMirror(data,sig);
+          }
+          throw new Error('session storage unavailable');
+        }
+      }
+      const reserveFresh = !active && freshAtStartup && detached;
+      let saved;
+      if (reserveFresh) saved = await submitLiveReservation(data,recoveryId,reservationStamp);
+      else if (liveReservation()) {
+        saved = await recoverDeleted(data);
+        detached = true;
+      } else {
+        const submittedStamp = reservationStamp;
+        try {
+          saved = await store.save({ ...data, id: active?.id || recoveryId || newId(), version: active?.version || 0 }, {activate: !detached, reservationStamp:submittedStamp});
+        } catch (error) {
+          if (!(error instanceof DraftConflict) || !active) throw error;
+          const witness = activeReceiptWitness?.id === active.id && activeReceiptWitness.version === active.version
+            ? activeReceiptWitness : null;
+          const latest = submittedStamp || witness
+            ? await store.reservationState(active.id,submittedStamp,witness?.stamp) : null;
+          const proof = submittedStamp && latest?.committed.has(submittedStamp)
+            ? {id:active.id,version:active.version,stamp:submittedStamp,sig}
+            : witness && latest?.committed.has(witness.stamp) ? witness : null;
+          if (proof) {
+            if (isComposing()) { activeReceiptWitness = proof; throw error; }
+            const current = snapshot();
+            const changed = !same(signature(current),proof.sig);
+            if (!latest.record) {
+              if (changed) { saved = await beginLiveReservation(current,active.id); detached = true; }
+              else saved = null;
+            } else if (same(signature(latest.record),signature(current)) || same(signature(latest.record),proof.sig)) {
+              saved = latest.record;
+            } else if (changed) {
+              saved = await beginLiveReservation(current,active.id); detached = true;
+            } else {
+              apply(latest.record);
+              saved = latest.record;
+            }
+          } else {
+            if (latest?.record || (!latest && await store.get(active.id))) throw error;
+            saved = await recoverDeleted(data);
+            detached = true;
+          }
+        }
+      }
+      finishLiveSave(saved);
       notify();
       if (pending) await saveNow(reportError);
     } catch (error) {
       pending = true;
+      syncMirror();
       if (reportError) state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true);
       throw error;
     }
   }
   function schedule() {
-    pending = active ? signature(snapshot()) !== savedSignature : !!capture().md.trim();
-    syncMirror();
-    if (!pending) return;
+    if (!startupResolved) return;
+    const data = snapshot(), sig = signature(data);
+    pending = active ? !same(sig,savedSignature) : !!data.md.trim();
+    syncMirror(data,sig);
+    if (!pending && !liveReservation()) return;
     state('保存草稿到此浏览器…');
     clearTimeout(timer);
     timer = setTimeout(() => enqueue(() => saveNow()).catch(() => {}), 350);
@@ -95,6 +348,10 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
   function reset() {
     clearTimeout(timer);
     active = null;
+    detached = false;
+    recoveryId = null;
+    reservationPersisted = false;
+    clearReservation();
     filename = '';
     apply({ md: '', opts: {}, templateId: '', previewType: '' });
     adopt(null);
@@ -112,6 +369,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
         if (!await store.activateIf(previousActive, saved.id)) throw new DOMException('操作已取消', 'AbortError');
         if (!guard()) { await store.activateIf(saved.id, previousActive); throw new DOMException('操作已取消', 'AbortError'); }
       }
+      detached = false;
+      recoveryId = null;
       apply(saved);
       adopt(saved);
       notify();
@@ -123,6 +382,8 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
       await saveNow();
       const record = await store.get(id);
       if (!record) throw new Error('此草稿已被删除，请重新打开列表。');
+      detached = false;
+      recoveryId = null;
       active = record;
       filename = record.filename || '';
       apply(record);
@@ -246,7 +507,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     title.textContent = record.title;
     window.mdOverflowTip?.(open, {target: title, text: () => record.title});
     const time = document.createElement('small');
-    time.textContent = formatOneDriveSize(new TextEncoder().encode(record.md || '').length) + ' · ' +
+    time.textContent = formatOneDriveSize(record.bytes) + ' · ' +
       new Date(record.savedAt).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
     open.append(title, time);
     const del = button('', () => remove([record]));
@@ -264,7 +525,7 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     return message;
   }
   async function renderMenu() {
-    const records = await store.list();
+    const records = await store.listMetadata();
     if (menu.hidden) return;
     const focused = menu.ownerDocument.activeElement;
     const searchPosition = focused?.matches('.md-drafts-search') ? [focused.selectionStart, focused.selectionEnd] : null;
@@ -487,53 +748,116 @@ export async function initializeLocalDrafts({ capture, apply, mirror, legacy, re
     const entry = keyboard && menu.querySelector('button:not(:disabled)');
     (entry || menu).focus({ preventScroll: true });
   }
+  let reconcileAfterComposition = false;
   async function reconcile() {
+    if (!startupResolved) return;
     await enqueue(async () => {
       if (active) {
         const current = await store.get(active.id);
-        if (!current) reset();
-        else if (current.version !== active.version) {
-          if (signature(snapshot()) === savedSignature) { apply(current); adopt(current); }
+        const changed = !current || current.version !== active.version;
+        if (changed && isComposing()) { reconcileAfterComposition = true; return; }
+        if (changed && activeReceiptWitness?.id === active.id && activeReceiptWitness.version === active.version) {
+          await saveNow();
+          return;
+        }
+        if (!current) {
+          if (!liveReservation() && same(signature(snapshot()),savedSignature)) reset();
+          else {
+            const data = snapshot();
+            pending = true;
+            syncMirror(data, signature(data));
+            const saved = await recoverDeleted(data);
+            detached = true;
+            finishLiveSave(saved);
+            notify();
+            if (pending) await saveNow();
+          }
+        }
+        else if (changed) {
+          if (same(signature(snapshot()),savedSignature)) { apply(current); adopt(current); }
           else state(new DraftConflict().message, true);
         }
       }
       if (menu && !menu.hidden) await renderMenu();
     });
   }
-  if (channel) channel.onmessage = () => reconcile().catch(error => state(error.message, true));
+  function reportReconcileError(error) { pending = active ? !same(signature(snapshot()),savedSignature) : pending; syncMirror(); state(error instanceof DraftConflict ? error.message : '草稿未保存：浏览器存储不可用或空间不足。请下载 Markdown 后再离开。', true); }
+  function resumeReconcile() {
+    if (!reconcileAfterComposition) return;
+    reconcileAfterComposition = false;
+    reconcile().catch(reportReconcileError);
+  }
+  if (channel) channel.onmessage = () => reconcile().catch(reportReconcileError);
   document.addEventListener('md-panel-host-change', () => closeMenu());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') enqueue(() => saveNow()).catch(() => {});
-    else reconcile().catch(error => state(error.message, true));
+    else reconcile().catch(reportReconcileError);
   });
   window.addEventListener('beforeunload', event => { if (pending) { event.preventDefault(); event.returnValue = ''; } });
 
   let restored, blank = false;
   if (legacy?.id) {
-    restored = await store.get(legacy.id);
+    const reserved = legacy.reservationStamp ? await store.reservationState(legacy.id,legacy.reservationStamp) : null;
+    restored = reserved ? reserved.record : await store.get(legacy.id);
+    const staleReserved = !!reserved?.committed.has(legacy.reservationStamp);
     blank = !restored;
-    if (restored && legacy.dirty && signature(legacy) !== signature(restored)) {
-      // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
-      restored = await store.save({ ...legacy,
-        id: legacy.version === restored.version ? restored.id : newId(),
-        version: legacy.version === restored.version ? restored.version : 0 });
+    if (!restored && legacy.dirty && !staleReserved) {
+      pending = true;
+      restored = reserved?.initial ? await saveReservedConflictCopy(legacy) : await recoverDeleted(legacy);
+      detached = true;
+      blank = false;
+      recoveryId = null;
     }
+    if (restored && legacy.dirty && !staleReserved && !same(signature(legacy),signature(restored))) {
+      // 会话镜像兜住页面在防抖保存前关闭的最后修改；有并发版本时另存，避免覆盖。
+      if ((isolateStartup || reserved?.initial) && legacy.version !== restored.version) {
+        restored = reserved?.initial ? await saveReservedConflictCopy(legacy) : await recoverDeleted(legacy);
+        recoveryId = null;
+      } else {
+        restored = await store.save({ ...legacy,
+          id: legacy.version === restored.version ? restored.id : newId(),
+          version: legacy.version === restored.version ? restored.version : 0 }, {activate:!(detached || isolateStartup), reservationStamp:legacy.version === restored.version ? legacy.reservationStamp || '' : ''});
+      }
+    }
+  } else if (legacy?.fresh && legacy?.recoveryId) {
+    ({record:restored,blank} = await resolveReservation(legacy));
+    detached = true;
+    recoveryId = null;
+  } else if (legacy?.fresh && (legacy?.detached || isolateStartup) && legacy?.md?.trim()) {
+    const reservedId = newId();
+    const stamp = newReservationStamp();
+    if (mirror({...legacy, recoveryId:reservedId, reservationStamp:stamp}) === false) throw new Error('session storage unavailable');
+    restored = await store.save({...legacy, id:reservedId, version:0}, {activate:false, reserveFresh:true, reservationStamp:stamp});
+    reservationOwner = reservedId;
+    reservationStamp = stamp;
+    reservationSignature = signature(legacy);
+    detached = true;
   } else if (legacy?.blank) blank = true;
   else if (legacy?.md?.trim()) {
-    const records = await store.list();
-    restored = records.find(record => record.md === legacy.md && JSON.stringify(record.opts) === JSON.stringify(legacy.opts));
-    restored ||= await store.save({ ...legacy, id: newId(), version: 0 });
+    if (!legacy.fresh) {
+      const records = await store.list();
+      restored = records.find(record => record.md === legacy.md && JSON.stringify(record.opts) === JSON.stringify(legacy.opts));
+    }
+    restored ||= await store.save({ ...legacy, id: newId(), version: 0 }, {activate: !(detached || isolateStartup)});
   } else {
     const id = await store.active();
     if (id) restored = await store.get(id);
     blank = id === null || !!id && !restored;
   }
-  // 此时应用尚未应用恢复内容，不写会话镜像，避免把空编辑器覆盖到已保存文档。
-  active = restored || null;
-  localSaveBaseVersion = active?.version ?? null;
-  filename = restored?.filename || '';
-  savedSignature = restored ? signature(restored) : '';
-  return { restored, blank, schedule, flush: () => enqueue(() => saveNow()), openMenu,
+  // A restore candidate is not the editor's active record until boot applies it.
+  // Visibility and cross-tab events can fire while boot waits for the policy.
+  function finishStartup({ applied = false, fresh = false, freshFilename = '', isolateFresh = false } = {}) {
+    const record = applied ? restored : null;
+    active = record || null;
+    if (record?.id !== reservationOwner) clearReservation();
+    localSaveBaseVersion = record?.version ?? null;
+    filename = record?.filename || (fresh ? freshFilename : '');
+    savedSignature = record ? signature(record) : null;
+    freshAtStartup = fresh;
+    if (fresh && isolateFresh) detached = true;
+    startupResolved = true;
+  }
+  return { restored, blank, finishStartup, schedule, resumeReconcile, flush: () => enqueue(() => saveNow()), openMenu,
     openFile: (md, name, guard) => replace({ md, filename: name, opts: {}, templateId: '', previewType: '' }, guard),
     createBlank: () => enqueue(async () => { await saveNow(); await store.activate(null); reset(); }),
     replace, store, current: () => active?.id || null };

@@ -711,7 +711,20 @@ test('app.js：滑块与数值双向同步、跟随文档省略覆盖、触发�
   for (const token of ['data-range-slider', 'data-range-number', 'data-range-default', 'data-range-value', 'function syncRangeFromEvent', 'function showRangeDefault', 'function reflectRangeValue', 'function updateRangeTrigger', 'function updateOptionTriggers', 'function closeRangePopovers', 'details.range-pop', 'showRangeDefault(name, currentRange(name))']) {
     assert.ok(appJs.includes(token), '缺少：' + token);
   }
-  assert.match(appJs, /form\.addEventListener\('input', event => \{ syncRangeFromEvent\(event\.target\); updateOptionTriggers\(\); saveDraft\(\); schedulePreview\(\)/);
+  // Exercise the registered callbacks with controlled timers, rather than matching a particular spelling.
+  const block = appJs.slice(appJs.indexOf("form.addEventListener('input', event =>", appJs.indexOf('function sendPreviewMode()')), appJs.indexOf('// 「恢复默认」'));
+  const listeners = {}, calls = [];
+  const box = { form:{addEventListener:(type,fn)=>listeners[type]=fn}, syncRangeFromEvent:()=>calls.push('sync'), updateOptionTriggers:()=>calls.push('trigger'), saveDraft:()=>calls.push('save'), schedulePreview:(delay=0)=>calls.push(delay), pendingPreview:true };
+  vm.runInNewContext(block,box);
+  const target = slider => ({matches:selector=>selector === '[data-range-slider]' && slider});
+  listeners.input({target:target(true)});
+  assert.deepEqual(calls.splice(0),['sync','trigger','save',120]);
+  listeners.change({target:target(true)});
+  assert.deepEqual(calls.splice(0),[0]);
+  box.pendingPreview=false; listeners.change({target:target(true)});
+  assert.deepEqual(calls.splice(0),[]);
+  listeners.input({target:target(false)});
+  assert.deepEqual(calls.splice(0),['sync','trigger','save',0]);
   // collectedOptions 只在非空时发送，未显式操作不覆盖默认
   assert.match(appJs, /const value = field\.value;\s*\n\s*if \(value === ''\) continue;/);
 });

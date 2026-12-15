@@ -79,7 +79,9 @@ async function run(url) {
   assert.match(await evaluate(`document.querySelector('.md-draft-row small').textContent`), /(?:B|KiB|MiB) · .+/);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.md-draft-row:has([aria-current="true"])')).backgroundColor`), 'rgb(225, 234, 245)');
   await evaluate(`document.querySelector('[data-draft-open="${firstId}"]').click()`);
-  await wait(`window.mdDrafts.current()===${JSON.stringify(firstId)}`);
+  // The new ID is observable before the async restore closes the old menu.
+  // Do not click the menu toggle again until that close has actually finished.
+  await wait(`window.mdDrafts.current()===${JSON.stringify(firstId)} && document.querySelector('#md-drafts-menu').hidden`);
   assert.equal(await evaluate('mdEditor.getValue()'), '# 改名后的标题');
   assert.equal(await evaluate('document.querySelector("#options").elements.fontSize.value'), '12');
   // Cancel is a no-op. Current deletion closes the document and does not recreate it on reload.
@@ -386,6 +388,104 @@ async function run(url) {
     const menu=document.querySelector('#md-drafts-menu'),r=menu.getBoundingClientRect(),v=visualViewport;
     return r.right<=v.offsetLeft+v.width+1&&r.bottom<=v.offsetTop+v.height+1;
   })()`),true);
+  // Start with a save conflict before any deletion broadcast. A rejected write
+  // must leave the latest confirmed text and retry identity in this tab.
+  const failed = await evaluate(`(async()=>{
+    await mdDrafts.replace({md:'# Recovery source',filename:'recovery.md',templateId:'paper',opts:{fontSize:'12'}});
+    await mdDrafts.flush();
+    const {openDraftStore}=await import('/draft-store.mjs');
+    const other=await openDraftStore();
+    const old=await mdDrafts.store.get(mdDrafts.current());
+    const keep=await other.save({id:crypto.randomUUID(),version:0,md:'# Other stays active',opts:{}});
+    const save=mdDrafts.store.save;
+    mdDrafts.store.save=(record,options)=>record.version===0
+      ? Promise.reject(new DOMException('Simulated quota','QuotaExceededError')) : save(record,options);
+    window.restoreRecoveryWrites=()=>{
+      const ready=new Promise(resolve=>{window.releaseRecoveryWrite=resolve});
+      mdDrafts.store.save=async(record,options)=>{
+        if (record.id===JSON.parse(sessionStorage.getItem('md2pdf:draft'))?.recoveryId && record.version===0) {
+          window.recoveryWriteWaiting=true;
+          await ready;
+          mdDrafts.store.save=save;
+        }
+        return save(record,options);
+      };
+    };
+    await other.remove([old]);other.close();
+    mdEditor.setValue('# Recovery edited');
+    let rejected=false;try{await mdDrafts.flush()}catch{rejected=true}
+    const mirror=JSON.parse(sessionStorage.getItem('md2pdf:draft'));
+    return {old,keep,rejected,mirror,editor:mdEditor.getValue(),status:document.querySelector('#draft-save-status').textContent};
+  })()`);
+  assert.equal(failed.rejected,true);
+  assert.equal(failed.editor,'# Recovery edited');
+  assert.equal(failed.mirror.md,failed.editor);
+  assert.equal(failed.mirror.recoverySource,failed.old.id);
+  assert.equal(failed.mirror.id,undefined);
+  assert.equal(failed.mirror.fresh,true);
+  assert.equal(failed.mirror.dirty,true);
+  assert.ok(failed.mirror.recoveryId && failed.mirror.recoveryId!==failed.old.id);
+  assert.match(failed.status,/未保存.*下载 Markdown/);
+  // The retry must stay pending until the actual recovery write is released.
+  // Run that evaluation concurrently so another CDP command can open the gate.
+  let retryFinished=false, retryError;
+  const retry = evaluate(`(async()=>{restoreRecoveryWrites();await mdDrafts.flush()})()`)
+    .then(()=>{retryFinished=true}, error=>{retryFinished=true;retryError=error});
+  try {
+    await wait('window.recoveryWriteWaiting');
+    assert.equal(await evaluate('mdDrafts.current()'),failed.old.id);
+    assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('md2pdf:draft')).dirty"),true);
+    assert.equal(retryFinished,false,'retry evaluation returned before the gated recovery write completed');
+  } finally {
+    await evaluate('window.releaseRecoveryWrite?.()');
+    await retry;
+  }
+  if (retryError) throw retryError;
+
+  // Listen on the exact receiver owned by the app, after its handler has been
+  // installed. Each handler enqueues reconcile synchronously. Once both events
+  // arrive, a flush queued behind them drains the same serial queue.
+  assert.equal(await evaluate(`(async()=>{
+    const receiver=window.draftNotificationReceiver;
+    const sender=new BroadcastChannel('md2pdf-drafts');
+    const duplicate={changed:true,testToken:crypto.randomUUID()};
+    let received=0;
+    try {
+      await new Promise(resolve=>{
+        const observe=event=>{
+          if (event.data?.testToken!==duplicate.testToken) return;
+          if (++received!==2) return;
+          receiver.removeEventListener('message',observe);
+          resolve();
+        };
+        receiver.addEventListener('message',observe);
+        sender.postMessage(duplicate);
+        sender.postMessage(duplicate);
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await mdDrafts.flush();
+      return received;
+    } finally { sender.close(); }
+  })()`),2);
+  const inspectRecovery = () => evaluate(`(async()=>({active:await mdDrafts.store.active(),
+    current:mdDrafts.current(),text:mdEditor.getValue(),mirror:JSON.parse(sessionStorage.getItem('md2pdf:draft')),
+    record:await mdDrafts.store.get(mdDrafts.current()),old:await mdDrafts.store.get(${JSON.stringify(failed.old.id)}),
+    matches:(await mdDrafts.store.listMetadata()).filter(x=>x.title==='Recovery edited')}))()`);
+  for (let reloads=0;reloads<3;reloads++) {
+    if (reloads) { await reload(); await evaluate('mdDrafts.flush()'); }
+    const restored=await inspectRecovery();
+    assert.equal(restored.active,failed.keep.id);
+    assert.equal(restored.current,failed.mirror.recoveryId);
+    assert.equal(restored.text,failed.editor);
+    assert.equal(restored.old,undefined);
+    assert.equal(restored.mirror.dirty,false);
+    assert.equal(restored.mirror.id,restored.current);
+    assert.equal(restored.record.filename,failed.old.filename);
+    assert.equal(restored.record.templateId,failed.old.templateId);
+    assert.deepEqual(restored.record.opts,failed.old.opts);
+    assert.deepEqual(restored.matches.map(x=>x.id),[restored.current]);
+  }
+  console.log('M8: failed write, retry, repeated notifications and two reloads passed:',url);
   console.log('Local drafts: migration, search, selection, scoped deletion, concurrency and mobile menu passed:',url);
 }
 
@@ -394,8 +494,24 @@ try {
   const build=await buildStatic();
   staticServer=await startStaticServer({directory:build.directory,port:0});
   await browser.start();
-  // Seed the legacy draft on each origin.
-  await browser.send('Page.addScriptToEvaluateOnNewDocument', {source:`if(!sessionStorage.getItem('test-seeded')){sessionStorage.setItem('test-seeded','1');sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}))}`});
+  // Seed the legacy draft on each origin and capture the app's draft channel,
+  // without replacing its handler or substituting for browser delivery.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', {source:`(()=>{
+    if(!sessionStorage.getItem('test-seeded')){
+      sessionStorage.setItem('test-seeded','1');
+      sessionStorage.setItem('md2pdf:draft',JSON.stringify({md:'# 旧草稿',opts:{fontSize:'12'},savedAt:1}));
+    }
+    const NativeChannel=window.BroadcastChannel;
+    window.BroadcastChannel=class extends NativeChannel {
+      constructor(name) {
+        super(name);
+        if (name==='md2pdf-drafts') {
+          window.draftNotificationReceiver=this;
+          window.BroadcastChannel=NativeChannel;
+        }
+      }
+    };
+  })()`});
   for (const port of [app.server.address().port,staticServer.address().port]) {
     await browser.send('Emulation.clearDeviceMetricsOverride');
     await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});

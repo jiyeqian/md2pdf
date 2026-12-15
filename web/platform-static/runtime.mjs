@@ -100,7 +100,9 @@ export async function appFetch(input, init = {}) {
       doiResolver ||= createDoiResolver();
       return json(await doiResolver.resolve(JSON.parse(init.body).doi));
     }
-    const body = JSON.parse(init.body || '{}');
+    // Same-realm editor previews can carry object references. Preserve the Response API for all fetch-style callers.
+    const direct = (url.pathname === '/api/render' || url.pathname === '/api/preview') && Object.hasOwn(init, 'md2pdfBody');
+    const body = direct ? init.md2pdfBody : JSON.parse(init.body || '{}');
     if (url.pathname === '/api/resolve') {
       const { render, resolveWebInput } = await getRenderModules();
       if (body?.checkExport === true) {
@@ -113,7 +115,8 @@ export async function appFetch(input, init = {}) {
       return json({type,policy,authorDiagnostics});
     }
     if (url.pathname === '/api/render' || url.pathname === '/api/preview') {
-      return json(await scheduleRender(init.md2pdfConsumer, signal => renderDocument(body, true, signal, url.pathname === '/api/preview'), init.signal));
+      const result = await scheduleRender(init.md2pdfConsumer, signal => renderDocument(body, true, signal, url.pathname === '/api/preview'), init.signal);
+      return direct ? { ok:true, status:200, json:async () => result } : json(result);
     }
     return json({error:'静态版本不提供此服务。'},404);
   } catch (error) {

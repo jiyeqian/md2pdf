@@ -244,7 +244,7 @@ test('图片模块源码契约：真实折叠、无 confirm、插入单事务', 
   assert.ok(!/\.innerHTML\s*=/.test(src), '无 innerHTML 赋值');
   assert.ok(!/\beval\s*\(/.test(src), '无 eval');
   assert.ok(!/\.setValue\(/.test(src), '绝不调用 setValue（保护撤销历史）');
-  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection\)/, '整次插入为单个事务');
+  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection, 'input\.image'\)/, '整次插入为单个事务');
   assert.match(src, /md-editor-transaction/, '异步读取期间用事务映射保持光标');
   assert.match(src, /readAsDataURL/, '通过 FileReader 本地编码');
   assert.match(src, /image\/webp/, '接受 WebP');
@@ -331,6 +331,6 @@ test('图片链接与本地图片使用同一序列，链接占位可直接替�
 test('文件选择器直接打开并复用原有导入管线', async () => {
   const src = await readFile(path.join(ROOT, 'web/editor-images.js'), 'utf8');
   assert.match(src, /ensurePicker\(\)\.click\(\)/);
-  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection\)/);
+  assert.match(src, /api\.replaceRange\(from, to, plan\.insert, plan\.selection, 'input\.image'\)/);
   assert.match(src, /global\.mdEditorImages = \{openPicker, insertLink\}/);
 });

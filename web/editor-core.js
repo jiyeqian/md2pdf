@@ -662,12 +662,43 @@
     // ---- textarea bridge ----
     const nativeValue = Object.getOwnPropertyDescriptor(global.HTMLTextAreaElement.prototype, 'value');
 
+    let lastTextNode, lastTextValue;
+    function documentText(state = view.state) {
+      if (state.doc !== lastTextNode) {
+        lastTextNode = state.doc;
+        lastTextValue = state.doc.toString();
+      }
+      return lastTextValue;
+    }
+
     function writeTextarea(value) {
       if (nativeValue && nativeValue.set && textarea.value !== value) nativeValue.set.call(textarea, value);
     }
 
-    function emitInput() {
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    function emitInput(transaction) {
+      const fast = ['input.paste', 'input.drop', 'input.image'].some(kind => transaction?.isUserEvent(kind));
+      textarea.dispatchEvent(fast
+        ? new CustomEvent('input', { bubbles: true, detail: { previewIntent: 'fast' } })
+        : new Event('input', { bubbles: true }));
+    }
+
+    // Chromium's EditContext emits the IME lifecycle on the context, not
+    // on the editable element. Relay both boundaries to the textarea bridge.
+    let editContext;
+    let contextComposing = false;
+    function relayComposition(event) {
+      contextComposing = event.type === 'compositionstart';
+      textarea.dispatchEvent(new CompositionEvent(event.type, { bubbles: true, data: event.data ?? '' }));
+    }
+    function bindEditContext() {
+      const next = view.contentDOM.editContext;
+      if (next === editContext) return;
+      for (const type of ['compositionstart', 'compositionend']) {
+        editContext?.removeEventListener(type, relayComposition);
+        next?.addEventListener(type, relayComposition);
+      }
+      editContext = next;
+      if (contextComposing) relayComposition({type: 'compositionend'});
     }
 
     function emitChange(value) {
@@ -700,6 +731,7 @@
       if (resetHistory) {
         const state = V.EditorState.create({ doc: next, extensions: fullExtensions() });
         view.setState(state);
+        bindEditContext();
         writeTextarea(next);
         emitChange(next);
         emitCursor(1);
@@ -718,10 +750,12 @@
     const updateListener = V.EditorView.updateListener.of(function (update) {
       if (update.docChanged || update.selectionSet) editorScrollIntentUntil = 0;
       if (update.docChanged) {
-        const value = update.state.doc.toString();
+        const value = documentText(update.state);
         writeTextarea(value);
         emitChange(value);
-        emitInput();
+        let edit;
+        for (const transaction of update.transactions) if (transaction.docChanged) edit = transaction;
+        emitInput(edit);
         // Mapped transaction event: consumers holding a pending offset (e.g. the
         // image module reading files asynchronously) can remap it across edits
         // via detail.changes.mapPos(pos, assoc).
@@ -825,9 +859,15 @@
     const api = {
       __mounted: true,
       requestMeasure: function () { view.requestMeasure(); },
+      endComposition: function () {
+        // End the platform's composition before setState changes documents.
+        // EditContext is retained by CodeMirror across setState calls.
+        if (contextComposing || view.composing) view.contentDOM.blur();
+      },
       getDocumentRoot: function () { return view.dom.ownerDocument; },
       setDocumentRoot: function (nextDocument) {
         view.setRoot(nextDocument);
+        bindEditContext();
         view.requestMeasure();
       },
       coordsAtPos: function (pos) { return view.coordsAtPos(pos); },
@@ -873,10 +913,11 @@
         view.dispatch({ effects: syncHighlightEffect.of({ from, to }), ...(to > from ? { selection: { anchor: view.state.selection.main.head } } : {}) });
       },
       goToPosition: function (from, ratio) { api.revealPosition(from, ratio, true); },
-      applyEdit: function (from, to, text, anchor, head) {
-        view.dispatch({ changes: { from, to, insert: text }, selection: { anchor, head: head === undefined ? anchor : head }, userEvent: 'input.format' });
+      applyEdit: function (from, to, text, anchor, head, userEvent = 'input.format') {
+        view.dispatch({ changes: { from, to, insert: text }, selection: { anchor, head: head === undefined ? anchor : head }, userEvent });
       },
-      getValue: function () { return view.state.doc.toString(); },
+      getValue: function () { return documentText(); },
+      getLength: function () { return view.state.doc.length; },
       captureViewport: function () {
         const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
         return { from: block.from, offset: view.scrollDOM.scrollTop - block.top };
@@ -896,10 +937,10 @@
         const range = view.state.selection.main;
         view.dispatch({ changes: { from: range.from, to: range.to, insert: String(text == null ? '' : text) } });
       },
-      replaceRange: function (from, to, text, selection) {
+      replaceRange: function (from, to, text, selection, userEvent) {
         const range = normalizeRange(view.state.doc.length, from, to);
         const insert = String(text == null ? '' : text);
-        const transaction = { changes: { from: range.from, to: range.to, insert: insert } };
+        const transaction = { changes: { from: range.from, to: range.to, insert: insert }, userEvent };
         if (selection !== undefined) {
           transaction.selection = { anchor: clamp(Number(selection), 0, view.state.doc.length - (range.to - range.from) + insert.length) };
           transaction.scrollIntoView = true;
@@ -978,6 +1019,7 @@
       return;
     }
 
+    bindEditContext();
     let scrollFrame = 0;
     function claimScroll() { editorScrollIntentUntil = Date.now() + 1400; }
     view.scrollDOM.addEventListener('wheel', claimScroll, { passive: true });
