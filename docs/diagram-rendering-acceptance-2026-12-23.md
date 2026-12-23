@@ -111,3 +111,5 @@ P0、P1、P2 依次独立提交，每阶段经验证后才进入下一阶段；�
 ## 最终复审 P1–P3
 
 见 [最终复审验收报告](diagram-final-review-2026-12-23.md)、[P1 原始证据](diagram-final-review-p1-2026-12-23.md)、[P2 展示](diagram-final-review-p2-2026-12-23.md)、[用户指南](diagram-engine-guide.md)；原始夹具保留，公开三引擎展示见 `examples/diagrams-showcase.md`。
+
+第三次独立复审合并前四项收尾见 [v1.19.8 增量复审](diagram-release-closeout-2026-12-24.md)：解析诊断已修复，完整基线/候选 TAP 与安全边界原始证据已记录。独立非阻塞改进单列。
