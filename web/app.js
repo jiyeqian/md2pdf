@@ -446,10 +446,10 @@ function readHandoff() {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function setStatus(message, error = false, run, {detailsText, hideSummary} = {}) {
+function setStatus(message, error = false, run, {detailsText, hideSummary, level = error ? 'error' : 'info'} = {}) {
   if (window.mdStatus) {
     window.mdStatus.set('preview', 'layout', message, {
-      level: error ? 'error' : 'info', baseline: true, run, detailsText, hideSummary
+      level, baseline: true, run, detailsText, hideSummary
     });
     return;
   }
@@ -1272,7 +1272,13 @@ function completePreview(data) {
     const resetDetails = previewResetOptions.length
       ? '已按模板重置不适用选项：' + [...new Set(previewResetOptions.map(key => policyDoc?.labels?.option?.[key] || key))].join('、') + '。'
       : undefined;
-    setStatus('预览排版完成。', false, previewRun(), {detailsText:resetDetails});
+    const diagramFailures = Array.isArray(data.diagramFailures)
+      ? data.diagramFailures.filter(message => typeof message === 'string') : [];
+    if (diagramFailures.length) {
+      setStatus('Mermaid 图未加载。', false, previewRun(), {
+        level:'warning', detailsText:[...diagramFailures, resetDetails].filter(Boolean).join(' '),
+      });
+    } else setStatus('预览排版完成。', false, previewRun(), {detailsText:resetDetails});
   } else {
     window.__MD2PDF_PREVIEW_ERROR__ = true;
     window.dispatchEvent(new Event('md-preview-error'));

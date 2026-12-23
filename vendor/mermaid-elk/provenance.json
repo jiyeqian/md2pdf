@@ -1,0 +1,316 @@
+{
+  "package": "@mermaid-js/layout-elk",
+  "version": "0.2.2",
+  "compatibleMermaid": "^11.0.2",
+  "elkjs": "0.9.3",
+  "buildTool": "esbuild",
+  "buildToolVersion": "0.25.4",
+  "recipe": "scripts/build-mermaid-elk.mjs",
+  "lockSha256": "15a8ad39e7298e216eb859e1bc49bf4bd13fc284f9c860f76d0444d9bb282b3c",
+  "asset": "mermaid-elk.min.js",
+  "bytes": 1609152,
+  "sha256": "a2ac1fae2d6fbe09a7eae4d62b566b0c787ac9b59887523b2e463d670ab38860",
+  "sourceRepositories": {
+    "elkjs": "https://github.com/kieler/elkjs/tree/0.9.3",
+    "elk": "https://github.com/eclipse-elk/elk"
+  },
+  "notices": [
+    {
+      "package": "@mermaid-js/layout-elk",
+      "version": "0.2.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@mermaid-js/layout-elk/-/layout-elk-0.2.2.tgz",
+      "integrity": "sha512-vnH3gtqfhyBiRVKNpT8iDENTw18q/OF0GF/SfYfHN43KZpu+6eZDEOMHTfNYAkpmUWJNgtRQFIS6BTc7vH/DYQ==",
+      "notice": "licenses/mermaid-js-layout-elk-LICENSE",
+      "sha256": "ec9fb67dcb25eccc416ed56e1aab819222c805a2a4bfe4cb19e7556bf2ffde80"
+    },
+    {
+      "package": "d3",
+      "version": "7.9.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3/-/d3-7.9.0.tgz",
+      "integrity": "sha512-e1U46jVP+w7Iut8Jt8ri1YsPOvFpg46k+K8TpCb0P+zjCkjkPnV7WzfDJzMHy1LnA+wj5pLT1wjO901gLXeEhA==",
+      "notice": "licenses/d3-LICENSE",
+      "sha256": "3e6849627f74ff73c257a3ae1efb574015d94fc1035c05ec3c15805165efcbc4"
+    },
+    {
+      "package": "d3-array",
+      "version": "3.2.5",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-array/-/d3-array-3.2.5.tgz",
+      "integrity": "sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==",
+      "notice": "licenses/d3-array-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-axis",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-axis/-/d3-axis-3.0.1.tgz",
+      "integrity": "sha512-E5QCXfaf/uJZEHHiqoWRq+bQEm2PzoVFv2rDC7CZ3wwI0MjfMW3w83J3ubobG4IJj3lShAI5eiPJhOu/8wHofA==",
+      "notice": "licenses/d3-axis-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-brush",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-brush/-/d3-brush-3.0.1.tgz",
+      "integrity": "sha512-L5Glqa/Gb7LU3ndIOMtA5mDzlJ0aXKp5ELP2X09ctWF23jO7+faIUVDbmaIi+D6k3EemXFWn1F3lkfguExoVhA==",
+      "notice": "licenses/d3-brush-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-chord",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-chord/-/d3-chord-3.0.2.tgz",
+      "integrity": "sha512-cGmADo5M2PTi3ewJZ2lcE32eURd4JmHtQ5JwRIUcas5L1SXqufG9yPyjWp8fW0gRi7aZi9bgbZPFZO1eyZ+1CQ==",
+      "notice": "licenses/d3-chord-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-color",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-color/-/d3-color-3.1.1.tgz",
+      "integrity": "sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==",
+      "notice": "licenses/d3-color-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-contour",
+      "version": "4.0.3",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-contour/-/d3-contour-4.0.3.tgz",
+      "integrity": "sha512-5DYURc8KwXPOhSUBblU0P9rVcArsSPxPOxsfO0Eud0s28oU0sB2e80aRHRL9AZW3usT8ikFKyIHpHHLNWLdRVA==",
+      "notice": "licenses/d3-contour-LICENSE",
+      "sha256": "12e8f2deb66dc94bcd002b4257c67f165a15585896a8b91fd817457cd3b28603"
+    },
+    {
+      "package": "d3-delaunay",
+      "version": "6.0.6",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-delaunay/-/d3-delaunay-6.0.6.tgz",
+      "integrity": "sha512-DMQIEvSJhZCB6pwedcXaAlQ+MeKU5LlM2XakKtc73b/VM+RBiI1SRXycOEOKg2jsKj4zZ9F0KGYG6nCGwwWu/g==",
+      "notice": "licenses/d3-delaunay-LICENSE",
+      "sha256": "f7e8b7069fb78f477175e34302c56b62e73aa0b70a48b64510817d6390094414"
+    },
+    {
+      "package": "d3-dispatch",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-dispatch/-/d3-dispatch-3.0.2.tgz",
+      "integrity": "sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg==",
+      "notice": "licenses/d3-dispatch-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-drag",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-drag/-/d3-drag-3.0.1.tgz",
+      "integrity": "sha512-OWeoayCq8J69hUIjvL+Mb6Q6Oaj/fyHV5XaXByEUAG+JUjIfTGDnk3qGpcXrD3VmQ3BSV96fcbM6fqq7C0tbPA==",
+      "notice": "licenses/d3-drag-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-dsv",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-dsv/-/d3-dsv-3.0.2.tgz",
+      "integrity": "sha512-FUnXhX7I4/AXyRCZzwfZTDGSq8PGZ4oR0tiCBqNGOZMsDrQ+6sIWNQnBzcCGhzJKZ6uCvCezTwflUqI209RRiQ==",
+      "notice": "licenses/d3-dsv-LICENSE",
+      "sha256": "86dfa68e0bbd9a3c151e4c97be48fe58bb56023eff2e796552668fd838a4b69a"
+    },
+    {
+      "package": "d3-ease",
+      "version": "3.0.2",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/d3-ease/-/d3-ease-3.0.2.tgz",
+      "integrity": "sha512-B5znKqRmKROAN4oHWQ50W/qisVjA9GXh2WMsVKdFVp4DxWmcrOsweqgUOUVsv5th96kwaZlokU6SlV4J3gak1w==",
+      "notice": "licenses/d3-ease-LICENSE",
+      "sha256": "82f2a38e51f9013690c0cea086e901b33e51b5f0c3ba837941d7a58073c72917"
+    },
+    {
+      "package": "d3-fetch",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-fetch/-/d3-fetch-3.0.2.tgz",
+      "integrity": "sha512-1wGF62bgjMRbF6mqbD+6rRWBL2hwWVYQjFO2UP3Wm1nIAvJZKaQxXM5caVY7athoCa8wIq9lCf7g44lPWFk50g==",
+      "notice": "licenses/d3-fetch-LICENSE",
+      "sha256": "055e5433e596100f2f10cf4e591f3d480e2b00a44e0956f8aca974bc13cab244"
+    },
+    {
+      "package": "d3-force",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-force/-/d3-force-3.0.1.tgz",
+      "integrity": "sha512-kAaaHLFebBYwgi5cYBXAI8vKrQFMCD2MEswj2QuPKKbdU1wYLc8WXtS7O8F/b6POCIe3gJjY6hkDstHi1yMETQ==",
+      "notice": "licenses/d3-force-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-format",
+      "version": "3.1.3",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-format/-/d3-format-3.1.3.tgz",
+      "integrity": "sha512-+F+/49swqmGuQJmSKnVMIDH/QkEFV5li9QRj0xm/KhyAUBv099O5PrvpQFxBp24PYph17Mnvt9mjKQV0ii0nMA==",
+      "notice": "licenses/d3-format-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-geo",
+      "version": "3.1.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-geo/-/d3-geo-3.1.2.tgz",
+      "integrity": "sha512-5R8ZgDQorIxmauv7R6gpE/ndz+Z0qAZssigq0aXFdvPHdY41RqtW02jrRUQAL724NdPABYXo1+gQEGBBr7uKNg==",
+      "notice": "licenses/d3-geo-LICENSE",
+      "sha256": "3ded44a2c7935c8f5236f0543069406fdf7256b61b9eaeaddd007e80f19bc959"
+    },
+    {
+      "package": "d3-hierarchy",
+      "version": "3.1.3",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-hierarchy/-/d3-hierarchy-3.1.3.tgz",
+      "integrity": "sha512-GRajN5ZcnEwYFWqqdzhG1qJ3+fDg6WWzk47TJg7ePY7yvYAgRfD2r1mUx+wviBOWuCwamCUzjwMSdato43jbGA==",
+      "notice": "licenses/d3-hierarchy-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-interpolate",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-interpolate/-/d3-interpolate-3.0.2.tgz",
+      "integrity": "sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==",
+      "notice": "licenses/d3-interpolate-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-path",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-path/-/d3-path-3.1.1.tgz",
+      "integrity": "sha512-jsbgV8zIT38ReB9O7X7gcLndTQRONSqNNd+oGIaTBdUug4r5jFmp0N6RY9R5GWbdUDucn0qoTGyfjapT4tDhcg==",
+      "notice": "licenses/d3-path-LICENSE",
+      "sha256": "f5dff44740d51a1849b4d16b657eccf60577fb5d28d8ee46d33dcc780a11f94a"
+    },
+    {
+      "package": "d3-polygon",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-polygon/-/d3-polygon-3.0.2.tgz",
+      "integrity": "sha512-WAUvPudGU1Dn4mDPfb6+JnnbeVEV53hG/BoT+bxts6AkZsOpTEiV1jHYX+2vtwCICNFG9Wxv8QS+eW1zE/Dwfg==",
+      "notice": "licenses/d3-polygon-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-quadtree",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-quadtree/-/d3-quadtree-3.0.2.tgz",
+      "integrity": "sha512-9Lu9mqJKRbIk0d6mKDjpvPURaPdwHVK5CYbcdd0/4vBgz4ldz/7TIOse3kNERsByGNfld58KEco507AztJWyTQ==",
+      "notice": "licenses/d3-quadtree-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-random",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-random/-/d3-random-3.0.2.tgz",
+      "integrity": "sha512-PxJi9LNV+7mulaYO77nd+oGurXGL1fhedXjHnB3pWLUcqDnQtF4VASoqnQGHgoXLByVdv5QJ/2kfwkGn5HTS8g==",
+      "notice": "licenses/d3-random-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-scale",
+      "version": "4.0.3",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-scale/-/d3-scale-4.0.3.tgz",
+      "integrity": "sha512-66cWobCNzcMvlfoaDHCxuIv9TBUWG1BLOWdv9kHHFuCr1JdqAWPvTmsaEYDD5NRMyWZ5+7u0GqiCDfMXMqh3hg==",
+      "notice": "licenses/d3-scale-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-scale-chromatic",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-scale-chromatic/-/d3-scale-chromatic-3.1.1.tgz",
+      "integrity": "sha512-lA5gfN2yMvmChubmptnDiBfeGpHD7Yb1EbvCz0TZE0WHXhyR6W2allPuhKtzV5ILQRqeOdefF0qYtERReLUBDg==",
+      "notice": "licenses/d3-scale-chromatic-LICENSE",
+      "sha256": "667e7fd523c85aefbe152167ae59d6cdc0f944720c11d1f17ecef8783d1dcb9b"
+    },
+    {
+      "package": "d3-selection",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.1.tgz",
+      "integrity": "sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg==",
+      "notice": "licenses/d3-selection-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-shape",
+      "version": "3.2.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.1.tgz",
+      "integrity": "sha512-dm2o+lbKdzg9tY7GEag/dB9hcbodLfwkE/DkvqbELJXaMz0yKzWWhZqhbI7CKubukA7HnRyz0avdtvi7EPxPvw==",
+      "notice": "licenses/d3-shape-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-time",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-time/-/d3-time-3.1.1.tgz",
+      "integrity": "sha512-Ze7rjrhMzdeulh0/hjcfFj7XLAHOfowtEMfsoG6DU866HPynQNW7Wfen6hzXcqKTv8XzxvF6Hzr5XD6bMHr2ug==",
+      "notice": "licenses/d3-time-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-time-format",
+      "version": "4.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-time-format/-/d3-time-format-4.1.1.tgz",
+      "integrity": "sha512-22XaqjyCjpqgda20erhsOjGmC3vvYwTNYniKAd45W5UWLDF43moeOuV9qYpRqobIlsnK0UhnKZjUUJm3VgORUA==",
+      "notice": "licenses/d3-time-format-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-timer",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.2.tgz",
+      "integrity": "sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==",
+      "notice": "licenses/d3-timer-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-transition",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-transition/-/d3-transition-3.0.2.tgz",
+      "integrity": "sha512-RcjCsdFgyFoDB+QXLC5m60ZkTN0k9zH+ovoLlTdJnDS1AbfbcuowiM4pCKSTOclNibS4f4J4cbv2m7O7y8NTOQ==",
+      "notice": "licenses/d3-transition-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "d3-zoom",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-zoom/-/d3-zoom-3.0.1.tgz",
+      "integrity": "sha512-kfjD3BDQu/FOatpZ6JdMSyIoDwTxIpI29ySTI2J5ZlDaH1WbuJGQJ2Q9oJkWTEZEW98j6idezoomSD3Cn2zwiw==",
+      "notice": "licenses/d3-zoom-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "package": "elkjs",
+      "version": "0.9.3",
+      "license": "EPL-2.0",
+      "source": "https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz",
+      "integrity": "sha512-f/ZeWvW/BCXbhGEf1Ujp29EASo/lk1FDnETgNKwJrsVvGZhUWCZyg3xLJjAsxfOmt8KjswHmI5EwCQcPMpOYhQ==",
+      "notice": "licenses/elkjs-LICENSE.md",
+      "sha256": "89591d4578fb1ebd91501312a3d25f021bd865a2e436641c1cf7b1bc7e3c1617"
+    }
+  ]
+}

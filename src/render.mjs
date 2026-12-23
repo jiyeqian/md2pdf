@@ -18,6 +18,7 @@ import { prepareGbBodyAudit, finalizeGbBodyAudit } from './gb-body-audit.mjs';
 import { applyGbEquations, finalizeGbEquations, GB_EQUATION_CSS } from './gb-equations.mjs';
 import { prepareGbFootnotes } from './gb-footnotes.mjs';
 import { installPagedLayout, fitMermaidDiagrams } from './paged-layout.mjs';
+import { normalizeMermaidSource, renderMermaidDiagrams, mermaidMayRequestElk } from './mermaid-diagrams.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -845,8 +846,6 @@ export async function render(src, options = {}, context = {}) {
 
   // 数学公式：检测 $...$ 或 $...$，命中则注入 MathJax（SVG 输出，零字体依赖）
   const hasMath = /\$\$|\$[^$\n]+\$/.test(rawBody);
-  // Mermaid 图：检测 \`\`\`mermaid 代码块，命中则注入 Mermaid 浏览器端渲染
-  const hasMermaid = /^[ \t]*\`\`\`mermaid\b/m.test(rawBody);
 
   // 脚注：提取 [^id]: 定义，正文 [^id] 引用替换为编号上标
   const gbNotes = profile.gbDoc ? prepareGbFootnotes(rawBody, { jjf: profile.jjfDoc }) : null;
@@ -1319,38 +1318,41 @@ export async function render(src, options = {}, context = {}) {
 
   const printableWidth = ((eff.landscape ? 297 : 210) - effMarginLeft - effMarginRight) * 96/25.4;
   const printableHeight = ((eff.landscape ? 210 : 297) - effMarginTop - effMarginBottom) * 96/25.4;
+  const mermaidBlocks = [...html.matchAll(/<pre class="mermaid">([\s\S]*?)<\/pre>/g)];
+  const hasMermaid = mermaidBlocks.length > 0;
+  // Only blocks with a configuration header or directive could request ELK.
+  // This is an asset-discovery hint; the browser's Mermaid parser decides the engine.
+  const mayUseElk = mermaidBlocks.some(([, source]) => mermaidMayRequestElk(decodeHeadingText(source)));
   const mermaidUrl = pathToFileURL(path.join(ROOT, 'vendor', 'mermaid', 'mermaid.min.js')).href;
+  const elkUrl = pathToFileURL(path.join(ROOT, 'vendor', 'mermaid-elk', 'mermaid-elk.min.js')).href;
   const mermaidScript = hasMermaid ? [
     '<script src="' + mermaidUrl + '"></script>',
+    ...(mayUseElk ? ['<script src="' + elkUrl + '"></script>'] : []),
     '<script>',
-    'window.__md2pdfMermaidReady = false;',
     'window.__md2pdfFitMermaid = ' + fitMermaidDiagrams.toString() + ';',
-    'try {',
-    // 用文档主题的 CSS 变量驱动 mermaid 配色/字体（elegant / minimal 自动适配）
-    fontPlan.checks.length ? '  var cs = getComputedStyle(document.querySelector("main") || document.body);' : '  var cs = getComputedStyle(document.documentElement);',
-    '  var v = function (n) { return (cs.getPropertyValue(n) || "").trim(); };',
-    '  mermaid.initialize({',
-    '    startOnLoad: false,',
-    '    theme: "base",',
-    // 确定性 id：避免每次渲染因随机 id 产生无意义字节差异
-    '    deterministicIds: true,',
-    '    deterministicIDSeed: "md2pdf",',
-    '    themeVariables: {',
-    '      fontFamily: v("--font-body") || "sans-serif",',
-    `      fontSize: "${profile.jjfDoc ? 12 : 15}px",`,
-    '      primaryColor: v("--tint"),',
-    '      primaryBorderColor: v("--accent"),',
-    '      primaryTextColor: v("--ink"),',
-    '      lineColor: v("--accent"),',
-    '      textColor: v("--ink"),',
-    '      clusterBkg: v("--tint"),',
-    '      clusterBorder: v("--rule"),',
-    '      edgeLabelBackground: v("--paper")',
-    '    }',
-    '  });',
-    (profile.jjfDoc || fontPlan.checks.length ? '  window.__md2pdfFontCheck.catch(function () {}).then(function () { return mermaid.run(); })' : '  mermaid.run()') + '.then(function () { ' + (profile.gbDoc ? '' : 'window.__md2pdfFitMermaid(' + printableWidth + ', ' + printableHeight + '); ') + 'window.__md2pdfMermaidReady = true; })',
-    '    .catch(function () { window.__md2pdfMermaidReady = true; });',
-    '} catch (e) { window.__md2pdfMermaidReady = true; }',
+    // Use the document theme as the site config. Per-diagram settings remain local.
+    fontPlan.checks.length
+      ? 'var cs = getComputedStyle(document.querySelector("main") || document.body);'
+      : 'var cs = getComputedStyle(document.documentElement);',
+    'var v = function (n) { return (cs.getPropertyValue(n) || "").trim(); };',
+    '(' + renderMermaidDiagrams.toString() + ')({',
+    '  startOnLoad: false,',
+    '  theme: "base",',
+    '  deterministicIds: true,',
+    '  deterministicIDSeed: "md2pdf",',
+    '  themeVariables: {',
+    '    fontFamily: v("--font-body") || "sans-serif",',
+    '    fontSize: "' + (profile.jjfDoc ? 12 : 15) + 'px",',
+    '    primaryColor: v("--tint"),',
+    '    primaryBorderColor: v("--accent"),',
+    '    primaryTextColor: v("--ink"),',
+    '    lineColor: v("--accent"),',
+    '    textColor: v("--ink"),',
+    '    clusterBkg: v("--tint"),',
+    '    clusterBorder: v("--rule"),',
+    '    edgeLabelBackground: v("--paper")',
+    '  }',
+    '}, ' + printableWidth + ', ' + printableHeight + ', ' + !profile.gbDoc + ', ' + normalizeMermaidSource.toString() + ');',
     '</script>',
   ].join('\n') : '';
 

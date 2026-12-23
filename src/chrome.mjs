@@ -199,6 +199,13 @@ export class Chrome {
       const issue = gbFontDiagnostic(fontState.result?.value);
       if (issue) throw Object.assign(new Error('未能加载字体：' + issue.fonts.join('、')), issue);
     }
+    if (opts.waitMermaid) {
+      const diagrams = await this.send('Runtime.evaluate', {
+        expression: 'window.__md2pdfMermaidFailures?.map(failure => failure.message).join(" ") || window.__md2pdfMermaidError || null',
+        returnByValue: true,
+      });
+      if (diagrams.result?.value) throw Object.assign(new Error(diagrams.result.value), {status:422});
+    }
     if (opts.webSafe || opts.requireGbFonts || opts.verifyPaged) {
       const failure = await this.send('Runtime.evaluate', { expression: 'window.__md2pdfMermaidError || window.__md2pdfPagedError || null', returnByValue: true });
       if (failure.result?.value) {
