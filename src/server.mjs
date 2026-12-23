@@ -24,8 +24,8 @@ import { createDocumentAssetCache } from '../web/platform-static/document-asset-
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMIT = 24 * 1024 * 1024;
-const assetFiles = ['vendor/mathjax/tex-svg.js', 'vendor/mermaid/mermaid.min.js', 'vendor/pagedjs/paged.polyfill.min.js'];
-const documentAssetCache = createDocumentAssetCache(4);
+const assetFiles = ['vendor/mathjax/tex-svg.js', 'vendor/mermaid/mermaid.min.js', 'vendor/mermaid-elk/mermaid-elk.min.js', 'vendor/graphviz/graphviz-worker.min.js', 'vendor/pagedjs/paged.polyfill.min.js'];
+const documentAssetCache = createDocumentAssetCache(5);
 const assetBoundary = versionInfo('node');
 const error = (status, message) => Object.assign(new Error(message), { status });
 
@@ -54,7 +54,14 @@ export async function webDocument(html, preview = false, type = 'general', signa
   };
   // Read only allowlisted assets referenced by the generated document; never resolve user URLs.
   const referenced = assetFiles.filter(file => html.includes(`src="${pathToFileURL(path.join(ROOT, file)).href}"`));
-  const scripts = await Promise.all(referenced.map(file => dataUrl(file, 'text/javascript')));
+  const scripts = (await Promise.all(referenced.map(async file => {
+    try { return await dataUrl(file, 'text/javascript'); }
+    catch (error) {
+      // Let the document diagnose missing optional engines for the specific block and continue.
+      if (!file.startsWith('vendor/mermaid-elk/') && !file.startsWith('vendor/graphviz/')) throw error;
+      return null;
+    }
+  }))).filter(Boolean);
   signal?.throwIfAborted();
   const logoFile = type === 'jjf' ? 'assets/jjf-logo.svg' : 'assets/gb-logo.svg';
   const logo = html.includes(pathToFileURL(path.join(ROOT, logoFile)).href) ? await dataUrl(logoFile, 'image/svg+xml') : [];
@@ -94,7 +101,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
   };
   const productInfo = versionInfo('node');
   const analytics = analyticsConfig();
-  const appShellCsp = pageCsp(analytics, { touchIcon });
+  const appShellCsp = pageCsp(analytics, { touchIcon, diagramWorkers:true });
   const metrics = createOperationalMetrics({ enabled: operationalMetrics ?? Boolean(publicHost), file: metricsFile });
 
   let browser, tmpRoot, closed = false, queued = 0, tail = Promise.resolve();

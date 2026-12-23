@@ -1,7 +1,7 @@
 // 在线预览（srcdoc iframe 内的分页文档）专用增强。
 //
 // enhancePreview(html, type) 接收「已内联可信资源（Paged.js/MathJax/Mermaid 均内联为
-// data: URL）、已注入 CSP、已完成错误捕获改写」的完整预览文档，返回增强后的文档。
+// data: URL）、已注入 CSP」的完整预览文档，返回增强后的文档。
 // 它只作用于 /api/render 的预览路径；PDF 路径（webDocument(rendered.html)）不经过这里。
 //
 // 为什么必须这样做：
@@ -415,10 +415,10 @@ function runtimeScript(type) {
     '  function check() {',
     '    clearTimeout(checkTimer);',
     '    if (suspended || failureSent || readySent) return;',
-    '    var failed = window.__md2pdfMermaidError || window.__md2pdfPagedError;',
+    '    var failed = window.__md2pdfMermaidError || window.__md2pdfPagedError || window.__md2pdfDotError;',
     '    if (failed) { failureSent = true; parent.postMessage({type:\'md2pdf-error\',error:\'公式、图表或分页失败\'}, \'*\'); return; }',
     '    if (initializing) return;',
-    '    if (window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false && window.__md2pdfPagedReady !== false) {',
+    '    if (window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false && window.__md2pdfPagedReady !== false && window.__md2pdfDotReady !== false) {',
     '      initializing = true;',
     '      document.fonts.ready.then(function () {',
     '        injectStyles();',
@@ -441,7 +441,7 @@ function runtimeScript(type) {
     '        }',
     '        applyPreviewMode(); fit();',
     '        addEventListener("resize", fit);',
-    '        function announceReady() { initializing = false; sendOutline(); if (!suspended && !readySent) { readySent = true; parent.postMessage({type:\'md2pdf-ready\',fonts:window.__md2pdfFontError ? window.__md2pdfFontError.fonts : []}, \'*\'); } }',
+    '        function announceReady() { initializing = false; sendOutline(); if (!suspended && !readySent) { readySent = true; parent.postMessage({type:\'md2pdf-ready\',fonts:window.__md2pdfFontError ? window.__md2pdfFontError.fonts : [],diagramFailures:[...(window.__md2pdfMermaidFailures || []), ...(window.__md2pdfDotFailures || [])].map(function(failure){ return failure.message; })}, \'*\'); } }',
     '        if (transferredState && !transferRestored) {',
     '          transferRestored = true;',
     '          requestAnimationFrame(function () {',

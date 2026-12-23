@@ -272,7 +272,7 @@ export function buildContentSourceMap(markdown, { type, referenceKeys: renderedR
         }
       } else if (token.type === 'sourceMathBlock') add('math', 'mjx-container', raw);
       else if (token.type === 'code') {
-        if (/^mermaid(?:\s|$)/i.test(token.lang || '')) add('diagram', 'pre', raw);
+        if (/^(?:mermaid|dot)(?:\s|$)/i.test(token.lang || '')) add('diagram', 'pre', raw);
         else {
           const opening = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)/.exec(raw.text);
           const body = opening ? slice(raw, opening[0].length) : raw;
@@ -285,7 +285,7 @@ export function buildContentSourceMap(markdown, { type, referenceKeys: renderedR
         const caption = token.type === 'paragraph' && /^(表|图)\s*[：:]\s*/.exec(value);
         const next = caption && tokens.slice(tokenIndex + 1).find(entry => entry.type !== 'space');
         const captionTag = caption && ((caption[1] === '表' && next?.type === 'table') ? 'caption'
-          : caption[1] === '图' && next?.type === 'code' && /^mermaid(?:\s|$)/i.test(next.lang || '') ? 'figcaption' : null);
+          : caption[1] === '图' && next?.type === 'code' && /^(?:mermaid|dot)(?:\s|$)/i.test(next.lang || '') ? 'figcaption' : null);
         if (captionTag) value = value.slice(caption[0].length).replace(/\s*\{#(?:tab|fig):[\w.-]+\}\s*/g, ' ').trim();
         const prefix = token.type === 'heading' && /^ {0,3}#{1,6}(?:[ \t]+|$)/.exec(raw.text);
         const content = project(value, prefix ? slice(raw, prefix[0].length) : raw); if (!content) continue;

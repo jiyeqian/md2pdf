@@ -27,7 +27,7 @@ function base64(text) {
   for (let i=0;i<bytes.length;i+=32768) binary += String.fromCharCode(...bytes.subarray(i,i+32768));
   return btoa(binary);
 }
-const assetDataUrls = createDocumentAssetCache(4);
+const assetDataUrls = createDocumentAssetCache(5);
 const scheduleRender = createLatestRenderScheduler();
 let assetBoundaryPromise;
 async function assetBoundary() {
@@ -57,12 +57,19 @@ async function dataUrl(url, mime, boundary, signal) {
   return result;
 }
 async function documentAssets(html, signal) {
-  const files = ['vendor/mathjax/tex-svg.js','vendor/mermaid/mermaid.min.js','vendor/pagedjs/paged.polyfill.min.js'];
+  const files = ['vendor/mathjax/tex-svg.js','vendor/mermaid/mermaid.min.js', 'vendor/mermaid-elk/mermaid-elk.min.js', 'vendor/graphviz/graphviz-worker.min.js','vendor/pagedjs/paged.polyfill.min.js'];
   const referenced = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(match => match[1]);
   const needed = files.map(file => referenced.find(src => src.endsWith('/' + file))).filter(Boolean);
   const boundary = await assetBoundary();
   signal?.throwIfAborted();
-  const scripts = await Promise.all(needed.map(async src => [src, await dataUrl(src, 'text/javascript', boundary, signal)]));
+  const scripts = (await Promise.all(needed.map(async src => {
+    try { return [src, await dataUrl(src, 'text/javascript', boundary, signal)]; }
+    catch (error) {
+      signal?.throwIfAborted();
+      if (!src.endsWith('/vendor/mermaid-elk/mermaid-elk.min.js') && !src.endsWith('/vendor/graphviz/graphviz-worker.min.js')) throw error;
+      return null;
+    }
+  }))).filter(Boolean);
   signal?.throwIfAborted();
   return { scripts };
 }

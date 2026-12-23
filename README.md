@@ -124,6 +124,38 @@ docker run -d --name md2pdf -p 127.0.0.1:3000:3000 ghcr.io/jiyeqian/md2pdf:lates
 
 浏览器草稿按访问地址保存在浏览器中；`localhost` 与 `127.0.0.1` 是不同来源，更换地址或端口前请先下载 Markdown 备份。
 
+## 图表排版
+
+Markdown 中可直接写 Mermaid 和 Graphviz DOT 图表，CLI、服务器版和静态版使用相同的图表排版逻辑。
+
+- Mermaid 默认采用 Dagre，无向连线（`---`、`-.-`）不带箭头，有向连线（`-->`、`-.->`）带箭头。
+- 复杂关系图可在 Mermaid 图块自己的 YAML 中显式设置 `config.layout: elk`（见下例）；其余图块仍使用各自的配置。
+- 需要严格同层的图可使用 `dot` 图块，以 `{ rank=same; A; B; }` 声明。已有 `dot` 围栏现在会渲染图形；若只展示 DOT 源码，请改用 `text` 围栏。
+
+````markdown
+```mermaid
+---
+config:
+  layout: elk
+---
+flowchart TB
+    A --- B
+    B --> C
+```
+
+```dot
+digraph {
+    { rank=same; A; B; }
+    A -> C
+    B -> C
+}
+```
+````
+
+引擎及资源随应用提供，无需访问第三方图表服务；静态版完成离线资源准备后可离线排版。DOT 使用本地 Worker 与系统字体进行布局，不继承文档网络字体；不允许外部文件或网络资源。每图源码不超过 32 KiB、SVG 不超过 1 MiB、边操作符不超过 500，每文档最多 24 个 DOT 图块；计算超时或输入不合法时明确提示，避免导出不完整 PDF。ELK 加载或计算失败也不会静默回退至 Dagre。
+
+更多实际可运行的中文关系图见 [图表专项示例](examples/diagrams.md)；同一人物关系的三引擎展示见 [三引擎展示样例](examples/diagrams-showcase.md)，选型、可复制语法和布局约束见 [图表布局引擎使用指南](docs/diagram-engine-guide.md)。
+
 ## OneDrive 部署配置
 
 普通使用者只需登录自己的 Microsoft 账户并授权，**无需注册微软应用**。以下设置仅由部署者完成一次。

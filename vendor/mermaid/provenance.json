@@ -1,0 +1,21 @@
+{
+  "package": "mermaid",
+  "version": "11.17.2",
+  "license": "MIT",
+  "repository": "https://github.com/mermaid-js/mermaid",
+  "registry": "https://registry.npmjs.org/mermaid/-/mermaid-11.17.2.tgz",
+  "packageIntegrity": "sha512-V6K3C8EBdEsPFZXSKMJe6ppQOENxuHARr9GvHX4hh47lAbhMRD9qf4oEK7LoaRQxULMa80/qt5gHO73aCleBBg==",
+  "asset": "package/dist/mermaid.min.js",
+  "assetSha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8",
+  "update": "bash scripts/vendor-mermaid.sh",
+  "check": "bash scripts/vendor-mermaid.sh --check",
+  "thirdPartyNotice": "THIRD-PARTY-NOTICES.md",
+  "thirdPartyLicenseSha256": {
+    "licenses/DOMPurify-APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "licenses/DOMPurify-MPL-2.0.txt": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+    "licenses/jquery-MIT.txt": "d4db9ebe6f29f5168eac45ad713f055623ac5d0dcd5ba92da23d650ae012020d",
+    "licenses/lodash-es-MIT.txt": "f71e8ed126b46346494aad5486874cd8f0aafe95092ed67d2e3cb6110f939abc",
+    "licenses/underscore-1.8.3-MIT.txt": "57c78146cd350e9c88c82d4fa0c8a5369e7a8c4ae9fa47e80fe13e13aa9ff00e"
+  },
+  "thirdPartyVerification": "SHA-256 of checked-in license files; upstream source references in THIRD-PARTY-NOTICES.md. The vendoring script checks the official Mermaid bundle and Mermaid LICENSE only."
+}
