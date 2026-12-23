@@ -41,8 +41,8 @@ async function ui(name,port){
    await ev('window.p1Events=[];void 0');
    const invalid=B.replace('H["平阳侯"]','H["平阳侯"');
    await edit('# P1-SYNTAX\n\n'+invalid+'\n\n'+tail);
-   await wait("document.querySelector('#preview').srcdoc.includes('P1-SYNTAX') && p1Events.some(e=>e.failures?.some(m=>m.includes('无法解析或渲染'))) && document.querySelector('#status').textContent.includes('Mermaid 图未加载')");
-   const syntax=await ev("p1Events.find(e=>e.failures?.some(m=>m.includes('无法解析或渲染'))).failures");
+   await wait("document.querySelector('#preview').srcdoc.includes('P1-SYNTAX') && p1Events.some(e=>e.failures?.some(m=>m.includes('源码解析失败，尚未执行布局'))) && document.querySelector('#status').textContent.includes('Mermaid 图未加载')");
+   const syntax=await ev("p1Events.find(e=>e.failures?.some(m=>m.includes('源码解析失败，尚未执行布局'))).failures");
    assert.equal(syntax.length,1);assert.match(syntax[0],/图块 1/);
    await ev('window.p1Events=[];void 0');
    let offline=false;if(name==='static'){

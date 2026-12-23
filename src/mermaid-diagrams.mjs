@@ -31,10 +31,12 @@ export function renderMermaidDiagrams(config, width, height, fit, normalizeSourc
   let active;
   let registered = false;
 
-  const reasonFor = error => {
+  const reasonFor = (error, run) => {
     // Mermaid syntax errors may print the source. Never copy diagram text or stack traces
     // into the Message Center/CLI; app-owned diagnostics are already specific.
-    return error?.md2pdfReason || 'Mermaid 无法解析或渲染此图。';
+    if (error?.md2pdfReason) return error.md2pdfReason;
+    if (run.stage === 'parse') return '源码解析失败，尚未执行布局。';
+    return run.requested === 'dagre' ? 'Dagre 布局或渲染失败。' : 'Mermaid 无法完成此图的渲染。';
   };
   const problem = reason => Object.assign(new Error(reason), { md2pdfReason: reason });
   const withTimeout = async (operation, reason) => {
@@ -84,9 +86,10 @@ export function renderMermaidDiagrams(config, width, height, fit, normalizeSourc
   }
 
   function fail(node, run, error) {
-    const reason = reasonFor(error);
+    const reason = reasonFor(error, run);
     const requested = run.requested;
-    const message = 'Mermaid 图块 ' + run.index + '：请求 ' + (requested === 'elk' ? 'ELK（elk）' : requested) + ' 布局，未生成图表。' + reason;
+    const detail = requested ? '请求 ' + (requested === 'elk' ? 'ELK（elk）' : 'Dagre（dagre）') + ' 布局，未生成图表。' : '';
+    const message = 'Mermaid 图块 ' + run.index + '：' + detail + reason;
     failures.push({ index:run.index, requested, reason, message });
     node.setAttribute('data-md2pdf-mermaid-failure', '');
     node.textContent = message;
@@ -100,15 +103,17 @@ export function renderMermaidDiagrams(config, width, height, fit, normalizeSourc
 
     // Mermaid's site config during render is shared; one diagram at a time.
     for (const [i, node] of nodes.entries()) {
-      const run = { index:i + 1, requested:'dagre', elkCompleted:false };
+      const run = { index:i + 1, requested:null, stage:'loading', elkCompleted:false };
       active = run;
       try {
         if (!mermaid) throw problem('无法加载本地 Mermaid 渲染资源。');
         const source = normalizeSource(node.textContent);
         // Use Mermaid's real per-graph YAML/directive parser, not a layout text match.
+        run.stage = 'parse';
         const parsed = await mermaid.parse(source);
-        if (parsed.config?.layout === 'elk') {
-          run.requested = 'elk';
+        run.requested = parsed.config?.layout === 'elk' ? 'elk' : 'dagre';
+        run.stage = 'render';
+        if (run.requested === 'elk') {
           registerElk(mermaid);
         }
         // A stable ID per block prevents marker/label IDs colliding across graphs.

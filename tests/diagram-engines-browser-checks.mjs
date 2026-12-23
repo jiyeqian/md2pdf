@@ -102,7 +102,7 @@ try{
    try{await c.printHtml(html,{waitPaged:true,waitMermaid:true,webSafe:true});}catch(e){printError=e.message;}
    const s=await snapshot(),hits=probe.take(label);results[label]={...s,engineHits:hits,printError};
    await writeFile(join(out,label+'.json'),JSON.stringify(results[label],null,2));
-   assert.equal(s.failures.length,1);assert.match(s.failures[0].reason,/解析/);assert.equal(s.failures[0].index,1);
+   assert.equal(s.failures.length,1);assert.match(s.failures[0].reason,/源码解析失败.*尚未执行布局/);assert.equal(s.failures[0].requested,null);assert.doesNotMatch(s.failures[0].message,/Dagre|dagre|ELK|elk/);assert.equal(s.failures[0].index,1);
    assert.equal(s.blocks.length,2);assert.equal(s.blocks[0].nodes,0);assert.equal(s.blocks[1].nodes,2);assert.ok(s.blocks[1].text.includes('SURVIVED'));
    assert.deepEqual(hits.map(h=>h.engine),['dagre']);assert.equal(s.ready,true);assert.equal(s.paged,true);
  }
