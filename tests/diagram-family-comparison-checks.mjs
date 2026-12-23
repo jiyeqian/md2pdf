@@ -46,7 +46,10 @@ function inspect(mode){
    const pointsTo=marker&&[...s.querySelectorAll('marker')].some(m=>m.id===marker&&m.querySelector('path,polygon'))?b:null;
    return {from:a,to:b,label:label?.textContent.trim(),arrowTarget:pointsTo,dashed:getComputedStyle(path).strokeDasharray.split(/[, ]+/).some(v=>parseFloat(v)>0),labelBounds:label&&box(label),painted:isPainted(path)&&path.getTotalLength()>0&&isPainted(label)};
  });
- const bounds=rect(s),outer=rect(pre);return {nodes,edges,viewBox:[v.x,v.y,v.width,v.height],bounds,gutters:[bounds.x-outer.x,outer.x+outer.width-bounds.x-bounds.width],layouts:window.__md2pdfMermaidLayouts||[],failures:[...(window.__md2pdfMermaidFailures||[]),...(window.__md2pdfDotFailures||[])]};
+ const bounds=rect(s),outer=rect(pre),ink=s.getBBox();
+ const bbox=[ink.x,ink.y,ink.width,ink.height],bboxCenterDeltaSvgUnits=[ink.x+ink.width/2-v.x-v.width/2,ink.y+ink.height/2-v.y-v.height/2];
+ const outerCenterErrorCssPx=Math.abs(bounds.x+bounds.width/2-outer.x-outer.width/2);
+ return {nodes,edges,viewBox:[v.x,v.y,v.width,v.height],bbox,bboxCenterDeltaSvgUnits,outerCenterErrorCssPx,bounds,gutters:[bounds.x-outer.x,outer.x+outer.width-bounds.x-bounds.width],layouts:window.__md2pdfMermaidLayouts||[],failures:[...(window.__md2pdfMermaidFailures||[]),...(window.__md2pdfDotFailures||[])]};
 }
 function verify(mode,state){
  assert.deepEqual(state.nodes.map(n=>n.id).sort(),Object.keys(names).sort());assert.equal(state.edges.length,11);assert.deepEqual(state.failures,[]);

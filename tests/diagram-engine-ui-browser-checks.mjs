@@ -37,16 +37,25 @@ async function ui(name,port){
    await edit('# P1-FAIL\n\n'+B+'\n\n'+tail);await wait("p1Events.some(e=>e.mode==='fail')&&p1Events.some(e=>e.failures?.some(m=>m.includes('ELK')))&&document.querySelector('#status')?.textContent.includes('Mermaid 图未加载')");
    const failure=await ev("({status:document.querySelector('#status').textContent,level:document.querySelector('#status').dataset.level,history:window.p1History,details:p1Events.find(e=>e.failures?.length)?.failures})");assert.match(failure.details[0],/图块 1.*ELK.*未生成/);assert.equal(failure.level,'warning');assert.ok(failure.history.some(e=>e.level==='warning'),'Message Center must receive the warning');
    await writeFile(join(out,name+'-failure-ui.png'),Buffer.from((await c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+   // Malformed ordinary source, not an injected module fault. Preserve the good following graph.
+   await ev('window.p1Events=[];void 0');
+   const invalid=B.replace('H["平阳侯"]','H["平阳侯"');
+   await edit('# P1-SYNTAX\n\n'+invalid+'\n\n'+tail);
+   await wait("document.querySelector('#preview').srcdoc.includes('P1-SYNTAX') && p1Events.some(e=>e.failures?.some(m=>m.includes('无法解析或渲染'))) && document.querySelector('#status').textContent.includes('Mermaid 图未加载')");
+   const syntax=await ev("p1Events.find(e=>e.failures?.some(m=>m.includes('无法解析或渲染'))).failures");
+   assert.equal(syntax.length,1);assert.match(syntax[0],/图块 1/);
+   await ev('window.p1Events=[];void 0');
    let offline=false;if(name==='static'){
      await wait('window.p1Offline===true',65);await c.send('Network.enable');
      // Complete bundle already cached on localhost. Disable *all* network, including that host.
      await c.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});offline=true;
    }
    await edit('# P1-RECOVERY\n\n'+B);await wait("document.querySelector('#preview').srcdoc.includes('P1-RECOVERY')&&window.__MD2PDF_PREVIEW_READY__&&document.querySelector('#status')?.textContent.includes('预览排版完成')");
+   await wait("p1Events.some(e=>e.type==='md2pdf-ready' && e.failures?.length===0)");
    const recovery=await ev("document.querySelector('#status').textContent");
    await writeFile(join(out,name+'-recovery-ui.png'),Buffer.from((await c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
    assert.deepEqual(blocked,[],'External network request attempted by actual app');
-   return {delayedActualELK:true,latestEditorAndPreviewPreserved:true,failure,recovery,staticOffline:offline,externalRequests:blocked};
+   return {delayedActualELK:true,latestEditorAndPreviewPreserved:true,failure,syntax,recovery,staticOffline:offline,externalRequests:blocked};
  }finally{await c.stop();}
 }
 try{

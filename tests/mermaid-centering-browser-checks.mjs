@@ -30,7 +30,7 @@ function geometry() {
   const pre = scope.querySelector('main pre.mermaid');
   const svg = pre?.querySelector(':scope > svg');
   if (!svg) return null;
-  const view = svg.viewBox.baseVal;
+  const view = svg.viewBox.baseVal, ink = svg.getBBox();
   const a = pre.getBoundingClientRect(), b = svg.getBoundingClientRect();
   const shapes = [...svg.querySelectorAll('g.node, g.edgePaths path, g.edgeLabel, g.cluster')]
     .map(el => el.getBoundingClientRect()).filter(r => r.width || r.height);
@@ -39,6 +39,9 @@ function geometry() {
   return {
     preWidth:a.width, svgWidth:b.width, svgHeight:b.height, viewBox:[view.x,view.y,view.width,view.height],
     outer:[b.left-a.left,a.right-b.right], content:[left-b.left,b.right-right],
+    bbox:[ink.x,ink.y,ink.width,ink.height],
+    outerCenterErrorCssPx:Math.abs((b.left+b.right-a.left-a.right)/2),
+    bboxCenterDeltaSvgUnits:[ink.x+ink.width/2-view.x-view.width/2,ink.y+ink.height/2-view.y-view.height/2],
     fitted:svg.hasAttribute('data-md2pdf-mermaid-fitted'),
     layout:pre.getAttribute('data-md2pdf-mermaid-layout') || 'dagre',
     nodes:svg.querySelectorAll('g.node').length, edges:edges.length,

@@ -37,7 +37,7 @@ async function printTest(label,doc,expected,{raw=false,shouldFail=false,mixed=fa
    let bytes;if(raw){await writeFile(filename,doc);bytes=await c.print(filename,opts);}else bytes=await c.printHtml(doc,opts);
    if(!shouldFail)await writeFile(join(out,label+'.pdf'),bytes);
  }catch(e){error=String(e.message);if(!shouldFail)throw e;}
- const s=await snapshot(),hits=probe.take();results[label]={...s,engineHits:hits,error};await writeFile(join(out,label+'.json'),JSON.stringify(results[label],null,2));
+ const s=await snapshot(),hits=probe.take(label);results[label]={...s,engineHits:hits,error};await writeFile(join(out,label+'.json'),JSON.stringify(results[label],null,2));
  if(shouldFail){
    assert.equal(s.failures.length,1,JSON.stringify(s));const f=s.failures[0];assert.equal(f.index,1);assert.match(f.requested,/elk/i);assert.match(f.message,/elk/i);assert.ok(f.reason?.length);
    assert.equal(s.blocks.length,2);assert.ok(s.blocks[0].error!==null);assert.ok(s.blocks[0].message.includes('ELK')||s.blocks[0].message.includes('elk'));
@@ -93,6 +93,18 @@ try{
    const html=kind==='server'?(await(await post('api/render',failDoc)).json()).html:await builtStatic(failDoc);
    await printTest(kind+'-'+mode+'-failure',injectFailure(html,mode),'none',{shouldFail:true});
    const s=results[kind+'-'+mode+'-failure'];assert.ok(s.probe.includes(mode),'Fault injection must reach the real loader/renderer boundary');
+ }
+ // A real syntax error occurs before selecting a layout. Only the second valid graph may invoke a core.
+ const brokenSource=variants.elk.replace('H["平阳侯"]','H["平阳侯"')+'\n\n'+tail;
+ for(const kind of ['server','static']){
+   const html=kind==='server'?(await(await post('api/render',brokenSource)).json()).html:await builtStatic(brokenSource);
+   const label=kind+'-syntax-next';let printError;
+   try{await c.printHtml(html,{waitPaged:true,waitMermaid:true,webSafe:true});}catch(e){printError=e.message;}
+   const s=await snapshot(),hits=probe.take(label);results[label]={...s,engineHits:hits,printError};
+   await writeFile(join(out,label+'.json'),JSON.stringify(results[label],null,2));
+   assert.equal(s.failures.length,1);assert.match(s.failures[0].reason,/解析/);assert.equal(s.failures[0].index,1);
+   assert.equal(s.blocks.length,2);assert.equal(s.blocks[0].nodes,0);assert.equal(s.blocks[1].nodes,2);assert.ok(s.blocks[1].text.includes('SURVIVED'));
+   assert.deepEqual(hits.map(h=>h.engine),['dagre']);assert.equal(s.ready,true);assert.equal(s.paged,true);
  }
  // Check the actual CLI with an unavailable local loader in an isolated runtime tree.
  const clone=join(tmp,'cli-failure');await mkdir(clone);for(const path of ['package.json','src','assets','vendor','web','templates'])await cp(path,join(clone,path),{recursive:true});
