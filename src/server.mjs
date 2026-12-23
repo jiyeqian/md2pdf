@@ -24,8 +24,8 @@ import { createDocumentAssetCache } from '../web/platform-static/document-asset-
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMIT = 24 * 1024 * 1024;
-const assetFiles = ['vendor/mathjax/tex-svg.js', 'vendor/mermaid/mermaid.min.js', 'vendor/mermaid-elk/mermaid-elk.min.js', 'vendor/pagedjs/paged.polyfill.min.js'];
-const documentAssetCache = createDocumentAssetCache(4);
+const assetFiles = ['vendor/mathjax/tex-svg.js', 'vendor/mermaid/mermaid.min.js', 'vendor/mermaid-elk/mermaid-elk.min.js', 'vendor/graphviz/graphviz-worker.min.js', 'vendor/pagedjs/paged.polyfill.min.js'];
+const documentAssetCache = createDocumentAssetCache(5);
 const assetBoundary = versionInfo('node');
 const error = (status, message) => Object.assign(new Error(message), { status });
 
@@ -57,8 +57,8 @@ export async function webDocument(html, preview = false, type = 'general', signa
   const scripts = (await Promise.all(referenced.map(async file => {
     try { return await dataUrl(file, 'text/javascript'); }
     catch (error) {
-      // Let the document diagnose missing ELK for the specific block and continue.
-      if (!file.startsWith('vendor/mermaid-elk/')) throw error;
+      // Let the document diagnose missing optional engines for the specific block and continue.
+      if (!file.startsWith('vendor/mermaid-elk/') && !file.startsWith('vendor/graphviz/')) throw error;
       return null;
     }
   }))).filter(Boolean);
@@ -101,7 +101,7 @@ export function createApp({ chromeFactory = (bin, dir) => new Chrome(bin, dir, {
   };
   const productInfo = versionInfo('node');
   const analytics = analyticsConfig();
-  const appShellCsp = pageCsp(analytics, { touchIcon });
+  const appShellCsp = pageCsp(analytics, { touchIcon, diagramWorkers:true });
   const metrics = createOperationalMetrics({ enabled: operationalMetrics ?? Boolean(publicHost), file: metricsFile });
 
   let browser, tmpRoot, closed = false, queued = 0, tail = Promise.resolve();

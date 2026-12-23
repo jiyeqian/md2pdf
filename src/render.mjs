@@ -193,11 +193,11 @@ function numberFloats(html, gb = false, jjf = false) {
   const refs = new Map();
   let figN = 0, tabN = 0;
 
-  // 图：(a) 图片/SVG（alt 里带 {#fig:x}）或 (b) 「图：题注」+ mermaid 代码块；统一编号
-  const figRe = /(<p>\s*<img\b[^>]*>\s*<\/p>)|(<p>\s*图\s*[：:]\s*[\s\S]*?<\/p>\s*<pre><code class="language-mermaid">[\s\S]*?<\/code><\/pre>)/g;
+  // 图：(a) 图片/SVG（alt 里带 {#fig:x}）或 (b) 「图：题注」+ Mermaid/DOT 代码块；统一编号
+  const figRe = /(<p>\s*<img\b[^>]*>\s*<\/p>)|(<p>\s*图\s*[：:]\s*(?:(?!<\/p>)[\s\S])*<\/p>\s*<pre><code class="language-(?:mermaid|dot)">[\s\S]*?<\/code><\/pre>)/g;
   html = html.replace(figRe, (m, image, diagram, offset, source) => {
     let caption = '', label = '', body = '';
-    if (m.indexOf('<img') >= 0) {
+    if (image) {
       let tag = /<img\b[^>]*>/.exec(m)[0];
       const altM = /\balt="([^"]*)"/.exec(tag);
       caption = altM ? altM[1] : '';
@@ -213,8 +213,8 @@ function numberFloats(html, gb = false, jjf = false) {
       caption = capM ? capM[1] : '';
       const labM = /\s*\{#(fig:[\w.-]+)\}\s*/.exec(caption);
       if (labM) { label = labM[1]; caption = caption.replace(labM[0], ' ').trim(); }
-      const codeM = /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/.exec(m);
-      body = '<pre class="mermaid">' + (codeM ? codeM[1] : '') + '</pre>';
+      const codeM = /<pre><code class="language-(mermaid|dot)">([\s\S]*?)<\/code><\/pre>/.exec(m);
+      body = '<pre class="' + codeM[1] + '">' + codeM[2] + '</pre>';
     }
     figN++;
     const display = floatNumber('fig', offset, source, figN);
@@ -1084,8 +1084,8 @@ export async function render(src, options = {}, context = {}) {
     ? { html, refs: new Map() }
     : numberFloats(html, profile.gbDoc, profile.jjfDoc);
   html = floats.html;
-  // Bare Mermaid fences and captioned figures share the same rendering in CLI and Web.
-  html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, '<pre class="mermaid">$1</pre>');
+  // Bare diagram fences and captioned figures share the same rendering in CLI and Web.
+  html = html.replace(/<pre><code class="language-(mermaid|dot)">([\s\S]*?)<\/code><\/pre>/g, '<pre class="$1">$2</pre>');
 
   const restoreReferences = html => html.replace(/\u0002REF(\d+)\u0002/g, (m, i) => {
     const key = refStore[+i], info = floats.refs.get(key);
@@ -1329,7 +1329,6 @@ export async function render(src, options = {}, context = {}) {
     '<script src="' + mermaidUrl + '"></script>',
     ...(mayUseElk ? ['<script src="' + elkUrl + '"></script>'] : []),
     '<script>',
-    'window.__md2pdfFitMermaid = ' + fitMermaidDiagrams.toString() + ';',
     // Use the document theme as the site config. Per-diagram settings remain local.
     fontPlan.checks.length
       ? 'var cs = getComputedStyle(document.querySelector("main") || document.body);'
@@ -1354,6 +1353,26 @@ export async function render(src, options = {}, context = {}) {
     '  }',
     '}, ' + printableWidth + ', ' + printableHeight + ', ' + !profile.gbDoc + ', ' + normalizeMermaidSource.toString() + ');',
     '</script>',
+  ].join('\n') : '';
+
+  const hasDot = html.includes('<pre class="dot">');
+  const dotUrl = pathToFileURL(path.join(ROOT, 'vendor', 'graphviz', 'graphviz-worker.min.js')).href;
+  let dotScript = '';
+  if (hasDot) {
+    const { renderDotDiagrams, sanitizeDotSvg, validateDotSource } = await import('./dot-diagrams.mjs');
+    throwIfAborted();
+    dotScript = [
+      '<script src="' + dotUrl + '"></script>',
+      '<script>',
+      '(' + renderDotDiagrams.toString() + ')(' + printableWidth + ', ' + printableHeight + ', ' + !profile.gbDoc + ',',
+      validateDotSource.toString() + ',',
+      sanitizeDotSvg.toString() + ');',
+      '</script>',
+    ].join('\n');
+  }
+  const diagramScript = hasMermaid || hasDot ? [
+    '<script>window.__md2pdfFitMermaid = ' + fitMermaidDiagrams.toString() + ';</script>',
+    mermaidScript, dotScript,
   ].join('\n') : '';
 
   const mathUrl = pathToFileURL(path.join(ROOT, 'vendor', 'mathjax', 'tex-svg.js')).href;
@@ -1391,7 +1410,7 @@ export async function render(src, options = {}, context = {}) {
     '(function () {',
     '  function finishPaged() { window.__md2pdfPagedReady = true; window.dispatchEvent(new Event("md2pdf-pagination-settled")); }',
     '  function depsReady() {',
-    '    return window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false' + (profile.jjfDoc ? ' && window.__md2pdfFontsReady !== false' : '') + ';',
+    '    return window.__md2pdfMathReady !== false && window.__md2pdfMermaidReady !== false && window.__md2pdfDotReady !== false' + (profile.jjfDoc ? ' && window.__md2pdfFontsReady !== false' : '') + ';',
     '  }',
     '  function run() {',
     '    if (!depsReady()) { setTimeout(run, 50); return; }',
@@ -1450,7 +1469,7 @@ export async function render(src, options = {}, context = {}) {
     '{{COVER}}': coverHtml,
     '{{AUTHORS}}': authorsHtml,
     '{{MATHJAX}}': fontScript + mathScript,
-    '{{MERMAID}}': mermaidScript,
+    '{{MERMAID}}': diagramScript,
     '{{PAGEDJS}}': pagedScript,
     '{{HEAD_META}}': headMeta,
   });
@@ -1514,6 +1533,6 @@ export async function render(src, options = {}, context = {}) {
     referenceTargets: Object.fromEntries([...floats.refs].map(([key, value]) => [key, value.id])),
     referenceKeys: orderedFootnotes.map(footnote => footnote.id),
     printOptions: { ...(profile.gbDoc && !profile.jjfDoc ? {requireGbFonts:true} : {}), ...(fontChecks.length ? {requireFonts:true,waitFonts:true} : {}), footer: usePaged ? false : eff.footer !== false, footerTemplate, header: usePaged ? false : !!showHeader, headerTemplate,
-      landscape: eff.landscape, outline: eff.outline !== false, waitMath: hasMath, waitMermaid: hasMermaid, waitPaged: usePaged,
+      landscape: eff.landscape, outline: eff.outline !== false, waitMath: hasMath, waitMermaid: hasMermaid, waitDot:hasDot, waitPaged: usePaged,
       ...(profile.jjfDoc ? { verifyPaged: true } : {}) } };
 }

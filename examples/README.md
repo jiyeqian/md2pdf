@@ -46,6 +46,10 @@ frontmatter 含「标准号」自动识别。自动生成封面（GB 标志、�
 不要单独编辑；`../templates/gb.md` 保持空白起稿骨架。版式与验收见
 [全面范例说明](../docs/gb-comprehensive-example.md)及[写法约定](../docs/gb-template.md)。
 
+### diagrams.md —— 图表专项示例
+
+[图表专项示例](diagrams.md) 独立展示默认 Mermaid、显式 ELK 和 Graphviz DOT 的中文关系图与严格同层布局。不新增文档类型或起稿模板，可使用 CLI 直接生成 PDF，亦可在服务器版和静态版打开验证。
+
 ## 如何起步
 
 1. 从 ../templates/ 复制对应类型的模板；

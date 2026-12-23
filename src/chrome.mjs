@@ -177,6 +177,7 @@ export class Chrome {
     if (opts.waitFonts) waits.push('window.__md2pdfFontsReady === true');
     if (opts.waitMath) waits.push('window.__md2pdfMathReady === true');
     if (opts.waitMermaid) waits.push('window.__md2pdfMermaidReady === true');
+    if (opts.waitDot) waits.push('window.__md2pdfDotReady === true');
     // Paged.js 分页完成（GB 专用）：必须在公式/图表之后，否则页框尺寸不对
     if (opts.waitPaged) waits.push('window.__md2pdfPagedReady === true');
     if (waits.length) {
@@ -199,9 +200,9 @@ export class Chrome {
       const issue = gbFontDiagnostic(fontState.result?.value);
       if (issue) throw Object.assign(new Error('未能加载字体：' + issue.fonts.join('、')), issue);
     }
-    if (opts.waitMermaid) {
+    if (opts.waitMermaid || opts.waitDot) {
       const diagrams = await this.send('Runtime.evaluate', {
-        expression: 'window.__md2pdfMermaidFailures?.map(failure => failure.message).join(" ") || window.__md2pdfMermaidError || null',
+        expression: '[...(window.__md2pdfMermaidFailures || []), ...(window.__md2pdfDotFailures || [])].map(failure => failure.message).join(" ") || window.__md2pdfMermaidError || window.__md2pdfDotError || null',
         returnByValue: true,
       });
       if (diagrams.result?.value) throw Object.assign(new Error(diagrams.result.value), {status:422});

@@ -1275,7 +1275,9 @@ function completePreview(data) {
     const diagramFailures = Array.isArray(data.diagramFailures)
       ? data.diagramFailures.filter(message => typeof message === 'string') : [];
     if (diagramFailures.length) {
-      setStatus('Mermaid 图未加载。', false, previewRun(), {
+      const warning = diagramFailures.every(message => message.startsWith('Mermaid ')) ? 'Mermaid 图未加载。'
+        : diagramFailures.every(message => message.startsWith('DOT ')) ? 'DOT 图未加载。' : '图表未加载。';
+      setStatus(warning, false, previewRun(), {
         level:'warning', detailsText:[...diagramFailures, resetDetails].filter(Boolean).join(' '),
       });
     } else setStatus('预览排版完成。', false, previewRun(), {detailsText:resetDetails});

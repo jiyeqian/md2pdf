@@ -1,0 +1,23 @@
+{
+  "package": "@hpcc-js/wasm-graphviz",
+  "version": "1.32.1",
+  "license": "Apache-2.0",
+  "graphvizVersion": "16.1.2",
+  "source": "https://registry.npmjs.org/@hpcc-js/wasm-graphviz/-/wasm-graphviz-1.32.1.tgz",
+  "integrity": "sha512-n3PfxUOhPbk1SDDuw1iMqI1+99B2AsYcn5i5kWJkvLgmEdjm00oe85pBQNr/7BlZQAaVBoeynuaUGD3+s2NVVg==",
+  "repository": "git+https://github.com/hpcc-systems/hpcc-js-wasm.git",
+  "revision": "47cd72b012602001964fdbf8347ce3a84be4342a",
+  "upstreamAsset": "dist/index.js",
+  "upstreamAssetSha256": "8ad8ee12a2e568153e49a030469f157f9a5f88cf56ee29be3fe6ae246bd523fc",
+  "buildTool": "esbuild",
+  "buildToolVersion": "0.25.4",
+  "lockSha256": "572843610b424a25dea8394fe36bd0e3f157e55b01d05b22d6915e8ba6e30de1",
+  "recipe": "scripts/build-graphviz.mjs",
+  "asset": "graphviz-worker.min.js",
+  "bytes": 839403,
+  "sha256": "296f2854b1d627d503e387a1c35a5f6c649be99eb1a08c25fb29ce399b0ddb51",
+  "notices": {
+    "LICENSE": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+    "THIRD-PARTY-NOTICES.txt": "d62e03f9bad334f858ef301ee2b51c708dcd786eecd0929a6732b1bccbbf50e1"
+  }
+}

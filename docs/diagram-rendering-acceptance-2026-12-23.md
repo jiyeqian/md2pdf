@@ -36,3 +36,70 @@
 实际 ELK 包原始 1,609,152 B，默认 B 不嵌入此包；内嵌 HTML 增量含编码及脚本，不等于缓存或传输体积。证据目录同上 `p1-before`、`p1-after`（matrix.json, workbenches.json, benchmark.json, dagre-elk-pdf.jpg, CLI/PDF/截图）、`p1-independent`（directives.json, late.json）。复跑命令：`node tests/diagram-engines-browser-checks.mjs`、`node tests/diagram-engine-ui-browser-checks.mjs`、`node tests/diagram-first-chart-benchmark.mjs`、`node tests/diagram-semantics-browser-checks.mjs`。
 
 模型：GPT-6.2 Sol high（复杂共用渲染实现）、GPT-6.2 Astra high（真实引擎与双 Web 验证）、GPT-6 Astra high（独立审查，33 份许可证 hash、init 优先级和真实迟到超时）。
+
+## P2 · Graphviz DOT（最终验收）
+
+- [x] 基线 P1 `b68d46f`：同一 C 的 `dot` 围栏只是高亮源码，PDF 含 `digraph Family`，没有关系图 SVG。保留原始 PDF、截图与红断言。
+- [x] 本地选择 `@hpcc-js/wasm-graphviz@1.32.1`（实际 Graphviz 16.1.2）。对比 Viz 与 HPCC 的真实浏览器中文布局，两者都满足同排约束；HPCC 标签间实际横向分离 13.33 CSSpx，Viz 3.34 CSSpx；不是以截图像素作为唯一依据。固定 package-lock、Apache-2.0 封装与完整原生第三方 NOTICE；`node scripts/build-graphviz.mjs --check` 重建资源 byte-identical。单文件 Worker 839,403 B，SHA256 `296f2854b1d627d503e387a1c35a5f6c649be99eb1a08c25fb29ce399b0ddb51`。普通文档与嵌套示例不加载 Graphviz 执行资源；静态离线预热时缓存资源是另一回事。
+- [x] 图形采用 Graphviz dot 布局，复用既有题注、图号、交叉引用、缩放和分页。真实 Web 混排早期发现来源映射漏认 DOT，导致题注被当作普通段落；补齐与 Mermaid 一致的图块、题注、定位逻辑。最终真实 C PDF 目视确认长弧不再穿过“姐弟”“母亲”文字。保留原始边路径、箭头及文本坐标，以同背景安全矢量标签底板避免遮字；只移动已有可选文字，不复制、不改 Graphviz 路由。
+- [x] 保护输入：单图源码 32 KiB、输出 SVG 1 MiB、500 个边操作符、24 图块及 14s 文档计算预算；每图独立 Worker 5s 硬终止（包含初始化）。拒绝外部文件、URL 及危险属性；SVG 通过 DOM 白名单重建，移除脚本、事件、foreignObject，内部局部引用改名隔离。真实延迟 Worker 实测超时后被 terminate，下一图实际启用新 Worker 成功，不是伪造超时结果。错误、超时、输入超限均报告失败，不输出貌似正常的不完整 PDF。真实 server 工作台初次失败源于 srcdoc 继承外壳 CSP：基线 `worker-src blob` 被拒，仅允许 Blob 仍不成功，再允许 WebAssembly 编译才成功；仅 server 编辑器 shell 增加 `worker-src 'self' blob:` 与 `wasm-unsafe-eval`，不增加通用 `unsafe-eval`、不放开 `allow-same-origin` 或文档联网。普通文档没有新增 Graphviz Blob/WASM 权限，DOT 文档本身仍 `connect-src 'none'`、仅 `worker-src blob:`。回调策略原样、真实静态外壳未加额外策略。`node --test tests/dot-csp-checks.mjs` 2/2；CDP 三组对照与原生 Web 双端冷启动、静态全断网修复证据均留存。
+- [x] 严格同排：C 父母同排、三子女同排、父母在上；同一 SVG 坐标系 y 误差不超过 1，4 有向、3 无向，关系文字、五个中文节点及末尾正文保全；实际 PDF 矢量文字可选。最终真实 C y 为父母约 22，三子女约 136.80；两排内部 y 差小于 1。13 组 DOT 矩阵覆盖 CLI HTML、实际 server/static preview、打印、混排、普通代码与嵌套围栏、失败与恢复；隔离 Chrome 真实 Worker 延迟 5186ms 后 terminate，后图成功。两版真实编辑器首次成功、警告进入消息中心、修正后恢复；静态版预热后含 localhost 的网络全部关闭仍成功，观察到的外部请求 0。
+- [x] README、示例导览及 `examples/diagrams.md`：默认 Dagre、显式 ELK 与严格同排 DOT 的用法；已有 DOT 围栏会渲染，展示源码用 text 围栏或外层更长围栏。公开示例实际 CLI PDF 3 页；C 单图 PDF 1 页。
+- [x] 共同验收：全量 Web 491/455/36，与 main 基线失败的文件、用例、首错及重数一致；不掩盖 36 既有失败。项目 validate、三端一致性通过。最终 P0 真实 Chrome/CLI/静态 PDF 回归与 P1 18 组引擎矩阵再次通过；真实 ELK 快速编辑时旧结果不覆盖新稿、警告和恢复、全离线通过。来源映射、预览、分页及资源相关定向单测 46/46；新增 CSP 2/2，SVG 安全边界通过。
+
+### P2 资源及首图成本
+
+| 输入 | P1 中 HTML / 冷启 | P2 中 HTML / 冷启 | P2 两次复绘 |
+|---|---:|---:|---:|
+| 普通文档（DOM-ready） | 693,845 B / 12.8ms | 694,259 B / 12.5ms | 5.8 / 5.8ms |
+| C（P1 仅源码 DOM-ready，P2 实际 DOT-ready） | 695,459 B / 13.9ms | 1,830,618 B / 113.4ms | 57.6 / 58.6ms |
+
+单次冷启及两次复绘均使用真实独立 Chrome 配置，测页面头部解析到实际图就绪（普通文档为 DOM-ready）；不含网络、PDF 及后续分页，不是统计 SLA。P1 的 C 未生成图，不能将 13.9ms 与 113.4ms 作为同等任务的性能回归。Graphviz 原始资源 839,403 B，gzip 650,559 B，使用 DOT 的 HTML 增量包括编码及控制逻辑。
+
+### 复验和证据
+
+本轮全部证据存于 MBP16 `~/Workspace/md2pdf-worktrees/diagrams/output/diagram-evidence-20261223/`（Git 忽略的本地验收证据，产品代码、夹具与测试可从 Git 复跑）。
+
+- `p2-before/`：原 C 的 c.png/c.pdf 与红测、baseline.json、dot-benchmark.json。
+- `p2-after/`：dot-matrix.json、dot-workbenches.json、dot-benchmark.json、hard-timeout-next.json、full.log、security.log、ui.log、p0-regression/、p1-regression/；C 的 cli-c.pdf、server-download.pdf、static-print-c.pdf、各入口 SVG/PNG；公开示例 cli-public-example.pdf；混排 cli-mixed.pdf/server-preview-mixed.pdf/static-preview-mixed.pdf。
+- `p2-after/edge-label-before-after.jpg`：同一 C 修复前后关系线遮字的 PDF 光栅对照；`p2-after/before-fixes/`：中间候选错误；`p2-after/pagination-control/`：P1/P2 等尺寸普通图片对照，末页版权行既有行为。
+- `p2-research/`：原生选型、SVG 安全及图形截图，final-independent-review.json、final-security-report.json、final-csp-review.json。
+- `p2-final-regression/`：web-main-baseline.tap、web-shell-final.tap、web-comparison.json（36 项失败逐条记录）、consistency-shell.log、validate-shell.log、csp-proof.json、csp-test.log。
+
+复跑：
+
+```sh
+cd ~/Workspace/md2pdf-worktrees/diagrams
+bash scripts/vendor-mermaid.sh --check
+node scripts/build-mermaid-elk.mjs --check
+node scripts/build-graphviz.mjs --check
+node tests/diagram-semantics-browser-checks.mjs
+node tests/diagram-engines-browser-checks.mjs
+node tests/diagram-engine-ui-browser-checks.mjs
+node tests/dot-diagrams-browser-checks.mjs
+node tests/dot-workbenches-browser-checks.mjs
+node tests/dot-svg-boundary-checks.mjs
+node --test tests/dot-csp-checks.mjs
+node tests/dot-first-chart-benchmark.mjs
+npm run check:consistency
+npm run validate
+npm run test:web
+```
+
+P2 模型：GPT-6.2 Sol high（实现与修复），GPT-6.2 Astra high（实际页面/PDF、回归与性能），GPT-6 Astra high（独立安全、算法、真实超时及视觉复审）。未调用付费模型或私人稿件。实际覆盖 Chrome，不把结果外推为 Safari/iOS 真机已通过；Graphviz Worker 的系统字体度量不等同文档下载字体。混排实测因项目原有 colophon 产生仅版权行与时间戳的第 4 页：P2 C 图实测高 211.984 CSSpx；P1 与 P2 使用等尺寸普通图片（445.328×212.156 CSSpx，高度相差约 0.172px）作为控制，真实 PDF 都为 4 页并且正文同位置于第 3 页结束，证明这是已有分页边界，不归因于 DOT，不为该任务改共用分页。无正文丢失；这不等于宣称所有文档绝不出现版权独占页。
+
+### 最终四入口验收
+
+| 验收项 | Web 预览 | 静态站 | CLI | PDF |
+|---|---|---|---|---|
+| A 连线方向和虚实 | 通过，p0-regression/server-workbench.png | 通过，p0-regression/static-preview.png | 通过，p0-regression/cli.pdf | 通过，实际 PDF 与 marker 证据 |
+| B 默认、Dagre、ELK | 通过，p1-regression/workbenches.log、引擎矩阵 | 通过，同一矩阵并断网、快速编辑 | 通过，真实核心 CDP、cli-source-*.json | 通过，Dagre/ELK 真实 PDF |
+| C 同辈约束及中文 | 通过，server-preview-c.json/png | 通过，static-preview-c.json/png | 通过，cli-source-c.json、cli-c.pdf | 通过，server-download.pdf、static-print-c.pdf、可选中文/目视 |
+| 多图、题注、跨页、离线 | 通过，server-preview-mixed.json；第 4 页既有版权独占边界 | 通过，真实完全断网、mixed | 通过，cli-source-mixed.json，CLI 本地资源 | 通过，跨页与题注/引用；既有版权独占页单列 |
+| 异常处理与后续图恢复 | 通过，真实底栏/消息中心、server-syntax-next.json | 通过，static-syntax-next.json、恢复及离线出图 | 通过，cli-failure.log 非完整成品拒绝 | 通过，安全终止失败导出，修正后可生成；不产生貌似成功的缺图 PDF |
+
+### 回滚与交付
+
+P0、P1、P2 依次独立提交，每阶段经验证后才进入下一阶段；只推送 `codex/diagrams`，main 仍为 `e0b478f`，不合并、不发版、不部署。需回退时在该任务分支对最终 P2 提交执行 `git revert <P2 提交>`；如还需回退 ELK，再 `git revert b68d46f`；最后如需回退 Mermaid 升级，再 `git revert 3d232f9`，按逆序操作，重新构建、回归并验收。不改写已推送历史。
+
+本机验收：MBP16 `http://localhost:3016/` 服务器版，`http://localhost:3017/` 静态版。打开 `examples/diagrams.md` 或复制 `tests/fixtures/diagrams/{a,b,c,mixed}.md`，查看预览并导出 PDF。AI 3000/3001 保持独立。

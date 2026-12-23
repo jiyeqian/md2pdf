@@ -76,7 +76,7 @@ export function installContentSync({ activeScope, revision, beforeLocate }) {
           const node = candidates[index];
           if (used.has(node)) continue;
           let matches = false;
-          if (item.kind === 'diagram') matches = node.matches('pre.mermaid');
+          if (item.kind === 'diagram') matches = node.matches('pre.mermaid, pre.dot');
           else if (isTag(node, item.tag)) {
             const actual = text(node);
             matches = !!item.text && (actual === item.text || (node.matches('caption,figcaption') && actual.replace(captionPrefix, '') === item.text)
