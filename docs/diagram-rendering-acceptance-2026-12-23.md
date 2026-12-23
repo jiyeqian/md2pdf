@@ -103,3 +103,7 @@ P2 模型：GPT-6.2 Sol high（实现与修复），GPT-6.2 Astra high（实际�
 P0、P1、P2 依次独立提交，每阶段经验证后才进入下一阶段；只推送 `codex/diagrams`，main 仍为 `e0b478f`，不合并、不发版、不部署。需回退时在该任务分支对最终 P2 提交执行 `git revert <P2 提交>`；如还需回退 ELK，再 `git revert b68d46f`；最后如需回退 Mermaid 升级，再 `git revert 3d232f9`，按逆序操作，重新构建、回归并验收。不改写已推送历史。
 
 本机验收：MBP16 `http://localhost:3016/` 服务器版，`http://localhost:3017/` 静态版。打开 `examples/diagrams.md` 或复制 `tests/fixtures/diagrams/{a,b,c,mixed}.md`，查看预览并导出 PDF。AI 3000/3001 保持独立。
+
+## 用户复验追加（2026-12-23）
+
+完整八人十一关系图的实际 Dagre/ELK/DOT 调用、裸 Mermaid 居中修复、非约束边因果实验及双 Web/PDF 验收已单列于 [三引擎完整人物关系图对照与居中验收](diagram-family-comparison-2026-12-23.md)。
